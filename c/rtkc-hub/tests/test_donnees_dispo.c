@@ -67,6 +67,14 @@ static void params(void)
 	mh_dispo_params_free(&p);
 	CHECK(lire("mountpoint=QV%2FNT", &p) == 400);
 	CHECK(lire("mountpoint=", &p) == 400);
+	CHECK(lire("windows=true&mountpoint=QVNT", &p) == 200 && p.fenetres && !strcmp(p.mountpoint, "QVNT"));
+	mh_dispo_params_free(&p);
+	CHECK(lire("windows=false&days=7", &p) == 200 && !p.fenetres && p.jours == 7);
+	mh_dispo_params_free(&p);
+	CHECK(lire("windows=true", &p) == 400);
+	CHECK(lire("windows=true&mountpoint=A&hours=24", &p) == 400);
+	CHECK(lire("windows=true&mountpoint=A&country=FR", &p) == 400);
+	CHECK(lire("windows=true&mountpoint=A&days=7", &p) == 400);
 	CHECK(lire("country=FR%3B", &p) == 400);
 	CHECK(lire("country=ABCDEFGHIJKLMNOPQ", &p) == 400); /* 17 caractères */
 	CHECK(lire("hours=abc", &p) == 400);

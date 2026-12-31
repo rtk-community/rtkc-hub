@@ -7,6 +7,7 @@
  *   ?hours=H   (1 à 168, 24 par défaut) : quarts d'heure des H dernières heures
  *   ?days=J    (1 à 182) : jours (UTC) des J derniers jours ; l'emporte sur hours
  *   ?mountpoint=MP : une base (un propriétaire n'a droit qu'aux siennes) ; ajoute les coupures
+ *   ?windows=true&mountpoint=MP : 24 h, 7 j et 30 j arrêtés au dernier quart d’heure terminé.
  *   ?country=PAYS  : les bases d'un pays (champ `country` des bases)
  *
  * Paramètres hors bornes ramenés dans les bornes, comme les autres routes de statistiques.
@@ -26,6 +27,7 @@ typedef struct {
 	int64_t secondes; /* fenêtre : heures × 3 600 ou jours × 86 400 */
 	int64_t pas;      /* 900 (quart d'heure) ou 86 400 (jour) */
 	bool par_jour;
+	bool fenetres;
 	int64_t heures, jours; /* valeur rendue (l'autre vaut 0) */
 	char *mountpoint;      /* alloué, ou nullptr */
 	char *pays;            /* alloué, ou nullptr */

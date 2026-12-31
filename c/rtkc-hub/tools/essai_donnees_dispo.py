@@ -191,6 +191,11 @@ def jouer(args, base_url, racine):
                  and len(js.get('slots') or []) in (2, 3) and all(s['at'].endswith('T00:00:00Z') for s in js['slots']),
                  f'7 jours : un bâton par jour UTC ({js.get("slots")})')
         verifier(js.get('pct') == round(100 * 19 / 50, 2), f'7 jours : 19 présences sur 50 relevés ({js.get("pct")})')
+        st, fen = requete(h.port, 'GET', '/api/v1/stats/availability?mountpoint=MIEN2&windows=true', jeton=oper)
+        verifier(st == 200 and fen.get('mountpoint') == 'MIEN2' and fen.get('until') and
+                 [(x['hours'], x['covered'], x['polls'], x['pct']) for x in fen['windows']] ==
+                 [(24, 1, 10, 0), (168, 6, 30, 13.33), (720, 6, 30, 13.33)],
+                 f'fenêtres glissantes, pondération et couverture ({fen})')
         st, js = requete(h.port, 'GET', '/api/v1/stats/availability?days=7&mountpoint=MIEN2', jeton=oper)
         js = js or {}
         out = js.get('outages') or []

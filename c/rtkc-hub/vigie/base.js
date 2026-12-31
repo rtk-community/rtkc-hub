@@ -34,7 +34,7 @@
       diffuseDepuis: function (d) { return "Diffuse depuis " + d; }, diffuse: "Diffuse", muetteDepuis: function (d) { return "Muette depuis " + d; }, muette: "Muette",
       aValider: "À valider", quarantaine: "En quarantaine", degradee: "Dégradée", archivee: "Archivée", etatInconnu: "État inconnu",
       ecrire: "Écrire au propriétaire", prevenir: "Prévenir le propriétaire", pause: "Mettre en pause", reprendre: "Remettre en service", revalider: "Remettre à valider",
-      dispo: "Disponibilité", dispoSous: function (j, n) { return j + " jours · " + n + (n > 1 ? " jours incomplets" : " jour incomplet"); },
+      dispo: "Disponibilité", dispoSous: function (j, n) { return "Minutes avec trafic · " + j + " jours · " + n + (n > 1 ? " jours incomplets" : " jour incomplet"); },
       signal: "Signal moyen", satSuivis: function (n) { return n + " satellites suivis"; }, rovers: "Rovers servis", maintenant: "en ce moment",
       pic: function (n, j) { return "pic : " + n + " " + j; }, qualiteFlux: "Qualité du flux", scoreSous: "score moyen, 30 jours",
       latence: "Latence des corrections", latenceSous: "moyenne, côté hub", sansDonnee: "aucune donnée",
@@ -247,7 +247,7 @@
       diffuseDepuis: function (d) { return "Broadcasting for " + d; }, diffuse: "Broadcasting", muetteDepuis: function (d) { return "Silent for " + d; }, muette: "Silent",
       aValider: "To approve", quarantaine: "In quarantine", degradee: "Degraded", archivee: "Archived", etatInconnu: "Unknown status",
       ecrire: "Write to the owner", prevenir: "Notify the owner", pause: "Pause", reprendre: "Put back in service", revalider: "Send back for approval",
-      dispo: "Availability", dispoSous: function (j, n) { return j + " days · " + n + (n > 1 ? " incomplete days" : " incomplete day"); },
+      dispo: "Availability", dispoSous: function (j, n) { return "Minutes with traffic · " + j + " days · " + n + (n > 1 ? " incomplete days" : " incomplete day"); },
       signal: "Average signal", satSuivis: function (n) { return n + " satellites tracked"; }, rovers: "Rovers served", maintenant: "right now",
       pic: function (n, j) { return "peak: " + n + " " + j; }, qualiteFlux: "Stream quality", scoreSous: "average score, 30 days",
       latence: "Correction latency", latenceSous: "average, hub side", sansDonnee: "no data",
@@ -562,6 +562,11 @@
     });
     lot("rx", B + "/receiver", function (r) { S.rx = r; });
     if (st.voulu.qualite) {
+      if (d.b && !d.b.demo && S.moi) {
+        lot("fenetres", "/api/v1/stats/availability?windows=true&mountpoint=" + e, function (r) {
+          d.fenetres = r && r.mountpoint === d.mp ? r : null;
+        });
+      }
       lot("stats", "/api/v1/stats/bases/" + e + "?days=30", function (r) { d.stats = r; });
       lot("mv", "/api/v1/bases-motion?mountpoint=" + e, function (r) {
         d.mvLu = !!r; d.mvSeuils = r ? r.thresholds : null;
@@ -725,14 +730,47 @@
       var k = debutJour - i * 864e5;
       if (k + 864e5 <= cree) { continue; }
       var x = parJour[Math.floor(k / 864e5)];
-      var dispoMin = i === 0 ? Math.max(1, Math.floor((Date.now() - k) / 6e4)) : 1440;
-      if (k < cree) { dispoMin = Math.max(1, Math.floor((k + 864e5 - cree) / 6e4)); }
+      var debut = Number.isFinite(cree) ? Math.max(k, cree) : k;
+      var fin = Math.min(k + 864e5, maintenant.getTime());
+      var dispoMin = Math.max(1, Math.floor((fin - debut) / 6e4));
       var m = x ? Number(x.minutes_with_data) || 0 : 0;
       var p = Math.min(100, Math.round(m / dispoMin * 1000) / 10);
-      out.push({ jour: new Date(k), pct: p, manque: Math.max(0, dispoMin - m), clients: x ? Number(x.clients_max) || 0 : 0 });
+      out.push({ jour: new Date(k), pct: p, minutes: dispoMin, manque: Math.max(0, dispoMin - m), clients: x ? Number(x.clients_max) || 0 : 0 });
     }
     return out;
   }
+  // La présence d'une source au relevé du caster est distincte du trafic
+  // reçu par minute. La couverture ne compte que les quarts d'heure renseignés.
+  function disponibilite(d, l) {
+    if (d.b.demo) { return ""; }
+    var fr = l === "fr", v = d.fenetres;
+    var titre = fr ? "Présence de la source au caster" : "Source presence at the caster";
+    var fin = v && Date.parse(v.until);
+    if (!v || !Array.isArray(v.windows) || !Number.isFinite(fin)) {
+      return VB.card("clock", titre, "", manque(d, "fenetres") ? attente(T[l]) :
+        esc(fr ? "Relevés de disponibilité indisponibles." : "Availability readings unavailable."), "c12");
+    }
+    var lignes = [24, 168, 720].map(function (h) {
+      var x = v.windows.find(function (w) { return w && w.hours === h; });
+      var nom = h === 24 ? "24 h" : (h / 24) + (fr ? " j" : " d");
+      var taux = "—", suivi = fr ? "Sans relevé" : "No samples";
+      if (x && Number.isSafeInteger(x.polls) && x.polls > 0 && Number.isSafeInteger(x.covered) &&
+          x.covered > 0 && x.covered <= h * 4 && Number.isFinite(x.pct) && x.pct >= 0 && x.pct <= 100) {
+        taux = VB.nb(x.pct, 2, l) + " %";
+        suivi = VB.nb(x.covered, 0, l) + " / " + VB.nb(h * 4, 0, l) + (fr ? " quarts d’heure" : " quarters of an hour");
+      }
+      return '<div><dt>' + nom + '</dt><dd style="margin:0;font-weight:600;font-size:20px">' +
+        esc(taux) + '</dd><dd style="margin:0;font-size:13px;color:var(--ink2)">' + esc(suivi) + "</dd></div>";
+    });
+    var note = fr ? "Part des relevés où la source était présente. Les intervalles sans relevé sont exclus. Une présence ne garantit pas la réception RTCM." :
+      "Share of samples with the source present. Intervals without samples are excluded. Presence does not confirm RTCM reception.";
+    var date = new Date(fin).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    return VB.card("clock", titre, date, (v.enabled === false ?
+      VB.msg("mut", fr ? "Collecte désactivée. Les relevés conservés sont historiques." : "Collection disabled. Retained samples are historical.") : "") +
+      '<dl data-disponibilite style="display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px">' +
+      lignes.join("") + '</dl><p style="font-size:13px;color:var(--ink2);margin:0">' + esc(note) + "</p>", "c12");
+  }
+
   function batons(js, t) {
     var pire = js.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
     return '<div role="img" aria-label="' + esc(t.dispoAria(js.length, pire && pire.pct < 100 ? VB.nb(pire.pct, 1, lg()) : "")) + '" style="display:flex;align-items:flex-end;gap:4px;height:84px">' + js.map(function (x) {
@@ -1768,7 +1806,9 @@
       g = carteReglages(d, t) + carteEcef(d, t) + carteProprio(d, t) + carteAutres(d, t);
     } else {
       var js = jours(d), lgn = js.filter(function (x) { return x.pct < 99.95; });
-      var moy = js.length ? js.reduce(function (s, x) { return s + x.pct; }, 0) / js.length : null;
+      var minutes = js.reduce(function (s, x) { return s + x.minutes; }, 0);
+      var absentes = js.reduce(function (s, x) { return s + x.manque; }, 0);
+      var moy = minutes ? (minutes - absentes) / minutes * 100 : null;
       var moi = d.rc.filter(function (x) { return x.mountpoint === d.mp; })[0];
       var cn = moi ? num(moi.cn0_mean_dbhz) : null;
       var picJ = js.reduce(function (m, x) { return !m || x.clients > m.clients ? x : m; }, null);
@@ -1786,7 +1826,7 @@
         jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
         esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
         : VB.vide("vide", t.dispoVideT, t.dispoVideX);
-      g = kpis + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
+      g = kpis + disponibilite(d, l) + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
         t.resumeCourbes + '</summary><div class="g">' +
         VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") + "</div></details>" +
         carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");
