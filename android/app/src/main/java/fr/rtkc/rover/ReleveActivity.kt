@@ -62,11 +62,13 @@ class ReleveActivity : Activity() {
     private var layers: List<JSONObject> = emptyList()
     private var mode = Mode.IDLE
     /** Époques du point ou du sommet en cours de mesure. */
-    private val epochs = JSONArray()
+    private var epochs = JSONArray()
+    private lateinit var conditions: Conditions
+    private var pointRepris = false
     private var measuring = false
     private var lastUpdated = -1L
     /** Sommets validés de la ligne ou de la surface en cours (époques, et position moyenne). */
-    private val vertices = TraceEnCours()
+    private var vertices = TraceEnCours()
     private var lastPreview: JSONObject? = null
     /** Cible d'implantation (`cible` de l'opération `implanter`) et sa position pour la carte. */
     private var target: JSONObject? = null
@@ -105,6 +107,7 @@ class ReleveActivity : Activity() {
 
     override fun onPause() {
         ui.removeCallbacks(tick)
+        if (mode == Mode.POINT && epochs.length() > 0) sauvegarder()
         super.onPause()
     }
 
@@ -323,11 +326,19 @@ class ReleveActivity : Activity() {
     }
 
     private fun collect(fix: JSONObject?, ok: Boolean, p: JSONObject?) {
+        if (pointRepris) return // Ne pas mélanger deux occupations du même point.
         if (ok && fix != null) {
             val u = fix.optLong("updated_ms", -1)
             if (u != lastUpdated) {
+                if (!verifierBase(p)) {
+                    info.text = "Base différente · acquisition suspendue. Terminez ou annulez le relevé."
+                    return
+                }
                 lastUpdated = u
-                Releve.epoch(fix)?.let { epochs.put(it) }
+                Releve.epoch(fix)?.let {
+                    epochs.put(it)
+                    if (mode == Mode.POINT && (epochs.length() == 1 || epochs.length() % 5 == 0)) sauvegarder()
+                }
             }
         }
         val alerts = p?.optJSONArray("hub_alerts")
@@ -338,8 +349,8 @@ class ReleveActivity : Activity() {
         }
         try {
             val r = Releve.op(
-                "moyenne", "epoques" to epochs, "hauteur_instrument" to prefs.instrumentHeight.coerceAtLeast(0.0),
-                "regles" to Releve.rules(prefs),
+                "moyenne", "epoques" to epochs, "hauteur_instrument" to conditions.hauteur,
+                "regles" to conditions.regles,
             )
             val m = r.getJSONObject("moyenne")
             lastPreview = m
@@ -400,6 +411,14 @@ class ReleveActivity : Activity() {
                         "Appui long sur la carte : implanter un point."
                 } else {
                     info.text = "Règles : ${Releve.rulesText(prefs)} ; hauteur d'instrument ${Releve.fmt(prefs.instrumentHeight, 3)} m"
+                    val f = fichierBrouillon(l)
+                    if (f.isFile || java.io.File(f.path + ".bak").isFile) {
+                        val date = SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date(f.lastModified()))
+                        info.text = "Relevé en attente · $date"
+                        add(button("Reprendre") { reprendre(l) })
+                        add(button("Effacer") { effacer(l) })
+                        return
+                    }
                     when (l.optString("geometrie")) {
                         "point" -> add(button("Mesurer un point") { startMeasure(Mode.POINT) })
                         else -> add(button("Commencer ${if (l.optString("geometrie") == "ligne") "la ligne" else "la surface"}") {
@@ -428,6 +447,69 @@ class ReleveActivity : Activity() {
         }
     }
 
+    private fun fichierBrouillon(l: JSONObject) =
+        Brouillon.fichier(filesDir, Releve.projectFile(this), l.getString("nom"))
+
+    private fun supprimerBrouillon(l: JSONObject) {
+        android.util.AtomicFile(fichierBrouillon(l)).delete()
+    }
+
+    private fun effacer(l: JSONObject) {
+        AlertDialog.Builder(this)
+            .setTitle("Abandonner ce relevé en attente ?")
+            .setPositiveButton("Effacer") { _, _ -> supprimerBrouillon(l); renderActions() }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun sauvegarder() {
+        val l = currentLayer() ?: return
+        val mesures = if (mode == Mode.POINT) JSONArray().put(epochs) else vertices.mesures()
+        if (mesures.length() == 0) return supprimerBrouillon(l)
+        try {
+            Brouillon(conditions, mesures).ecrire(fichierBrouillon(l), l)
+        } catch (e: Exception) {
+            toast("Brouillon non sauvegardé : ${e.message}")
+        }
+    }
+
+    private fun reprendre(l: JSONObject, confirmer: Boolean = false) {
+        try {
+            val f = android.util.AtomicFile(fichierBrouillon(l))
+            val b = Brouillon.lire(f.readFully().toString(Charsets.UTF_8), l)
+            if (!confirmer && b.coucheModifiee(l)) {
+                AlertDialog.Builder(this).setTitle("Couche modifiée depuis la sauvegarde")
+                    .setMessage("Le relevé a peut-être déjà été enregistré. Vérifiez la couche avant de reprendre.")
+                    .setNegativeButton("Retour", null)
+                    .setPositiveButton("Reprendre malgré tout") { _, _ -> reprendre(l, true) }.show()
+                return
+            }
+            val point = l.getString("geometrie") == "point"
+            val trace = TraceEnCours()
+            // Vérifier toute la géométrie avant de remplacer l’état de l’écran.
+            for (i in 0 until b.mesures.length()) {
+                val ep = b.mesures.getJSONArray(i)
+                val m = Releve.op("moyenne", "epoques" to ep, "regles" to b.conditions.regles,
+                    "hauteur_instrument" to b.conditions.hauteur).getJSONObject("moyenne")
+                trace.ajouter(ep, m)
+            }
+            conditions = b.conditions
+            mode = if (point) Mode.POINT else Mode.SOMMETS
+            pointRepris = point
+            measuring = false
+            epochs = if (point) b.mesures.getJSONArray(0) else JSONArray()
+            vertices = if (point) TraceEnCours() else trace
+            val pts = trace.positions()
+            map.centerOn(pts.last()[0], pts.last()[1])
+            map.setDraft(pts, l.getString("geometrie"))
+            info.text = (if (point) "Point en attente · ${epochs.length()} époque(s)" else "${vertices.size} sommet(s) validé(s)") +
+                " · réglages du relevé · hauteur ${Releve.fmt(conditions.hauteur, 3)} m"
+            renderActions()
+        } catch (e: Exception) {
+            toast("Reprise impossible : ${e.message}")
+        }
+    }
+
     private fun annulerTrace() {
         if (vertices.size == 0) return stopAll()
         val choix = if (measuring) "Annuler la mesure en cours" else "Retirer le sommet ${vertices.size}"
@@ -441,6 +523,7 @@ class ReleveActivity : Activity() {
                         measuring = false
                     } else {
                         vertices.retirerDernier()
+                        sauvegarder()
                         map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
                     }
                     info.text = "${vertices.size} sommet(s) validé(s)"
@@ -456,8 +539,12 @@ class ReleveActivity : Activity() {
             toast("démarrer d'abord le rover (écran principal)")
             return
         }
+        if (mode == Mode.IDLE || m == Mode.POINT) {
+            conditions = Conditions(prefs.instrumentHeight.coerceAtLeast(0.0), Releve.rules(prefs), base())
+        }
+        pointRepris = false
         mode = m
-        while (epochs.length() > 0) epochs.remove(0)
+        epochs = JSONArray()
         lastUpdated = -1L
         lastPreview = null
         measuring = true
@@ -466,6 +553,8 @@ class ReleveActivity : Activity() {
     }
 
     private fun stopAll() {
+        if (mode == Mode.POINT || mode == Mode.SOMMETS) currentLayer()?.let(::supprimerBrouillon)
+        pointRepris = false
         mode = Mode.IDLE
         measuring = false
         vertices.clear()
@@ -475,8 +564,14 @@ class ReleveActivity : Activity() {
         renderActions()
     }
 
-    private fun base(): JSONObject {
-        val c = RoverService.snapshot.position?.optJSONObject("corrections")
+    private fun verifierBase(position: JSONObject?): Boolean {
+        val source = base(position)
+        if (epochs.length() == 0 && vertices.size == 0) conditions = conditions.copy(base = source)
+        return conditions.memeBase(source)
+    }
+
+    private fun base(position: JSONObject? = RoverService.snapshot.position): JSONObject {
+        val c = position?.optJSONObject("corrections")
         val b = JSONObject()
         if (c != null && !c.isNull("mountpoint")) b.put("point_de_montage", c.getString("mountpoint"))
         if (c != null && !c.isNull("base_station_id")) b.put("id", c.getInt("base_station_id"))
@@ -490,6 +585,7 @@ class ReleveActivity : Activity() {
             return
         }
         measuring = false
+        sauvegarder()
         val snapshot = JSONArray(epochs.toString())
         attributesDialog(l) { attrs -> addObject(l, JSONArray().put(snapshot), attrs, false) }
     }
@@ -505,6 +601,7 @@ class ReleveActivity : Activity() {
         measuring = false
         val keep = {
             vertices.ajouter(epochs, m)
+            sauvegarder()
             map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
             info.text = "${vertices.size} sommet(s) validé(s)"
             renderActions()
@@ -533,8 +630,8 @@ class ReleveActivity : Activity() {
         try {
             val r = Releve.op(
                 "objet_ajouter", "couche" to l.optString("nom"), "sommets" to sommets,
-                "hauteur_instrument" to prefs.instrumentHeight.coerceAtLeast(0.0), "regles" to Releve.rules(prefs),
-                "attributs" to attrs, "base" to base(), "accepter_refus" to accept,
+                "hauteur_instrument" to conditions.hauteur, "regles" to conditions.regles,
+                "attributs" to attrs, "base" to conditions.base, "accepter_refus" to accept,
             )
             toast("enregistré (n° ${r.optLong("fid")})")
             stopAll()
