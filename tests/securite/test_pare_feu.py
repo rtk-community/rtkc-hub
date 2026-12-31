@@ -325,8 +325,9 @@ class AntiBlocage(unittest.TestCase):
 class SansNftables(unittest.TestCase):
     """nftables absent : une phrase dit quoi installer et quoi relancer, sans trace Python."""
 
-    def lancer(self, *commande, apt=None):
-        """L'outil dans un PATH où nft manque ; `apt` : code de sortie d'un faux apt-get, ou aucun."""
+    def lancer(self, *commande, apt=None, pose=False):
+        """L'outil dans un PATH où nft manque ; `apt` : code de sortie d'un faux apt-get, ou aucun ;
+        `pose` : l'outil doit être posé quand même."""
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)
             (d / ".env").write_text("WG_ENABLE=1\n")
@@ -346,16 +347,25 @@ class SansNftables(unittest.TestCase):
             r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60,
                                env={"PATH": str(d / "bin"), "LANG": "C.UTF-8"})
             demande = (d / "demande").read_text().split() if (d / "demande").exists() else []
-        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(r.returncode, 0 if pose else 1, r.stderr)
         self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
         self.assertIn("sudo apt-get install nftables", r.stderr)
-        self.assertIn(f"{OUTIL} --hub {d} {' '.join(commande)} ».", r.stderr)
-        self.assertNotIn("POSÉ", r.stdout)
+        if pose:
+            self.assertEqual(r.stdout.count("POSÉ"), 2, "outil et services")
+            self.assertIn("pare-feu NON appliqué", r.stdout)
+        else:
+            self.assertIn(f"{OUTIL} --hub {d} {' '.join(commande)} ».", r.stderr)
+            self.assertNotIn("POSÉ", r.stdout)
         return demande
 
     def test_installer(self):
-        self.assertEqual(self.lancer("installer", "--sans-appliquer", apt=100)[-1], "nftables")
-        self.assertEqual(self.lancer("installer", "--sans-appliquer"), [], "sans apt-get non plus")
+        self.assertEqual(self.lancer("installer", apt=100)[-1], "nftables")
+        self.assertEqual(self.lancer("installer"), [], "sans apt-get non plus")
+
+    def test_installer_sans_appliquer(self):
+        """Machine hors ligne : l'outil est posé pour plus tard et dit ce qui manque."""
+        self.assertEqual(self.lancer("installer", "--sans-appliquer", apt=100, pose=True)[-1], "nftables")
+        self.assertEqual(self.lancer("installer", "--sans-appliquer", pose=True), [], "sans apt-get non plus")
 
     def test_autres_commandes(self):
         for commande in ("etat", "appliquer", "confirmer", "couper"):
