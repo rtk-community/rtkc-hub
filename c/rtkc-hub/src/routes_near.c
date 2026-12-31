@@ -444,7 +444,7 @@ static bool recent(const maintenance *a, const char *date, size_t n)
 	if (!date || mh_chrono_parse(date, n, &sec, &ns))
 		return false;
 	double age = difftime(a->instant.tv_sec, sec) + (double)(a->instant.tv_nsec - ns) / 1e9;
-	return age >= 0 && age <= MH_NEAR_RELEVE_S;
+	return age >= 0 && age <= (double)MH_NEAR_RELEVE_S;
 }
 
 static bool servie(const maintenance *a, const mh_cnet_session *s)
