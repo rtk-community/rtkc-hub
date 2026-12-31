@@ -368,6 +368,33 @@ NOMS_TABLES = {'s': 'état principal', 'k': 'liaisons', 'r': 'historique RTK', '
                'e': 'événements de station', 'n': 'notifications'}
 
 
+def repere_vide(ra, rc, ops):
+    """Écart voulu (f3f692e2, migration du repère des positions) : sans repère en vigueur dans
+    settings, comme dans ces bases d'essai, un repère '' s'enregistre absent. Le Rust figé rend
+    encore '' (« - »), le C rien (« ~ ») ; les deux se lisent comme le repère par défaut.
+    Seuls les champs ref_frame et reference_ref_frame de targets sont concernés, et seulement
+    dans ce sens : tout autre champ reste comparé tel quel.
+    """
+    a, c = ra.split(' '), rc.split(' ')
+    if len(a) != len(ops) + 1 or len(c) != len(a) or a[0] != 'ok':
+        return ra
+    for i, op in enumerate(ops, 1):
+        if op['op'] != 'targets' or a[i] == c[i]:
+            continue
+        x, y = (bytes.fromhex(v).decode().split(';') for v in (a[i], c[i]))
+        if len(x) != len(y):
+            continue
+        lignes = []
+        for lx, ly in zip(x, y):
+            u, v = lx.split(' '), ly.split(' ')
+            for k in (17, 18):
+                if k < min(len(u), len(v)) and u[k] == '-' and v[k] == '~':
+                    u[k] = '~'
+            lignes.append(' '.join(u))
+        a[i] = ';'.join(lignes).encode().hex()
+    return ' '.join(a)
+
+
 def base_de_donnees(o, c, rnd, n, gel=None, hubctl=None):
     """`o` None : rejeu du gel (sans le Rust) ; la base du Rust n'existe pas."""
     base_url = os.environ['MH_PUB_DB_URL']
@@ -410,6 +437,8 @@ def base_de_donnees(o, c, rnd, n, gel=None, hubctl=None):
             ra, er = forme(rust())
         rc = c.ask(cmd + ' ' + cg.hx(json.dumps(dict(arg, url=uc))))
         total += 1
+        if cmd == 'rtk_db':
+            ra = repere_vide(ra, rc, ev)
         e = []
         if ra == 'skip' or ra != rc:
             e.append(f'réponses :\n  Rust {ra[:600]}\n  C    {rc[:600]}')
