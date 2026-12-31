@@ -254,6 +254,9 @@ def main():
         check("page Vie privée servie", out.startswith(b"HTTP/1.1 200"))
         out, _ = tls(p443, API, b"GET /points-de-montage?lang=en HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % API.encode())
         check("page d'état publique transmise au hub", out.startswith(b"HTTP/1.1 200"))
+        for path in (b"/etat", b"/couverture", b"/couverture.geojson", b"/recepteurs", b"/bilan?annee=2026"):
+            out, _ = tls(p443, API, b"GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (path, API.encode()))
+            check(f"page publique {path.decode()} transmise au hub", out.startswith(b"HTTP/1.1 200"))
         # NTRIP 1 en TLS, par son nom et sans nom (adresse IP).
         for name in (NTRIP, None):
             out, _ = tls(p443, name, b"GET /STN HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n")

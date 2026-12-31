@@ -36,7 +36,7 @@ et continue. On ne le télécharge pas tout seul.
 ## Comportement attendu
 
 Le réseau Centipède n'exige aucun identifiant pour les rovers : c'est le
-choix du propriétaire. Un client qui demande le flux, même avec un mauvais
+choix assumé. Un client qui demande le flux, même avec un mauvais
 mot de passe, le reçoit. Ce n'est pas un défaut.
 
 L'inverse est contrôlé. Une source, c'est-à-dire une base qui publie,

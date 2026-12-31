@@ -1,0 +1,13 @@
+nom=rtklib-ex
+genre=essai
+depot=https://github.com/rtklibexplorer/RTKLIB.git
+etiquette=v2.5.1
+commit=62d4677ed8425a4e2748c6d390b500d1afb493fc
+epingle=2026-12-15
+licence=BSD-2-Clause
+licence_fichier=license.txt
+fichiers=113
+place=7 Mo de sources ; construction non mesurée
+memoire=non mesurée
+machines=x86_64 (seule essayée)
+aussi=c/rtkc-hub/src/moteurs.c

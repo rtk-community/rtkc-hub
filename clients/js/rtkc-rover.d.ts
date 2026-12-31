@@ -57,6 +57,7 @@ export class RoverClient {
     mountpoint: string;
     from: string;
     to: string;
+    /** 1 à 60 s ; absent : 1 s jusqu'à 4 h, 30 s au-delà. 14 400 époques au plus par demande. */
     intervalS?: number;
     systems?: string;
     format?: string;

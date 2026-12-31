@@ -338,7 +338,9 @@ class RoverClient:
         """``POST /rover/rinex`` : demande le RINEX 3 d'une base sur une période (24 h au plus).
 
         ``from_utc``, ``to_utc`` : chaînes ISO 8601 UTC (``2026-11-02T07:30:00Z``) ou ``datetime``
-        avec fuseau. ``interval_s`` 1 à 60 ; ``systems`` parmi GPS, GLO, GAL, BDS, QZS.
+        avec fuseau. ``interval_s`` 1 à 60 (absent : 1 s jusqu'à 4 h, 30 s au-delà) ; 14 400 époques au
+        plus, soit 4 h à 1 s ou 24 h à 6 s, sinon ``422 rinex_too_large``. ``systems`` parmi GPS, GLO,
+        GAL, BDS, QZS.
         ``idempotency_key`` (UUID) est obligatoire côté hub : généré ici si absent ; réutilisez la
         même clé pour rejouer la même demande sans consommer le quota (20 par 24 h).
         """

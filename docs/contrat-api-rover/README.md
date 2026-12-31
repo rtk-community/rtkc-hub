@@ -1,8 +1,6 @@
 # Contrat d'API des rovers — douze propositions (v1, brouillon du 2 novembre 2026)
 
-Demande du propriétaire (2/11, 02:59) : « pour le rover, propose dans un premier temps des API
-dédiées aux rovers, comme pour la station et le caster ; on développera les interfaces logicielles
-après que le chantier du hub, cœur du système, soit terminé. »
+But : proposer d’abord les API du rover.
 
 Même méthode que pour les stations (`docs/contrat-api/`) : chaque point est un document autonome,
 relisible et acceptable indépendamment des autres ; le contrat précède le code ; les documents font
@@ -61,7 +59,7 @@ avec `oldest_available_seq`, `410 events_expired`, `409 cursor_ahead` et `hub_in
 
 ## Ordre proposé
 
-1. Revue des douze documents par le propriétaire (et par un agent pour ce qui touche aux conventions
+1. Revue des douze documents (et, côté station, pour ce qui touche aux conventions
    communes).
 2. Côté hub, dans cet ordre : R3 et R4 (lecture publique, sans compte), R12, R11 ; puis R2, R6, R7 ;
    puis R5 (passerelle WebSocket) et R9.

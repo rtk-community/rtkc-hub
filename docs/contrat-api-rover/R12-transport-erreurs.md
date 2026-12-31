@@ -39,6 +39,7 @@ Codes propres aux rovers :
 | `disk_reserve` | 507 | disque du hub presque plein : RINEX et PPK refusés, réessayer plus tard (`Retry-After`) ; texte anglais dans `error_en` |
 | `disk_missing` | 503 | disque des enregistrements du hub absent (`error_en` aussi) |
 | `rinex_out_of_retention` | 410 | période au-delà de la rétention |
+| `rinex_too_large` | 422 | plus de 14 400 époques (4 h à 1 s, 24 h à 6 s) : réduire la période ou augmenter le pas |
 | `zone_too_large` | 422 | polygone de conseil trop grand |
 | `ticket_invalid` | 401 | ticket WebSocket consommé ou expiré |
 | `wrong_audience` | 403 | jeton d'une autre famille (station, application) |

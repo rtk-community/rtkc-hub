@@ -1,0 +1,15 @@
+nom=mrtklib
+genre=essai
+depot=https://github.com/h-shiono/MRTKLIB.git
+etiquette=v0.7.21
+commit=e71ec9f3f24af38b9817aa965d4efd93d9138c6a
+epingle=2026-12-29
+licence=BSD-2-Clause
+licence_fichier=LICENSE
+fichiers=822
+place=9 Mo de sources ; construction non mesurée
+memoire=non mesurée
+machines=x86_64 (seule essayée)
+aussi=tiers/vbsd/Dockerfile
+aussi=c/rtkc-hub/src/moteurs.c
+demande=zlib (depuis v0.7.21 ; -lz donné par tiers/vbsd/Dockerfile)

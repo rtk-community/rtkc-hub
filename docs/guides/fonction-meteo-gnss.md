@@ -295,7 +295,7 @@ d'accès de données) :
 - les données sont sous licence **CC BY 4.0** : la mention « Weather data by Open-Meteo.com » avec son
   lien est **affichée à côté de chaque valeur** dans l'administration.
 
-**Vérifié le 16/12/2026 par 3 appels réels** (accord du propriétaire ; offre gratuite, sans clé,
+**Vérifié le 16/12/2026 par 3 appels réels** (offre gratuite, sans clé,
 point générique 48,9 N / 2,3 E, User-Agent « RTK Community-hub », aucune donnée du propriétaire) :
 
 - **forme « hourly »** : heures ISO 8601 **sans « Z »** (`2026-12-16T13:00`), un tableau par variable,
@@ -335,7 +335,7 @@ limite du service), et l'administration affiche, dans les réglages du module, l
 et ce qui est vérifié ou non, avec le reste annoncé par la source quand elle l'a dit.
 
 **Appels réels suivants.** Tout nouvel appel réel (une clé, un autre point, une erreur 429) reste soumis à
-l'accord du propriétaire, un appel à la fois, déclenché à la main (route d'essai), jamais en boucle.
+accord préalable, un appel à la fois, déclenché à la main (route d'essai), jamais en boucle.
 Restent à regarder, dans cet ordre : une réponse `current`, la présence éventuelle de `null`, le
 contenu d'une 429 (seulement si la source la renvoie sans qu'on la provoque), la vapeur d'eau, le
 modèle `best_match`.

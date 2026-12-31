@@ -1,6 +1,6 @@
-# Serveur du hub (VPS) : dimensionnement et déploiement (6 novembre 2026)
+# Serveur du hub (VPS) : dimensionnement et déploiement
 
-Décision du propriétaire (6/11, 13 h 15) : « centralise tout dans le hub et dimensionner le VPS ».
+Tout est centralisé dans le hub, sur un serveur dimensionné pour cela.
 Tout le calcul se fait sur **un serveur x86 loué (VPS)**, qui sert toute la région :
 
 - caster, back-office, PostgreSQL, contrôle qualité et archive des flux ;
@@ -123,7 +123,7 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
      à la machine que SSH et WireGuard (51820/udp), pour les stations qui passent par le tunnel
      (`vpn_required`). Les ports SSH viennent de `sshd -T`, des ports où sshd écoute vraiment, de
      `ssh.socket` et de la session en cours ; si `sshd -T` échoue, **pas de pare-feu** (revue
-     un agent du 7/11). Les règles sont d'abord posées **pour 3 minutes** : ouvrir alors une
+     essai du 7/11). Les règles sont d'abord posées **pour 3 minutes** : ouvrir alors une
      **nouvelle** session SSH, sans fermer la première, et répondre « o ». Sans confirmation
      (ou sans terminal), elles sont retirées et le service n'est pas activé. Les ports publiés
      par Docker sont filtrés aussi : le caster (2101, `PARE_FEU_CASTER_INTERNET=1`) et l'HTTPS des
@@ -176,13 +176,13 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
    - Sauvegardes chiffrées (`deploy/backup.sh`, clé age gardée hors du serveur) vers un dépôt
      distant.
 3. **Ginan** (étape 2 du plan) : profil compose `ginan` (`COMPOSE_PROFILES=ginan`), services
-   `ginan` (image officielle `gnssanalysis/ginan:v4.1.4` en x86 ; arm64 : `deploy/ginan/Dockerfile`)
-   et `ginan-mongo`, bornés. Mode d'emploi : [`deploy/ginan/README.md`](../deploy/ginan/README.md).
+   `ginan` (image officielle `gnssanalysis/ginan:v4.1.4` en x86 ; arm64 : `tiers/ginan/Dockerfile`)
+   et `ginan-mongo`, bornés. Mode d'emploi : [`tiers/ginan/LISEZMOI.md`](../tiers/ginan/LISEZMOI.md).
    - Le hub écrit sa partie de la configuration (`gnss-ssr`, volume `ginan-config`, lu en lecture
      seule par Ginan) : flux à lire, bases données à Ginan (antenne réelle, ARP en ITRF2020 tiré de
      la référence validée : la 1005 d'une base Centipède donne le centre de phase en RGF93, à près
      d'un mètre), point de montage où publier, compte de la source (`secret.yaml`, 0600, mot de
-     passe généré par le hub). La partie fixe est `deploy/ginan/reseau.yaml`.
+     passe généré par le hub). La partie fixe est `tiers/ginan/reseau.yaml`.
    - Ginan **lit** les flux des bases sur le caster, comme un rover, et les éphémérides du réseau
      et les orbites SSR de départ (sortie combinée par défaut).
    - Il **publie** son flux SSR (RTCM 1059/1060, 1242/1243, 1265/1267) sur `GINAN0` en NTRIP 2 ;

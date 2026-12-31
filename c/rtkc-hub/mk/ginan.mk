@@ -10,11 +10,11 @@
 #   make fuzz-ginan      libFuzzer (bases, réglages, noms d'antennes, identifiants)
 #   make compare-ginan-sync  ginan::sync (partie base de données, src/ginan_db.c) contre le Rust,
 #                        sur une base PostgreSQL jetable (tools/base_jetable.sh, 127.0.0.1)
-GINAN_SRC = src/ginan.c src/ppp.c src/json.c src/engine_pur.c src/chrono.c src/text.c src/buf.c src/http.c ../../c_port/src/gc_geo.c
+GINAN_SRC = src/ginan.c src/ppp.c src/leve_outils.c src/json.c src/engine_pur.c src/chrono.c src/text.c src/buf.c src/http.c ../../c_port/src/gc_geo.c
 ALL_C += src/ginan.c tests/test_ginan.c src/ginan_db.c tools/mh_service_cli.c
-GINAN_SYNC_SRC = tools/mh_service_cli.c src/ginan.c src/ppp.c src/ginan_db.c src/ppp_db.c src/rtk.c src/rtk_db.c src/hybrid.c $(filter-out src/poller_main.c,$(POLLER_SRC))
-GNSS_TOOL_SRC += src/ginan.c src/ppp.c
-$(B)/mh-gnss: src/ginan.c src/ginan.h src/ppp.c src/ppp.h
+GINAN_SYNC_SRC = tools/mh_service_cli.c src/ginan.c src/ppp.c src/leve_outils.c src/ginan_db.c src/ppp_db.c src/rtk.c src/rtk_db.c src/hybrid.c $(filter-out src/poller_main.c,$(POLLER_SRC))
+GNSS_TOOL_SRC += src/ginan.c src/ppp.c src/leve_outils.c
+$(B)/mh-gnss: src/ginan.c src/ginan.h src/ppp.c src/ppp.h src/leve_outils.c src/leve_outils.h
 $(B)/mh-gnss-vg: tools/mh_gnss.c $(GNSS_TOOL_SRC) src/ginan.c $(HUB_HDR) $(GNSS_LIB) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tools/mh_gnss.c $(GNSS_TOOL_SRC) $(GNSS_LIB) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
 

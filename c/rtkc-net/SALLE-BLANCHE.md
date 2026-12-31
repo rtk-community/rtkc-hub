@@ -3,7 +3,7 @@
 Règle : ne jamais lire le code de vbsd (millipede-vbs-service), ni
 `patches/vbsd/`, ni `patches/vbsd-alternative/`, ni `docs/vbs.md`, ni
 `docs/variante/`, ni une note interne, ni
-`deploy/vbsd/Dockerfile`.
+`tiers/vbsd/Dockerfile`.
 
 Lu pour l'étape 8-A, le 19 novembre 2026 :
 

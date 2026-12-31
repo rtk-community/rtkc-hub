@@ -33,6 +33,7 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
 """
 import gzip
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -58,6 +59,25 @@ MOYENNE_NOTEE = (
     'WHERE ppp_mean_settings(NEW.mountpoint) IS NOT NULL ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings; '
     'RETURN NULL; END $$; CREATE TRIGGER banc_reglages_moyenne AFTER INSERT OR UPDATE ON base_ppp_state '
     'FOR EACH ROW EXECUTE FUNCTION banc_reglages_moyenne()')
+
+
+class OrdreIndifferent(unittest.TestCase):
+    def normaliser(self, noms, ordre):
+        corps = json.dumps({'type': 'FeatureCollection', 'features': [{'m': n} for n in noms]}).encode()
+        r = {'statut': 200, 'entetes': [('content-type', 'application/json')], 'corps': corps}
+        return banc.normaliser_reponse(r, {}, {'ordre_indifferent': ordre} if ordre else {}, banc.regles())
+
+    def test_champ_nomme(self):
+        self.assertNotEqual(self.normaliser(['LOC1', 'LOC2'], None), self.normaliser(['LOC2', 'LOC1'], None))
+        self.assertEqual(self.normaliser(['LOC1', 'LOC2'], 'features'), self.normaliser(['LOC2', 'LOC1'], 'features'))
+        self.assertNotEqual(self.normaliser(['LOC1', 'LOC1'], 'features'), self.normaliser(['LOC1', 'LOC2'], 'features'))
+        # La référence figée garde l'ordre du jour du gel : même traitement au moment de comparer.
+        figee = self.normaliser(['LOC2', 'LOC1'], None)
+        self.assertEqual(banc.sans_ordre(figee, {'ordre_indifferent': 'features'}),
+                         self.normaliser(['LOC1', 'LOC2'], 'features'))
+        rg = banc.regles()
+        self.assertEqual(banc.ordre_declare(rg, 'suivi_rovers', 'carte des rovers', {})['ordre_indifferent'], 'features')
+        self.assertEqual(banc.ordre_declare(rg, 'rovers', 'carte des rovers', {}), {})
 
 
 class EcartsC(unittest.TestCase):
@@ -111,6 +131,22 @@ class EcartsC(unittest.TestCase):
         self.assertNotIn('texte', r)
         r = rep(caster_pending=True, id=9)
         self.assertEqual(banc.ecart_c_champs(r, bloc, self.rg), [])
+
+    def test_avis_des_leves_bornes_a_leur_requete(self):
+        """Avis d'adoption des levés : chaque valeur sur sa base, et la liste vide pour les trois listes sans levé
+        calculé ; un avis disparu, ou celui d'un levé sur une autre base, reste un écart."""
+        vus = {('LYON1', '101'), ('PARIS2', '102'), ('NICE3', '107')}
+        vides = {('VIEUX', 'liste : repère inconnu'), ('INCONNU', 'liste : base inconnue'), ('LYON1', 'liste finale LYON1')}
+        valeurs = [e['valeur'] for e in self.rg['ecarts_c_champs'] if e['pointeur'] == '/adoption_checks']
+        self.assertEqual(sorted(k for v in valeurs for k in v), ['101', '102', '107'])
+        self.assertEqual(len(valeurs), 4)
+        for base in ('LYON1', 'PARIS2', 'NICE3', 'VIEUX', 'INCONNU', 'AUTRE'):
+            for nom in ('liste : propriétaire de la base', *(n for b, n in vides if b == base)):
+                for valeur in valeurs:
+                    req = {'nom': nom, 'methode': 'GET', 'chemin': f'/api/v1/bases/{base}/surveys'}
+                    voulu = (base, next(iter(valeur))) in vus if valeur else (base, nom) in vides
+                    dits = banc.ecart_c_champs(rep(surveys=[], adoption_checks=valeur), req, self.rg)
+                    self.assertEqual(bool(dits), voulu, (base, nom, valeur))
 
     def test_champ_dans_une_liste(self):
         """Pointeur à plusieurs niveaux : seul l'élément désigné perd le champ, et seulement s'il a la valeur déclarée."""
@@ -186,7 +222,10 @@ class EcartsC(unittest.TestCase):
         rg = banc.regles()
         for e in rg['ecarts_c_notifications_tous']:
             self.assertTrue(e['raison'] and e['decision'] and e['commit'] and e['messages'])
-        e = rg['ecarts_c_notifications_tous'][0]
+        # Toutes les entrées qui valent pour le scénario de la première s'appliquent ensemble.
+        scenario = rg['ecarts_c_notifications_tous'][0]['scenarios'][0]
+        e = dict(scenarios=[scenario], messages=[m for x in rg['ecarts_c_notifications_tous']
+                                                  if scenario in x['scenarios'] for m in x['messages']])
         recues = [json.dumps(dict(chemin=m['chemin'], corps=dict(text=m['rust'], message=m['rust'].split(' : ', 1)[-1])))
                   for m in e['messages']]
         autre = json.dumps(dict(chemin='/global', corps=dict(message='autre', text='autre')))
@@ -210,6 +249,9 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(duree['scenarios'], ['surveillance_vbs'])
         for e in ec.get('requetes', []):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
+        for e in ec.get('ordres', []):
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('commit') and e.get('champ')
+                            and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
             self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
         for e in ec.get('corps_c', []):
@@ -286,8 +328,10 @@ class EcartsC(unittest.TestCase):
         # Éteintes par défaut : « deplacee » allumée (comportement du Rust) et « muette » éteinte
         # explicitement, et rien d'autre ; les lignes posées sont déclarées dans « tables »,
         # étroitement : une autre règle, ou une règle réglée par un compte, resterait un écart.
+        # L'inscription sans compte, fermée d'origine dans le C, est ouverte pour la comparaison.
         self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'c'),
-                         ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
+                         ["INSERT INTO settings (key, value, updated_at) VALUES ('bases:inscription_libre', '{\"enabled\": true}', now())",
+                          "INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
                           "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
@@ -1683,6 +1727,41 @@ class LiaisonStation(unittest.TestCase):
         self.assertEqual(r['auto_checks'], d['auto_checks'])
         avant['auto_checks']['reasons'].pop(0)
         self.assertTrue(banc.ecart_c_contrat(e, req, a)[1])
+
+
+class MigrationsDeclarees(unittest.TestCase):
+    """Les migrations ajoutées après le gel de la référence figée du Rust sont toutes déclarées dans
+    ecarts_c.json, sous leur numéro et leur nom (contrôle rapide, sans base ni hub)."""
+
+    def test_chaque_migration_apres_le_gel_est_declaree(self):
+        racine = Path(__file__).resolve().parents[3]
+        fichiers = {}
+        for f in sorted((racine / 'crates' / 'hub' / 'migrations').glob('*.sql')):
+            numero, nom = f.stem.split('_', 1)
+            fichiers[int(numero)] = (nom.replace('_', ' '), f)
+        with gzip.open(Path(__file__).resolve().parents[1] / 'tests' / 'reference-rust' / 'banc'
+                       / 'scenarios' / 'inspection.json.gz', 'rt', encoding='utf-8') as g:
+            lignes = json.load(g)['releves']['bases:avant']['_sqlx_migrations']
+        figees = {json.loads(l)['version'] for l in lignes}
+        self.assertIn(1, figees)
+        declarees = {}
+        for e in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']:
+            m = re.match(r"version = (\d+) AND description = '([^']+)'", e['ou'])
+            self.assertIsNotNone(m, e['ou'])
+            declarees[int(m[1])] = m[2]
+        attendues = {v: nom for v, (nom, _) in fichiers.items() if v not in figees}
+        self.assertEqual(declarees, attendues)
+
+
+class ValeurMasqueeHorsChaine(unittest.TestCase):
+    """Une valeur du passage masquée hors chaîne (un port fermé) : la ligne se relit et ressort telle quelle."""
+
+    def test_ligne_avec_port_masque(self):
+        ligne = '{"mountpoint": "LOC1", "remote_host": "127.0.0.1", "remote_port": ${BANC_PORT_FERME}}'
+        ref, rejoue = banc.bases_rejouees(banc.regles(), {'nom': 'inspection'})
+        releve = {'bases': [ligne]}
+        self.assertEqual(ref(releve)['bases'], [ligne])
+        self.assertEqual(rejoue({}, releve)['bases'], [ligne])
 
 
 if __name__ == '__main__':

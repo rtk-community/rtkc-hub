@@ -52,5 +52,5 @@ make fuzz       # libFuzzer : fz_flux (2 à 4 flux découpés, lectures de 1 à 
 ## Mesure réelle
 
 La mesure sur les flux STN, STN2 et STN3 (jamais STN4) suit un protocole commité seul, puis des
-seuils gelés par un commit « gel : », avant toute mesure (`AGENTS.md` § 4 ter). Elle se fait par
-un agent sur le PC du propriétaire, seul autorisé à lire ces flux, jamais depuis le cloud.
+seuils gelés par un commit « gel : », avant toute mesure (`AGENTS.md` § 4 ter). Elle se fait sur
+un poste autorisé à lire ces flux.

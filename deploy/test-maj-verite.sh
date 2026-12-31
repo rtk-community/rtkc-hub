@@ -95,6 +95,7 @@ echo 1000 > "$t/etat/uid"
 # ---- un dépôt d'origine, une installation
 git init -q -b main "$t/a"
 cp -R "$racine/deploy" "$t/a/"
+mkdir -p "$t/a/tiers"; cp -R "$racine/tiers/vbsd" "$racine/tiers/ginan" "$t/a/tiers/"
 # Étapes d'update.sh qui écrivent hors du dossier (unités systemd, outil WireGuard) : factices, pour
 # ne jamais toucher à la machine qui lance l'essai.
 echo 'rtkc_poser_unite() { cat > /dev/null; }
@@ -149,7 +150,7 @@ echo 1 > "$t/b/NOTES"; publier "autre fichier"
 demander hub-update
 verifier '[ "$(lire action-result.json ok)" = true ] && grep -q "compose up" "$t/appels" && ! grep -q force-recreate "$t/appels"' "script plus ancien que le conteneur : rien n'est recréé"
 date -u -d '1 hour ago' +%FT%T.123456789Z > "$t/etat/demarre-backup"
-touch -d '2 hours ago' "$I/deploy/backup.sh" "$I/deploy/frontal/certbot.sh" "$I/deploy/ginan/entrypoint.sh"
+touch -d '2 hours ago' "$I/deploy/backup.sh" "$I/deploy/frontal/certbot.sh" "$I/tiers/ginan/lanceur.sh"
 echo "# correction" >> "$t/b/deploy/backup.sh"; publier "sauvegarde corrigée"
 demander hub-update
 verifier '[ "$(lire action-result.json ok)" = true ]' "hub : une mise à jour faite est dite réussie"
@@ -167,9 +168,9 @@ echo 2 > "$t/b/NOTES"; publier "autre fichier"
 demander hub-update
 verifier 'grep -q "compose up" "$t/appels" && ! grep -q force-recreate "$t/appels"' "ginan : script plus ancien que le conteneur, rien n'est recréé"
 date -u -d '1 hour ago' +%FT%TZ > "$t/etat/demarre-ginan"
-echo "# correction" >> "$t/b/deploy/ginan/entrypoint.sh"; publier "ginan corrigé"
+echo "# correction" >> "$t/b/tiers/ginan/lanceur.sh"; publier "ginan corrigé"
 demander hub-update
-verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate ginan$" "$t/appels"' "ginan/entrypoint.sh changé : lui seul est recréé"
+verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate ginan$" "$t/appels"' "ginan/lanceur.sh changé : lui seul est recréé"
 rm "$t/etat/demarre-ginan"
 
 echo "== restauration à reprendre : mise à jour lancée à la main"

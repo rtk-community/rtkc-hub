@@ -300,7 +300,7 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 				mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)pause);
 				goto fin;
 			}
-			if (mh_check_password(c, db, u.id, json_string_value(mdp), json_string_length(mdp)))
+			if (mh_check_password(c, db, &u, json_string_value(mdp), json_string_length(mdp)))
 				goto fin;
 			json_object_del(corps, "current_password");
 		} else if (mh_step_up(c, db, &u)) {

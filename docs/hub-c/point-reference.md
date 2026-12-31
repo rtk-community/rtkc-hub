@@ -53,7 +53,8 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
   (la hauteur d'une référence à l'ARP) ne bloque rien.
 - **Adoption d'un levé absolu.** Refusée (409) si l'antenne de la base n'est plus celle du levé, ou, pour le
   point « repère au sol », si la hauteur a changé depuis : le levé a été ramené au sol avec l'ancienne.
-  Adopter l'ARP du même levé reste possible.
+  Adopter l'ARP du même levé reste possible. La qualité du levé est jugée à part :
+  [`adoption-leve.md`](adoption-leve.md).
   Si la base est en train d'être modifiée, l'adoption attend, puis contrôle les réglages à jour.
 - **Alignement sur le réseau** (`POST /network/adopt`). La solution du réseau ne dit pas si elle est au
   repère ou à l'antenne : une base au repère au sol est écartée et nommée dans `refused` ; si toutes celles

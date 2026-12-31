@@ -85,7 +85,7 @@ echo "base actuelle copiée dans $AVANT"
 motif='backoffice|qc|transform|ppp|ssr|vbsd|host'
 # Le démarrage relit également les ports et les identifiants de service restaurés.
 if [ "${2:-}" = --vigie ]; then motif="$motif|caster|ginan"; fi
-# Le moteur du VBS est hors de COMPOSE_PROFILES (deploy/vbsd/installer.sh) : ajouté si son conteneur est là, pour
+# Le moteur du VBS est hors de COMPOSE_PROFILES (tiers/vbsd/installer.sh) : ajouté si son conteneur est là, pour
 # qu'il reprenne lui aussi le mot de passe de service et les réglages restaurés.
 PROFIL=
 [ -z "$(docker compose --profile vbs-moteur ps -aq vbsd 2>/dev/null)" ] || PROFIL='--profile vbs-moteur'

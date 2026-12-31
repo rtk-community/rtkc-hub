@@ -15,12 +15,12 @@
 #                          sur 127.0.0.1, base PostgreSQL jetable, heure figée ; puis le vrai
 #                          `gnss-ppp live` des deux côtés
 #   make essai-ppp-relance réglages d'une base changés en cours de route, alerte sans solution neuve,
-#                          époque en avance : le service face à un faux caster (127.0.0.1)
+#                          époque en avance, antennes de satellite : le service face à un faux caster (127.0.0.1)
 #   make valgrind-ppp-live essais et comparaison réduite sous valgrind
 #   make fuzz-ppp-live     libFuzzer (flux de corrections SSR reçu)
 LIVE_SRC = src/ppp_live.c
 # Pièces de mh-ppp (mk/survey.mk) absentes de mh-service : calcul des levés, notes d'antenne.
-LIVE_EXTRA = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/ppk_date.c src/archive.c src/survey.c src/storage_lease.c
+LIVE_EXTRA = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/ppk_date.c src/archive.c src/survey.c src/leve_calcul.c src/leve_controle.c src/leve_adoption.c src/leve_adoption_texte.c src/storage_lease.c
 GINAN_SYNC_SRC += tools/mh_live_cli.c $(LIVE_SRC) $(LIVE_EXTRA)
 $(B)/mh-service-san $(B)/mh-service-vg: $(LIVE_SRC) tools/mh_live_cli.c tools/mh_live_cli.h
 # mh-ppp : liaisons RTK et couplage (rtk.c, rtk_db.c, hybrid.c) en plus.

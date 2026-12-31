@@ -6,7 +6,7 @@
 
 int mh_vbs_manifest(const char *cache, size_t nc, const char *coords, size_t nx, char out[512]);
 json_t *mh_vbs_runtime(bool enabled, bool executable, const char *bin, const char *dir, double now);
-/* État du moteur dit par le lanceur fourni (deploy/vbsd/entrypoint.sh, moteur-etat.json, dans le dossier du chemin `bin`),
+/* État du moteur dit par le lanceur fourni (tiers/vbsd/lanceur.sh, moteur-etat.json, dans le dossier du chemin `bin`),
  * que le VBS soit allumé ou non : « absent » (pas de programme), « unknown » (lanceur qui ne l'écrit pas),
  * « invalid », « silent » (lanceur arrêté, ou muet depuis plus de MH_VBS_LANCEUR_S), puis « off »,
  * « waiting » (références pas encore publiées), « starting », « running », « failed ». */

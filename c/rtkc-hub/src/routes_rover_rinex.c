@@ -7,12 +7,14 @@
  * download) est dans routes_rover_events.c.
  */
 #include <errno.h>
+#include <malloc.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "archive.h"
 #include "archive_reglage.h"
@@ -88,12 +90,20 @@ static json_t *opt_text(const PGresult *r, int k)
 	return PQgetisnull(r, 0, k) ? json_null() : json_string(PQgetvalue(r, 0, k));
 }
 
+static double duree_s(int64_t from_s, int32_t from_ns, int64_t to_s, int32_t to_ns)
+{
+	return (double)(to_s - from_s) + (double)(to_ns - from_ns) / 1e9;
+}
+
 int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t from_s, int32_t from_ns, int64_t to_s,
 		     int32_t to_ns, double interval, char *const *systems, size_t nsys, mh_arch_product *prod,
 		     json_t **receipt, char *err, size_t el)
 {
 	*receipt = nullptr;
 	memset(prod, 0, sizeof *prod);
+	/* Aussi pour un travail inscrit avant ce plafond. */
+	if (mh_rinex_trop_grand(duree_s(from_s, from_ns, to_s, to_ns), interval, err, el))
+		return -1;
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
 	PGresult *b = mh_qt(db, SQL_RJ_PRODUCE_POINT, 1, v, nullptr, t);
@@ -347,13 +357,73 @@ out:
 	return rc;
 }
 
-/* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. */
-static pthread_mutex_t tour_rinex = PTHREAD_MUTEX_INITIALIZER;
+/* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. Celui du RINEX sert les rovers et le
+ * portail : quand les deux attendent, ils passent chacun à leur tour. */
+#define PORTAIL_ATTEND_S 3.0 /* le portail redemande chaque seconde ; au-delà, il n'attend plus */
+static pthread_mutex_t tour_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t tour_libre = PTHREAD_COND_INITIALIZER;
+static bool tour_pris, dernier_portail;
+static unsigned rovers_en_attente;
+static double portail_vu = -PORTAIL_ATTEND_S; /* dernière demande du portail restée sans tour */
+
+static double tour_horloge(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+bool mh_rinex_tour_prendre(void)
+{
+	pthread_mutex_lock(&tour_mu);
+	bool pris = !tour_pris && !(dernier_portail && rovers_en_attente);
+	if (pris)
+		tour_pris = dernier_portail = true;
+	portail_vu = pris ? -PORTAIL_ATTEND_S : tour_horloge();
+	pthread_mutex_unlock(&tour_mu);
+	return pris;
+}
+
+/* Attend le tour d'un rover ; à l'arrêt du hub, sans laisser passer le portail. */
+static void tour_attendre(void)
+{
+	pthread_mutex_lock(&tour_mu);
+	rovers_en_attente++;
+	for (;;) {
+		if (tour_pris) {
+			pthread_cond_wait(&tour_libre, &tour_mu);
+			continue;
+		}
+		if (dernier_portail || mh_fond_arret_demande() || tour_horloge() - portail_vu >= PORTAIL_ATTEND_S)
+			break;
+		/* Le portail attend et le dernier calcul était pour un rover : place laissée. */
+		struct timespec t;
+		clock_gettime(CLOCK_REALTIME, &t);
+		t.tv_sec++;
+		(void)pthread_cond_timedwait(&tour_libre, &tour_mu, &t);
+	}
+	rovers_en_attente--;
+	tour_pris = true;
+	dernier_portail = false;
+	pthread_mutex_unlock(&tour_mu);
+}
+
+void mh_rinex_tour_rendre(void)
+{
+#ifdef __GLIBC__
+	/* La mémoire libérée par le calcul retourne au système ; sans cela, chaque fil la garde. */
+	(void)malloc_trim(0);
+#endif
+	pthread_mutex_lock(&tour_mu);
+	tour_pris = false;
+	pthread_cond_broadcast(&tour_libre);
+	pthread_mutex_unlock(&tour_mu);
+}
 
 static void run_job(mh_app *app, void *arg)
 {
 	const char *id = arg;
-	pthread_mutex_lock(&tour_rinex);
+	tour_attendre();
 	if (mh_fond_arret_demande())
 		goto fin;
 	mh_db *db = mh_db_acquire(app->db, 30000);
@@ -372,7 +442,7 @@ static void run_job(mh_app *app, void *arg)
 	}
 	mh_db_release(app->db, db);
 fin:
-	pthread_mutex_unlock(&tour_rinex);
+	mh_rinex_tour_rendre();
 }
 
 /* ------------------------------------------------------------------ create */
@@ -531,9 +601,16 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 410, "rinex_out_of_retention", m, -1);
 		goto out;
 	}
-	double interval = f[3].present ? f[3].d : 1.0;
+	/* Sans pas demandé : 1 s, ou 30 s pour une période trop longue à 1 s. */
+	double duree = duree_s(fs, fns, ts, tns);
+	double interval = f[3].present ? f[3].d : duree > MH_RINEX_MAX_EPOQUES ? 30.0 : 1.0;
 	if (!(interval >= 1.0 && interval <= 60.0)) {
 		mh_station_error(c, 422, "invalid_interval", "interval_s de 1 à 60", -1);
+		goto out;
+	}
+	char trop[400];
+	if (mh_rinex_trop_grand(duree, interval, trop, sizeof trop)) {
+		mh_station_error(c, 422, "rinex_too_large", trop, -1);
 		goto out;
 	}
 	/* systems : défaut GPS, GAL, GLO, BDS ; inconnu refusé ; doublons retirés. */

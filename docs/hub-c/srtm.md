@@ -1,6 +1,6 @@
 # Hauteur des rovers au-dessus du sol (carte du relief SRTM, hub C)
 
-Décision du propriétaire du 13/12/2026 : « oui ajoute la carte SRTM ». Le hub C remplit le champ
+Le hub C remplit le champ
 `agl_m` de `GET /api/v1/rovers/motion` (hauteur du rover au-dessus du sol, en mètres), qui restait
 toujours nul. **Propre au hub C** : le hub Rust n'a ni cette route ni ce champ.
 

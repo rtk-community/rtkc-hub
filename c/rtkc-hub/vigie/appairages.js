@@ -7,6 +7,7 @@
 //   POST /api/v1/pairing/{id}/refuse          refuser, motif facultatif (opérateur)
 //   POST /api/v1/pairing/{id}/cancel          annuler une validation automatique (opérateur)
 //   GET/PUT /api/v1/pairing/auto              validation automatique (lecture : opérateur ; réglage : administrateur)
+//   GET/PUT /api/v1/register/settings         inscription sans compte (lecture : opérateur ; réglage : administrateur)
 //   GET/POST /api/v1/station-invitations, DELETE /api/v1/station-invitations/{id}   invitations du parc
 // Fonctions reprises (vue « bases/appairages ») : accepter (un nom de base par
 // récepteur, créer la base au besoin), refuser avec un motif, décisions des dernières 24 h et
@@ -24,7 +25,7 @@
   // « #pa-liees », ancre de la page d'avant, mène aussi à son onglet.
   var ONGLETS = ["demandes", "auto", "decisions", "liees", "invitations"];
   // Partie nommée par un message et son onglet.
-  var ANNONCES = { demandes: "demandes", bascule: "auto", auto: "auto", decisions: "decisions", liees: "liees", invitations: "invitations" };
+  var ANNONCES = { demandes: "demandes", bascule: "auto", auto: "auto", inscription: "auto", decisions: "decisions", liees: "liees", invitations: "invitations" };
   var SCOPES = ["status:read", "telemetry:write", "reference:declare", "metadata:write", "operations:read", "receiver:update"];
 
   var T = {
@@ -93,6 +94,11 @@
       maxJour: "Bases validées automatiquement par jour, au plus", maxIp: "Depuis une même adresse IP, par jour, au plus",
       maxAttente: "Demandes en attente, au plus", maxAttenteIp: "Demandes en attente d’une même adresse IP, au plus", maxObserv: "Bases en observation sans accord, au plus",
       partage: "Un même réseau d’adresses prend au plus la moitié des places. Les Stations déjà reliées gardent quelques places de plus ; une Station invitée n’en a pas besoin.",
+      insc: "Inscription sans compte", inscOuverte: "ouverte", inscFermee: "fermée", inscEtat: function (on) { return on ? "Ouverte" : "Fermée"; },
+      inscTexte: "Allumée, toute personne peut inscrire une base sans compte. Une demande dont aucun flux n’est venu est effacée après le délai.",
+      inscInterrupteur: function (on) { return "Inscription sans compte : " + (on ? "activée" : "coupée"); },
+      inscJours: "Délai avant effacement (jours)", inscBouton: "Changer le délai", inscOk: "Inscription sans compte ouverte.", inscNon: "Inscription sans compte fermée.", inscDelaiOk: "Délai enregistré.",
+      inscInconnu: "Le réglage de l’inscription sans compte n’a pas pu être lu : son état n’est pas connu.",
       zLat: "Zone autorisée : latitude du centre (°, vide : partout)", zLon: "Longitude du centre (°)", zR: "Rayon (km)",
       excl: "Exclusions, une par ligne : début d’adresse IP (203.0.113.), morceau du nom de la Station, ou nom de base",
       enregistrer: "Enregistrer", reserveAdmin: "Réglage réservé aux administrateurs.",
@@ -174,6 +180,11 @@
       maxJour: "Bases approved automatically per day, at most", maxIp: "From one IP address, per day, at most",
       maxAttente: "Pending requests, at most", maxAttenteIp: "Pending requests from one IP address, at most", maxObserv: "Bases under observation without approval, at most",
       partage: "One address network takes at most half of the places. Stations already linked keep a few extra places; an invited Station does not need one.",
+      insc: "Registration without an account", inscOuverte: "open", inscFermee: "closed", inscEtat: function (on) { return on ? "Open" : "Closed"; },
+      inscTexte: "When on, anyone can register a base without an account. A request from which no stream has come is deleted after the delay.",
+      inscInterrupteur: function (on) { return "Registration without an account: " + (on ? "on" : "off"); },
+      inscJours: "Delay before deletion (days)", inscBouton: "Change the delay", inscOk: "Registration without an account opened.", inscNon: "Registration without an account closed.", inscDelaiOk: "Delay saved.",
+      inscInconnu: "The setting for registration without an account could not be read: its state is not known.",
       zLat: "Allowed area: latitude of the centre (°, empty: anywhere)", zLon: "Longitude of the centre (°)", zR: "Radius (km)",
       excl: "Exclusions, one per line: start of an IP address (203.0.113.), part of the Station name, or base name",
       enregistrer: "Save", reserveAdmin: "Setting reserved to administrators.",
@@ -203,8 +214,10 @@
       lire(api, "/api/v1/station-invitations?" + (st.apres ? "after=" + encodeURIComponent(st.apres) + "&" : "") + "limit=100"),
       moi, S.lire(api, "/api/v1/auth/totp"), moi.then(function (me) {
         return peutDelier(me) ? lire(api, "/api/v1/pairing/linked") : null;
+      }), moi.then(function (me) {
+        return peutDelier(me) ? lire(api, "/api/v1/register/settings") : null;
       })]).then(function (r) {
-      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3], totp: r[4], liees: r[5] };
+      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3], totp: r[4], liees: r[5], inscription: r[6] };
     });
   }
   function ok(x) { return !!x && !x.erreur; }
@@ -413,6 +426,16 @@
       esc(v("pa-excl", excl)) + "</textarea></div>" +
       (ro ? texte(x.reserveAdmin) : S.rangee(S.bouton(x.enregistrer, { plein: true, act: "enregistrerAuto" }))));
   }
+  function inscription(d, lg, x) {
+    var r = d.inscription;
+    if (!ok(r)) { return S.vide(lg, "c12", "reglages", x.insc, "inconnu", x.inscInconnu); }
+    var on = !!r.enabled, peut = admin(d), jours = String(r.delai_jours);
+    return S.panneau("c12", "reglages", x.insc, on ? x.inscOuverte : x.inscFermee, S.annonce("inscription") + texte(x.inscTexte) +
+      '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">' + S.interrupteur(on, x.inscInterrupteur(on), peut ? { act: "basculerInscription", donnee: r } : null) +
+      '<span style="font-size:14px">' + x.inscEtat(on) + "</span></div>" +
+      '<div style="max-width:260px">' + S.champ("pa-insc-jours", x.inscJours, S.brouillon("pa-insc-jours", jours), { etat: S.modifie("pa-insc-jours", jours), attrs: (peut ? "" : " disabled") + ' type="number" min="1" max="90"' }) + "</div>" +
+      (peut ? S.rangee(S.bouton(x.inscBouton, { plein: true, act: "enregistrerInscription", donnee: r })) : texte(x.reserveAdmin)));
+  }
   function invitations(d, lg, x) {
     var inv = d.invitations;
     var corps = texte(x.invitationsX) + S.annonce("invitations");
@@ -438,7 +461,7 @@
   // Contenu de l'onglet choisi.
   function vue(cur, d, lg, x, liste, pend) {
     var pr = d.pairing;
-    if (cur === "auto") { return panneauAuto(d, lg, x) + reglage(d, lg, x); }
+    if (cur === "auto") { return panneauAuto(d, lg, x) + reglage(d, lg, x) + inscription(d, lg, x); }
     if (cur === "liees") { return stationsReliees(d, lg, x); }
     if (cur === "invitations") { return invitations(d, lg, x); }
     if (pr && pr.statut === 403) { return S.vide(lg, "c12", "lien", x.demandes, "inconnu", x.reserveX, x.reserve); }
@@ -695,6 +718,20 @@
         if (on) { S.confirmer(x.allumerQ, x.allumerX(p), x.allumer, { plein: true }, envoyer, b); return; }
         b.disabled = true;
         envoyer().catch(function (e) { fini("bascule", "err", erreur(e)); });
+      },
+      basculerInscription: function (b, r) {
+        var on = !r.enabled;
+        b.disabled = true;
+        api("/api/v1/register/settings", { methode: "PUT", corps: { enabled: on } }).then(function () { fini("inscription", "ok", on ? x.inscOk : x.inscNon); },
+          function (e) { fini("inscription", "err", erreur(e)); });
+      },
+      enregistrerInscription: function (b, r) {
+        var el = main.querySelector("#pa-insc-jours");
+        b.disabled = true;
+        api("/api/v1/register/settings", { methode: "PUT", corps: { enabled: !!r.enabled, delai_jours: Number(el ? el.value : "") } }).then(function () {
+          S.oublier(["pa-insc-jours"]);
+          fini("inscription", "ok", x.inscDelaiOk);
+        }, function (e) { b.disabled = false; fini("inscription", "err", erreur(e)); });
       },
       enregistrerAuto: function (b) {
         var val = function (id) { var el = main.querySelector("#" + id); return el ? String(el.value).trim() : ""; };

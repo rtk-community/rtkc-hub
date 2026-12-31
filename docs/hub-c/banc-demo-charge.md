@@ -1,7 +1,6 @@
 # Banc de charge du mode démonstration (Vigie, hub C)
 
-Demande du propriétaire (21/12/2026) : « un mode démo avec 10 000 bases et 100 000 rovers, voir la
-surcharge visuelle et t'adapter en conséquence ».
+But : un mode démonstration avec 10 000 bases et 100 000 rovers, pour mesurer la charge.
 
 Ce document est **le protocole, écrit et commité avant la première mesure** (règle du § 4 ter
 d'AGENTS.md, en version simple : ce n'est pas une mesure de données GNSS, seulement la tenue de
@@ -13,7 +12,7 @@ Le jeu fictif est agrandi par la variable de développement `MH_MODE_DEMO_TAILLE
 (lue au démarrage du hub ; aucun bouton dans Vigie). Deux tailles :
 
 - **12/20** : le jeu par défaut (référence) ;
-- **10000/100000** : la demande du propriétaire.
+- **10000/100000** : la taille visée.
 
 Pages (vues), dans cet ordre, une seule fois par taille :
 

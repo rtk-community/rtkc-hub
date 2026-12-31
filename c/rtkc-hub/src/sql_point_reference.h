@@ -113,17 +113,41 @@ NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, in
 	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
 	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"
 
-/* Adoption d'un levé (SQL_SURVEY_ADOPT_FRAME), $2 = numéro du levé, $3 = point : 0 comme elle ; 1, le
- * repère au sol du levé a été calculé avec une autre hauteur que celle de la base, qui y sera ajoutée ;
- * 2, le levé a été calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ; antenne inconnue
- * lors du levé : admis, comme avant). La base doit être DÉJÀ verrouillée par une requête précédente de la
- * même transaction : si celle-ci attendait elle-même le verrou, base_antenna() relirait la base d'avant. */
+/* SQL_SURVEY_ROW, et l'instant du calcul en microsecondes depuis 1970 (NULL : inconnu), lus ensemble. */
+#define SQL_LEVE_LIGNE                                                                             \
+	"SELECT mountpoint, result, status, (extract(epoch FROM computed_at) * 1000000)::int8 FROM abs_surveys WHERE id = $1"
+
+/* La base telle qu'elle est aujourd'hui, pour chaque levé calculé de $1, ou pour le seul levé $2. Colonnes : 0 numéro du
+ * levé ; 1 repère ; 2 base archivée ; 3 levé calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ; antenne
+ * inconnue lors du levé : admis) ; 4 et 5 hauteur d'antenne du levé, puis de la base ; 6 et 7 dernière déclaration
+ * d'antenne déplacée ou remplacée après le début du levé (jour, motif) ; 8 à 10 référence ; 11 à 13 dernière 1005.
+ * À l'adoption, la base doit être DÉJÀ verrouillée par une requête précédente de la même transaction : si celle-ci
+ * attendait elle-même le verrou, base_antenna() relirait la base d'avant. */
 #define SQL_LEVE_ANTENNE(x) "regexp_replace(regexp_replace(upper(btrim(" x ")), '\\s+', ' ', 'g'), ' NONE$', '')"
-#define SQL_LEVE_ADOPTION                                                                          \
-	"SELECT b.ref_frame, $3 = 'marker' AND s.arp_height_m IS DISTINCT FROM b.arp_height_m,"      \
+#define SQL_LEVE_BASE                                                                              \
+	"SELECT s.id, b.ref_frame, b.state = 'archived',"                                            \
 	" COALESCE(btrim(s.antenna), '') <> '' AND " SQL_LEVE_ANTENNE("s.antenna") " IS DISTINCT FROM " \
-	SQL_LEVE_ANTENNE("base_antenna(b.mountpoint, b.receiver)")                                   \
-	" FROM bases b, abs_surveys s WHERE b.mountpoint = $1 AND s.id = $2"
+	SQL_LEVE_ANTENNE("base_antenna(b.mountpoint, b.receiver)") ","                              \
+	" s.arp_height_m, b.arp_height_m,"                                                           \
+	" to_char(d.effective_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), d.reason,"                       \
+	" b.ref_x, b.ref_y, b.ref_z, p.x, p.y, p.z"                                                  \
+	" FROM bases b JOIN abs_surveys s ON s.mountpoint = b.mountpoint AND s.status = 'done'"      \
+	" LEFT JOIN LATERAL (SELECT e.effective_at, e.reason FROM station_reference_declarations e"  \
+	" WHERE e.mountpoint = b.mountpoint AND e.effective_at > s.starts_at"                        \
+	" AND e.reason IN ('antenna_moved', 'antenna_replaced') ORDER BY e.effective_at DESC LIMIT 1) d ON true" \
+	" LEFT JOIN LATERAL (SELECT q.x, q.y, q.z FROM base_positions q WHERE q.mountpoint = b.mountpoint" \
+	" AND q.source = 'rtcm1005' ORDER BY q.at DESC LIMIT 1) p ON true"                           \
+	" WHERE b.mountpoint = $1 AND ($2::int8 IS NULL OR s.id = $2)"
+
+/* Avant le lancement d'un levé : antenne de la base, et cadence de ses mesures (s), d'après au moins 20 min de contrôles de
+ * qualité des deux dernières heures ; NULL : inconnue. Une coupure ne compte pas : fenêtres vides loin de toute mesure. */
+#define SQL_LEVE_LANCEMENT                                                                         \
+	"SELECT base_antenna(b.mountpoint, b.receiver),"                                             \
+	" (SELECT CASE WHEN sum(q.window_s) >= 1200 THEN sum(q.window_s)::float8 / NULLIF(sum(q.epochs), 0) END" \
+	" FROM (SELECT x.window_s, x.epochs, GREATEST(x.epochs, lag(x.epochs) OVER w, lead(x.epochs) OVER w) AS voisines" \
+	" FROM stream_qc x WHERE x.mountpoint = b.mountpoint AND x.at > now() - interval '2 hours'"  \
+	" WINDOW w AS (ORDER BY x.at, x.id)) q WHERE q.voisines > 0)"                                \
+	" FROM bases b WHERE b.mountpoint = $1"
 
 /* Alertes de relais dont le relais n'existe plus (règle supprimée, désactivée ou autre cible). */
 #define SQL_TRANSFORM_ALERTES_ORPHELINES                                                           \

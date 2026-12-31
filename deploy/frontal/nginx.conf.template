@@ -115,6 +115,11 @@ http {
         location ~ ^/(rover|rover-app\.js|rover-links\.js|rover\.webmanifest|rover-icon\.svg|rover-sw\.js|vie-privee|points-de-montage|aide|help|health)$ {
             proxy_pass ${BACKOFFICE_UPSTREAM};
         }
+        # Pages publiques (état, couverture et son GeoJSON, récepteurs, bilan), éteintes par défaut : le
+        # back-office répond 404 tant que l'administrateur ne les a pas publiées.
+        location ~ ^/(etat|couverture(\.geojson)?|recepteurs|bilan)$ {
+            proxy_pass ${BACKOFFICE_UPSTREAM};
+        }
         location ~ ^/(vigie/(publiques\.css|rover(-liaisons)?\.js)|rover-vigie(\.webmanifest|-icone\.svg|-sw\.js))$ {
             proxy_pass ${BACKOFFICE_UPSTREAM};
         }

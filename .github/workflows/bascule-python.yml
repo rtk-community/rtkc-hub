@@ -55,6 +55,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y nginx-light libnginx-mod-stream gettext-base
           python3 deploy/frontal/test_banc_frontal.py -v
+          python3 -I deploy/frontal/test_pages_publiques.py -v
           python3 deploy/test_backup_permissions.py -v
           python3 deploy/frontal/test_certificat.py -v
           # En root : le banc coupe un client du réseau, ce que le noyau refuse à un compte ordinaire.

@@ -68,4 +68,17 @@ NODISCARD int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, 
 			       int64_t to_s, int32_t to_ns, double interval, char *const *systems, size_t nsys,
 			       mh_arch_product *prod, json_t **receipt, char *err, size_t el);
 
+/* Plafond d'une demande de RINEX (propre au hub C) : le calcul garde toutes les époques en mémoire, il
+ * n'en prend pas plus de MH_RINEX_MAX_EPOQUES (4 h à 1 s, 24 h à 6 s). Vrai si la demande de `duree_s`
+ * secondes au pas `pas_s` dépasse ; `msg` dit alors quoi demander à la place. */
+#define MH_RINEX_MAX_EPOQUES 14400
+NODISCARD bool mh_rinex_trop_grand(double duree_s, double pas_s, char *msg, size_t ml);
+
+/* Tour de calcul du RINEX, commun aux rovers et au portail : un seul à la fois, pour que la mémoire
+ * reste bornée. Quand les deux attendent, un calcul du portail passe entre deux travaux de rovers.
+ * Faux : un autre calcul est en cours, ou un rover passe d'abord ; redemander chaque seconde garde la
+ * place. Rendu par le fil qui l'a pris, une fois le produit libéré : la mémoire retourne au système. */
+NODISCARD bool mh_rinex_tour_prendre(void);
+void mh_rinex_tour_rendre(void);
+
 #endif

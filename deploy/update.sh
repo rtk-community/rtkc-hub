@@ -178,7 +178,7 @@ if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'r
       maj_annulee
       echo "Rien n'a été changé. Pour le dernier code, pas encore publié : sudo ./deploy/update.sh main"
       . deploy/serveur-meteo.sh; meteo_installer timeout
-      . deploy/vbsd/installer.sh; vbs_installer timeout
+      . tiers/vbsd/installer.sh; vbs_installer timeout
       systeme_en_attente
       exit 0
     fi
@@ -241,7 +241,7 @@ if [ -n "$VERSION" ]; then
     maj_annulee
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
-    . deploy/vbsd/installer.sh; vbs_installer borne
+    . tiers/vbsd/installer.sh; vbs_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -258,7 +258,7 @@ else
     maj_finie
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
-    . deploy/vbsd/installer.sh; vbs_installer borne
+    . tiers/vbsd/installer.sh; vbs_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -379,7 +379,7 @@ fi
 # arrivé par une mise à jour précédente). Un service éteint ou absent n'est pas lancé.
 appliquer_scripts_montes() {
   local couple service script id debut
-  for couple in backup:deploy/backup.sh certbot:deploy/frontal/certbot.sh ginan:deploy/ginan/entrypoint.sh; do
+  for couple in backup:deploy/backup.sh certbot:deploy/frontal/certbot.sh ginan:tiers/ginan/lanceur.sh; do
     service=${couple%%:*} script=${couple#*:}
     # Service d'un profil éteint : compose peut refuser son nom, il n'y a alors rien à recréer.
     id=$(docker compose ps -q "$service" 2>/dev/null || true)
@@ -429,7 +429,7 @@ suivi etape=verification
 attendre_hub
 maj_finie
 . deploy/serveur-meteo.sh; meteo_installer borne || true # un arrêt demandé ici ne défait pas la mise à jour
-. deploy/vbsd/installer.sh; vbs_installer borne || true
+. tiers/vbsd/installer.sh; vbs_installer borne || true
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
 docker image prune -f >/dev/null || true
 docker compose ps || true

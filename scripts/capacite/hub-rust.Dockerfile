@@ -12,6 +12,9 @@
 # Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
 FROM rust:1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
 WORKDIR /src
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+# Bibliothèques des pages, que crates/hub/build.rs prépare avant la compilation.
+COPY tiers tiers
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 # Manuel servi par le back-office (page Aide), inclus à la compilation.

@@ -296,6 +296,10 @@ int main(void)
 	      "[[{\"msg_code\":\"surv.trames\",\"params\":[\"2.5\"]},{\"msg_code\":\"surv.satellites\",\"params\":[\"14\",\"22\"]}]]");
 	essai(cat, "accès internet dégradé : 7 reconnexions en une heure, latence 840 ms (habituellement 120 ms)", "surv.internet",
 	      "[[{\"msg_code\":\"surv.reconnexions\",\"params\":[\"7\"]},{\"msg_code\":\"surv.latence\",\"params\":[\"840\",\"120\"]}]]");
+	essai(cat, "liaison instable, cause à vérifier — 7 connexions en une heure, latence 840 ms (habituellement 120 ms)", "surv.liaison",
+	      "[[{\"msg_code\":\"surv.connexions\",\"params\":[\"7\"]},{\"msg_code\":\"surv.latence\",\"params\":[\"840\",\"120\"]}]]");
+	essai(cat, "station hors ligne depuis 12 min : connexions répétées avant le silence, cause à vérifier",
+	      "surv.hors_ligne", "[{\"msg_code\":\"duree.min\",\"params\":[\"12\"]},{\"msg_code\":\"surv.connexions_avant\",\"params\":[]}]");
 	essai(cat, "stable : écart RTK 0.004 m (horizontal) / 0.009 m (vertical)", "surv.stable",
 	      "[{\"msg_code\":\"surv.court_rtk\",\"params\":[]},\"0.004\",\"0.009\"]");
 	/* « Ne peut pas juger » (watch.h, réglage éteint par défaut) : les quatre raisons. */

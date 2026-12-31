@@ -43,6 +43,6 @@ L’opérateur et l’administrateur voient aussi les douze champs réservés (d
 - Préparer un document JSON dont l’objet `sources` associe des points de montage à des coordonnées ECEF `x_m`, `y_m`, `z_m` en mètres. Contrôler le repère avant l’import. La prévisualisation locale montre le nombre et les premiers noms. Le serveur vérifie les valeurs après confirmation.
 - Vérifier les références enregistrées, les points inconnus et ceux refusés. Un point inconnu peut être enregistré. Lors d’un remplacement, conserver le document initial si un retour arrière est nécessaire. La lecture des descriptions ne restitue pas les coordonnées.
 - Comparer la génération demandée et la génération annoncée par le moteur. Une régénération réussie ne prouve ni la lecture du fichier ni la qualité du positionnement. Les capacités et l’application effective dépendent du [rapport du moteur](../integration-vbs-rtkc.md).
-- Consulter le [contrat de conservation](../../deploy/vbsd/README.md) pour le journal facultatif. Pour fermer les neuf accès, définir `VBS_ADMIN=0` et recréer le service. Les références déjà enregistrées sont conservées.
+- Consulter le [contrat de conservation](../../tiers/vbsd/LISEZMOI.md) pour le journal facultatif. Pour fermer les neuf accès, définir `VBS_ADMIN=0` et recréer le service. Les références déjà enregistrées sont conservées.
 
 L’essai `make essai-vbs-administration`, depuis `c/rtkc-hub`, utilise un Hub sur boucle locale, une base éphémère et Chromium.

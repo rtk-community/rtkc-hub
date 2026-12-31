@@ -17,6 +17,7 @@
 #include "serde.h"
 #include "garde.h"
 #include "http.h"
+#include "json.h"
 #include "routes.h"
 #include "text.h"
 #include "securite_demarrage.h"
@@ -851,6 +852,11 @@ static void mandataires(void)
 
 static void config_et_texte(void)
 {
+	/* Un document qui n'a pas pu être créé (mémoire) : l'écriture échoue, sans plantage. */
+	mh_buf vide;
+	mh_buf_init(&vide, 1024);
+	CHECK(mh_json_dump_pretty(nullptr, &vide) != 0);
+	mh_buf_free(&vide);
 	const char *on[] = {"on", "ON", " 1 ", "yes", "true"};
 	const char *off[] = {"off", "0", "no", "False"};
 	const char *bad[] = {"", "oui", "2", "enabled"};

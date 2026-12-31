@@ -612,6 +612,7 @@ def essais(args, st, racine):
         q("DELETE FROM bases WHERE mountpoint LIKE 'X%'")
 
         print('8 quater. Réception de la source avant mise en service')
+        q("""INSERT INTO settings (key,value) VALUES ('bases:inscription_libre','{"enabled": true}')""")
         s, v = appel(port, 'POST', '/api/v1/register', None, {'mountpoint': 'OBS', 'lat': 48.58, 'lon': 7.75})
         verifier('inscription reçue', s == 200 and v['state'] == 'validation')
         q("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,code,peer_ip,

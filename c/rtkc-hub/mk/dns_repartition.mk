@@ -8,7 +8,7 @@
 #   src/routes_dns_repartition.c  routes d'administration, cycle, journal, retour arrière
 # Essais : tests/test_dns_repartition.c (sans réseau), fuzz/fuzz_dns_repartition.c, et
 # tools/essai_dns_repartition.py (hub C + FAUX fournisseur sur 127.0.0.1 : jamais un vrai fournisseur).
-DNSR_PUR = src/dns_repartition.c src/dns_fournisseur.c src/dns.c src/json.c src/b64.c src/buf.c src/http.c
+DNSR_PUR = src/dns_repartition.c src/dns_fournisseur.c src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c
 DNSR_LIBS = -levent_openssl -levent_pthreads -levent -lssl -lcrypto -ljansson -lpthread -lm
 HUB_SRC += src/dns_repartition.c src/dns_fournisseur.c src/routes_dns_repartition.c
 ALL_C += tests/test_dns_repartition.c fuzz/fuzz_dns_repartition.c

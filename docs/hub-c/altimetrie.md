@@ -1,6 +1,6 @@
 # Modèles d'altitude : géoïde des bases, relief des rovers (hub C)
 
-Décisions du propriétaire : géoïde **RAF20 par défaut**, le plus de choix possible dans le
+Choix retenus : géoïde **RAF20 par défaut**, le plus de choix possible dans le
 back-office ; relief : **le meilleur modèle libre**. **Propre au hub C** : le hub Rust n'a ni ces
 réglages ni ces champs (il répond 404, la page affiche « Disponible avec le hub C »). Aucune ligne de
 Rust, aucune migration (le réglage vit dans la table `settings`, clé `altimetrie`).
@@ -118,7 +118,7 @@ Soit H l'altitude du sol (dans le système du relief) et N_D l'ondulation du gé
 champ 11**. Le hub fait donc toujours comme si la séparation manquait (`agl_note` =
 `separation_absente`), et l'écart de géoïde entre le récepteur et le relief reste possible (jusqu'à
 environ 1 m en France entre EGM96, EGM2008 et NGF-IGN69). Transmettre le champ 11 demande une
-modification du caster et une colonne de plus : **décision du propriétaire**.
+modification du caster et une colonne de plus : **à décider**.
 
 Raisons (`agl_reason`) en plus de celles de [srtm.md](srtm.md) : `geoide_dossier_absent`,
 `geoide_grille_absente`, `geoide_grille_illisible`, `geoide_hors_grille`, `geoide_point_vide`,

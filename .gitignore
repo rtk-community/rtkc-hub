@@ -36,6 +36,10 @@ captures-near/
 captures-details/
 captures-vbs-carte/
 
-# Sources téléchargées et constructions des bibliothèques de tiers/ (tiers/tiers.sh), jamais versionnées
+# Sources téléchargées et constructions des logiciels de tiers/ (tiers/tiers.sh), jamais versionnées
 tiers/sources/
 tiers/build/
+tiers/cache/
+# Bibliothèques des pages : posées par tiers/bibliotheques.sh, jamais versionnées.
+crates/hub/static/vendor/
+c/rtkc-hub/static/vendor/

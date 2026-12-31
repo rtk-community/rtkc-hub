@@ -6,7 +6,7 @@
  *
  * Le journal de vbsd écrit en clair la position des rovers (≈ 11 m) et des coordonnées du
  * document de référence (AGENTS.md § 5, RGPD). vbsd n'est pas modifié : son conteneur
- * (deploy/vbsd/entrypoint.sh et journal.sh) range ce qu'il écrit dans un fichier par jour
+ * (tiers/vbsd/lanceur.sh et journal.sh) range ce qu'il écrit dans un fichier par jour
  * (UTC), vbsd-AAAA-MM-JJ.log, au lieu du journal Docker, et efface les fichiers plus vieux que la
  * durée lue dans « journal.conf » (dossier des fichiers de vbsd, VBS_CONFIG_DIR) : une ligne
  * « jours=N », N de 1 à 182 (jour en cours compris), 0 = désactivé (rien d'écrit, tout effacé).

@@ -29,7 +29,7 @@
 nom = "MRTKLIB"
 depot = "https://github.com/h-shiono/MRTKLIB.git"
 suivi = "tag"
-fichier = "deploy/vbsd/Dockerfile"
+fichier = "tiers/vbsd/Dockerfile"
 motif = 'ARG MRTKLIB_COMMIT=([0-9a-f]{40})'
 forme = "commit"
 role = "bibliothèque de vbsd, moteur du VBS (image du profil vbs-moteur)"
@@ -38,7 +38,7 @@ role = "bibliothèque de vbsd, moteur du VBS (image du profil vbs-moteur)"
 nom = "vbsd (millipede-vbs-service)"
 depot = "https://github.com/philippebourcier/millipede-vbs-service.git"
 suivi = "head"
-fichier = "deploy/vbsd/Dockerfile"
+fichier = "tiers/vbsd/Dockerfile"
 motif = 'ARG VBS_COMMIT=([0-9a-f]{40})'
 forme = "commit"
 role = "service VBS (base virtuelle) de Philippe Bourcier"
@@ -81,10 +81,10 @@ role = "référence historique (pas utilisé dans le code) : lecture des changem
 nom = "RTKLIB demo5 (rtklibexplorer)"
 depot = "https://github.com/rtklibexplorer/RTKLIB.git"
 suivi = "tag"
-fichier = "tiers/versions/rtklib-ex.ORIGINE"
+fichier = "tiers/rtklib-ex/ORIGINE"
 motif = 'etiquette=(\S+)'
 forme = "etiquette"
-role = "référence très utilisée par les rovers du réseau ; épinglée dans tiers/versions (oracle des essais, à essayer par tiers/tiers.sh essayer)"
+role = "référence très utilisée par les rovers du réseau ; épinglée dans tiers/rtklib-ex (oracle des essais, à essayer par tiers/tiers.sh essayer)"
 
 [[outil]]
 nom = "Decipede"
@@ -183,7 +183,7 @@ fichiers = [
   "deploy/docker/caster.Dockerfile",
   "deploy/docker/station.Dockerfile",
   "scripts/capacite/hub-rust.Dockerfile",
-  "deploy/vbsd/Dockerfile",
+  "tiers/vbsd/Dockerfile",
 ]
 motif = 'debian:trixie-slim@(sha256:[0-9a-f]{64})'
 role = "fond de nos images : correctifs de Debian (changer aussi docs/images-epinglees.md)"
@@ -192,7 +192,7 @@ role = "fond de nos images : correctifs de Debian (changer aussi docs/images-epi
 nom = "Image ubuntu:24.04"
 depot = "ubuntu:24.04"
 suivi = "image"
-fichier = "deploy/ginan/Dockerfile"
+fichier = "tiers/ginan/Dockerfile"
 motif = 'ubuntu:24\.04@(sha256:[0-9a-f]{64})'
 role = "fond de l'image de Ginan construite par nous : correctifs d'Ubuntu (changer aussi docs/images-epinglees.md)"
 

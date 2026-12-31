@@ -93,7 +93,7 @@ x-hub-env: &hub-env
   VBS_CONFIG_DIR: /etc/vbs
   # Bases témoins exclues du calcul du VBS (noms exacts séparés par des virgules ; vide par défaut).
   VBS_WITNESSES: ${VBS_WITNESSES:-}
-  # Programme de vbsd, pour « --decide » (posé par deploy/vbsd/installer.sh), et état dit par son lanceur.
+  # Programme de vbsd, pour « --decide » (posé par tiers/vbsd/installer.sh), et état dit par son lanceur.
   VBSD_BIN: /var/lib/vbs/programme/vbsd
   VBS_ETAT_DIR: /var/lib/vbs/bin
   VBS_FRAME: ${VBS_FRAME:-ETRF2000}
@@ -105,6 +105,9 @@ x-hub-env: &hub-env
   # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
   PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx
+  # Variation du centre de phase des antennes de satellite dans le PPP en direct (corrections SSR) :
+  # « 1 » pour l'appliquer (à l'essai). Les levés l'appliquent toujours.
+  PPP_SSR_SAT_PCV: ${PPP_SSR_SAT_PCV:-0}
   # Secondes sans solution PPP neuve sur une base avant l'alerte (30 min par défaut).
   PPP_SILENT_AFTER_S: ${PPP_SILENT_AFTER_S:-1800}
   # Repère écrit avec la première position d'une base (ETRF2000 = RGF93 v2b / ETRS89, ou ITRF2020) ; les
@@ -455,7 +458,7 @@ services:
     image: ${GINAN_IMAGE:-gnssanalysis/ginan:v4.1.4}
     profiles: [ginan]
     init: true
-    entrypoint: ["/bin/bash", "/opt/rtkc/entrypoint.sh"]
+    entrypoint: ["/bin/bash", "/opt/rtkc/lanceur.sh"]
     environment:
       OPENBLAS_NUM_THREADS: ${GINAN_THREADS:-2}
       OMP_NUM_THREADS: ${GINAN_THREADS:-2}
@@ -463,7 +466,7 @@ services:
       NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
       TZ: UTC
     volumes:
-      - ./deploy/ginan:/opt/rtkc:ro
+      - ./tiers/ginan:/opt/rtkc:ro
       - ginan-config:/ginan/hub:ro
       - ./data/antex:/ginan/antex:ro
       - ginan-products:/ginan/products
@@ -490,9 +493,9 @@ services:
     logging: *logging
 
   # Moteur du VBS (station virtuelle) : service externe vbsd, facultatif. Tout ce qui le concerne est dans
-  # deploy/vbsd/ : la recette, qui récupère vbsd et MRTKLIB à des commits épinglés, le lanceur, l'installation
-  # et le mode d'emploi (deploy/vbsd/README.md). Le code du moteur n'est pas dans ce dépôt.
-  # Profil « vbs-moteur » : à ne PAS ajouter à COMPOSE_PROFILES. deploy/vbsd/installer.sh construit et lance ce
+  # tiers/vbsd/ : la recette, qui récupère vbsd et MRTKLIB à des commits épinglés, le lanceur, l'installation
+  # et le mode d'emploi (tiers/vbsd/LISEZMOI.md). Le code du moteur n'est pas dans ce dépôt.
+  # Profil « vbs-moteur » : à ne PAS ajouter à COMPOSE_PROFILES. tiers/vbsd/installer.sh construit et lance ce
   # service à part, une fois le hub démarré, d'après HUB_VBS : sans son image, « docker compose up -d » démarre
   # quand même tout le reste. Aucun autre service ne l'attend.
   # Il est ÉTEINT D'ORIGINE : Vigie écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 ») ; le lanceur applique
@@ -502,7 +505,7 @@ services:
     <<: *durci
     build:
       context: .
-      dockerfile: deploy/vbsd/Dockerfile
+      dockerfile: tiers/vbsd/Dockerfile
       args:
         VBS_RECETTE: ${VBS_RECETTE:-}
     image: rtkc-hub/vbsd:local
@@ -522,7 +525,7 @@ services:
       - vbs-bin:/var/lib/vbs/bin
       # Journal de vbsd : il écrit en clair la position des rovers (AGENTS.md § 5). Rangé ici, un
       # fichier par jour, effacé au-delà de la durée réglée dans le back-office (désactivé par défaut,
-      # 1 à 182 jours une fois activé ; le désactiver efface tout) ; deploy/vbsd/journal.sh.
+      # 1 à 182 jours une fois activé ; le désactiver efface tout) ; tiers/vbsd/journal.sh.
       - vbs-journal:/var/log/vbsd
     networks:
       vbs:
@@ -540,7 +543,7 @@ services:
         max-file: "1"
 
   # Pose le programme de l'image de vbsd dans le volume que le hub lit, puis s'arrête : lancé par
-  # deploy/vbsd/installer.sh. Le service vbsd n'a pas ce volume.
+  # tiers/vbsd/installer.sh. Le service vbsd n'a pas ce volume.
   vbsd-programme:
     <<: *durci
     image: rtkc-hub/vbsd:local

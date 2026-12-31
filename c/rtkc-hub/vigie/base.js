@@ -173,9 +173,19 @@
       autres: "Autres données", autresDroite: "levé, adoption PPP, troposphère, RINEX",
       levT: "Levé absolu", levX: "PPP statique avec les produits IGS précis, calculé par le hub : la coordonnée reste dans ce hub.",
       levEtat: { recording: "enregistrement", waiting_products: "en attente des produits IGS", computing: "calcul", done: "calculé", failed: "échec", cancelled: "annulé" },
+      levConseille: function (h) { return h + " h (conseillé)"; }, levPourEssai: function (h) { return h + " h (essai, non adoptable)"; },
+      levDureeX: "24 h sont conseillées : c’est la durée demandée par Centipède. Un levé de 1 h ou 6 h est un essai : il ne peut pas être adopté comme position de la base.",
+      levEssai: "Essai : moins de 12 h de mesures. Ce levé ne peut pas être adopté.", levLanceEssai: "C’est un essai : il ne pourra pas être adopté.",
+      levCourt: "Moins de 24 h de mesures : ce n’est pas la durée demandée par Centipède.",
       levAucun: "Aucun levé.", levDuree: "Durée du levé", levLancer: "Lancer un levé absolu", levAnnuler: "Annuler le levé", levLance: function (h) { return "Levé absolu lancé (" + h + " h d’enregistrement)."; },
       levAnnule: "Levé annulé.", levAnnulerQ: function (id) { return "Annuler le levé n° " + id + " ?"; }, levN: function (id) { return "Levé n° " + id; },
-      levPoint: { l1_pc: "centre de phase L1", arp: "ARP (point de référence de l’antenne)", marker: "repère au sol" }, levAdopter: "Adopter",
+      levPoint: { l1_pc: "centre de phase L1", arp: "ARP (point de référence de l’antenne)", marker: "repère au sol" }, levAdopter: "Adopter", levAdopterConfirmer: "Adopter après confirmation", levRefuse: "Adoption refusée",
+      levRefuseX: function (r, conseil) { return "Ce levé ne peut pas devenir la position de la base : " + r + "." + (conseil ? " " + conseil + "." : ""); },
+      levDates: function (a, b) { return "Mesures du " + a + " au " + b; }, levAutre: "Un levé plus ancien peut être adopté :",
+      levAvantX: function (r) { return "Avant de lancer : " + r + ". Un levé lancé maintenant ne pourra pas être adopté."; }, levAvantDouteux: function (r) { return "Avant de lancer : " + r + "."; },
+      levVersAntenne: "Régler l’antenne", levLancerQ: function (r) { return "Ce levé ne pourra pas être adopté : " + r + ".\nLe lancer quand même ?"; },
+      levConfirmeX: function (r) { return "Levé à confirmer : " + r + "."; },
+      levConfirmeQ: function (r) { return "Ce levé est douteux : " + r + ".\nSi sa position est fausse, toutes les corrections de la base le seront aussi. L’adopter quand même ?"; },
       levAdopterQ: function (p, sol) { return "Adopter le " + p + " comme position de référence de la base ? Elle servira au contrôle. " + (sol ? "Un relais qui diffuse la référence enverra l'ARP en 1005, calculé avec la hauteur d'antenne de la base ; sans cette hauteur, il attend." : "Un relais qui diffuse la référence l'enverra en 1005."); },
       levAdopte: "Position de référence adoptée.", levHisto: function (n) { return n + " levé" + (n > 1 ? "s" : "") + " au total"; },
       adT: "Adoption de la moyenne PPP", adX: "La moyenne des solutions PPP fixées de la base devient sa position de référence. L’état dit si la nouvelle position a été relue sur le flux des relais, pas seulement enregistrée.",
@@ -386,9 +396,19 @@
       autres: "Other data", autresDroite: "survey, PPP adoption, troposphere, RINEX",
       levT: "Absolute survey", levX: "Static PPP with precise IGS products, computed by the hub: the coordinate stays in this hub.",
       levEtat: { recording: "recording", waiting_products: "waiting for IGS products", computing: "computing", done: "computed", failed: "failed", cancelled: "cancelled" },
+      levConseille: function (h) { return h + " h (recommended)"; }, levPourEssai: function (h) { return h + " h (test, not adoptable)"; },
+      levDureeX: "24 h is recommended: it is the length Centipède asks for. A 1 h or 6 h survey is a test: it cannot be adopted as the position of the base.",
+      levEssai: "Test: less than 12 h of measurements. This survey cannot be adopted.", levLanceEssai: "This is a test: it cannot be adopted.",
+      levCourt: "Less than 24 h of measurements: this is not the length Centipède asks for.",
       levAucun: "No survey.", levDuree: "Survey length", levLancer: "Start an absolute survey", levAnnuler: "Cancel the survey", levLance: function (h) { return "Absolute survey started (" + h + " h of recording)."; },
       levAnnule: "Survey cancelled.", levAnnulerQ: function (id) { return "Cancel survey no. " + id + "?"; }, levN: function (id) { return "Survey no. " + id; },
-      levPoint: { l1_pc: "L1 phase centre", arp: "ARP (antenna reference point)", marker: "ground marker" }, levAdopter: "Adopt",
+      levPoint: { l1_pc: "L1 phase centre", arp: "ARP (antenna reference point)", marker: "ground marker" }, levAdopter: "Adopt", levAdopterConfirmer: "Adopt after confirmation", levRefuse: "Adoption refused",
+      levRefuseX: function (r, conseil) { return "This survey cannot become the position of the base: " + r + "." + (conseil ? " " + conseil + "." : ""); },
+      levDates: function (a, b) { return "Measurements from " + a + " to " + b; }, levAutre: "An older survey can be adopted:",
+      levAvantX: function (r) { return "Before starting: " + r + ". A survey started now cannot be adopted."; }, levAvantDouteux: function (r) { return "Before starting: " + r + "."; },
+      levVersAntenne: "Set the antenna", levLancerQ: function (r) { return "This survey cannot be adopted: " + r + ".\nStart it anyway?"; },
+      levConfirmeX: function (r) { return "Survey to confirm: " + r + "."; },
+      levConfirmeQ: function (r) { return "This survey is doubtful: " + r + ".\nIf its position is wrong, every correction from the base will be wrong too. Adopt it anyway?"; },
       levAdopterQ: function (p, sol) { return "Adopt the " + p + " as the reference position of the base? It will be used for checks. " + (sol ? "A relay that broadcasts the reference will send the ARP in 1005, computed with the base's antenna height; without that height, it waits." : "A relay that broadcasts the reference will send it in 1005."); },
       levAdopte: "Reference position adopted.", levHisto: function (n) { return n + " survey" + (n > 1 ? "s" : "") + " in all"; },
       adT: "Adoption of the PPP mean", adX: "The mean of the base's fixed PPP solutions becomes its reference position. The state says whether the new position was read back on the relay streams, not only saved.",
@@ -1227,25 +1247,73 @@
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
   // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
   // …/rinex) ; ciel et PPP sont sur leurs pages Vigie.
+  // Durée utile donnée par le hub ; un levé d'avant « step_s » compte 30 s par solution.
   function dureeLeve(r) {
+    if ("step_s" in r) { return r.hours; }
     return Number.isFinite(r.solutions) && Number.isFinite(r.hours) ?
       Math.min(r.hours, r.solutions * 30 / 3600) : r.hours;
   }
 
-  function avertissementsLeve(r) {
-    var liste = (r.warnings || []).slice(), h = dureeLeve(r);
-    if (Number.isFinite(h) && h < 23 && !liste.some(function (a) { return /session de |durée courte|short session/i.test(a); })) {
-      liste.push(lg() === "en" ? "Short session. 24 h recommended for height." : "Durée courte. 24 h recommandées pour la hauteur.");
-    }
+  function avertissementsLeve(r, avis) {
+    // « warnings_text » : code et deux langues ; un levé plus ancien n'a que « warnings », en français.
+    var liste = Array.isArray(r.warnings_text) ? r.warnings_text.map(function (x) { return x[lg()] || x.fr; }) : (r.warnings || []).slice(), h = dureeLeve(r), t = T[lg()];
+    // Trop court pour être adopté : c'est le hub qui le dit (« too_short », docs/hub-c/adoption-leve.md).
+    if ((avis.raisons || []).indexOf("too_short") >= 0) { liste.push(t.levEssai); }
+    else if (Number.isFinite(h) && h < 23) { liste.push(t.levCourt); }
     return liste;
   }
 
   function qualiteLeve(r) {
     var en = lg() === "en";
     var nombre = function (v) { return Number.isFinite(v) ? v.toLocaleString(lg(), { maximumFractionDigits: 4 }) : "—"; };
-    return [r.solution, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
+    // Part d'époques fixées : montrée, jamais une raison de refuser (docs/hub-c/adoption-leve.md).
+    var fixees = Number.isFinite(r.fixed) && Number.isFinite(r.solutions) ?
+      nombre(r.fixed) + (en ? " of " : " sur ") + nombre(r.solutions) + (en ? " epochs fixed" : " époques fixées") : "";
+    var solution = !en || !r.solution ? r.solution : /^fix/.test(r.solution) ? "fixed (mean of the fixed solutions)" : "float (final static estimate)";
+    return [solution, fixees, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
       "σ E / N / U (m) " + (r.sigma_enu || [null, null, null]).map(nombre).join(" / "),
       [r.products, r.products_kind].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  }
+
+  // Avis du hub sur l'adoption d'un levé (adoption_checks, docs/hub-c/adoption-leve.md) : la page ne le calcule
+  // pas. Sans avis, le hub tranche à l'envoi.
+  // `point` : l'avis de ce point s'il est jugé autrement que l'ARP (repère au sol d'une hauteur changée).
+  function avisLeve(lev, id, point) {
+    var a = (lev.adoption_checks || {})[id] || {};
+    a = (a.points || {})[point] || a;
+    return { verdict: a.verdict, raison: a[lg()] || "", raisons: a.reasons, conseil: a["advice_" + lg()] || "" };
+  }
+  // Levé calculé à montrer : le plus récent, et le dernier que le hub laisse adopter si ce n'est pas lui.
+  function levesAMontrer(lev) {
+    var faits = (lev.surveys || []).filter(function (x) { return x.status === "done" && x.result; });
+    var v = function (x) { return avisLeve(lev, x.id).verdict; }, un = faits[0];
+    if (!un || !v(un) || v(un) === "ok") { return faits.slice(0, 1); }
+    var autre = faits.filter(function (x) { return v(x) === "ok"; })[0] ||
+      (v(un) === "refused" ? faits.filter(function (x) { return v(x) === "confirm"; })[0] : null);
+    return autre ? [un, autre] : [un];
+  }
+  function carteLeve(lev, fait, t, l, staff, p) {
+    var c = VB.kv(esc(t.levN(fait.id)), fait.starts_at && fait.ends_at ? esc(t.levDates(VB.quand(fait.starts_at, l, true), VB.quand(fait.ends_at, l, true))) : "") +
+      p(esc(qualiteLeve(fait.result)));
+    var avis = avisLeve(lev, fait.id), dits = {};
+    avertissementsLeve(fait.result, avis).forEach(function (a) { c += VB.msg("warn", esc(a)); });
+    var fr = (lev.frame || "ETRF2000") === "ETRF2000" ? "etrf2000" : "itrf2020", r = fait.result[fr] || {}, positions = "";
+    ["arp", "l1_pc", "marker"].forEach(function (k) {
+      if (!r[k + "_llh"]) { return; }
+      var a = avisLeve(lev, fait.id, k), x = a.verdict === "refused" ? t.levRefuseX(a.raison, a.conseil) : a.verdict === "confirm" ? t.levConfirmeX(a.raison) : "";
+      if (x && !dits[x]) {
+        dits[x] = true;
+        c += VB.msg(a.verdict === "refused" ? "err" : "warn", esc((a.raison === avis.raison ? "" : t.levPoint[k] + " : ") + x));
+      }
+    });
+    ["l1_pc", "arp", "marker"].forEach(function (k) {
+      var v = r[k + "_llh"], a = avisLeve(lev, fait.id, k);
+      if (!v) { return; }
+      positions += VB.kv(esc(t.levPoint[k]), esc(VB.nb(v[0], 9, l) + " " + VB.nb(v[1], 9, l) + " " + VB.nb(v[2], 4, l)) +
+        (staff ? " " + (a.verdict === "refused" ? VB.btn(t.levRefuse, "", false, " disabled")
+          : VB.btn(a.verdict === "confirm" ? t.levAdopterConfirmer : t.levAdopter, "", false, ' data-lev-adopter="' + esc(String(fait.id)) + '" data-point="' + k + '"')) : ""));
+    });
+    return c + positions;
   }
 
   function carteAutres(d, t) {
@@ -1257,27 +1325,20 @@
     else if (!A.lev) { c += VB.msg("mut", t.illisible); }
     else {
       var list = A.lev.surveys || [], actif = list.filter(function (x) { return ["recording", "waiting_products", "computing"].indexOf(x.status) >= 0; })[0];
-      var fait = list.filter(function (x) { return x.status === "done" && x.result; })[0];
       if (actif) {
         c += VB.kv(esc(t.levN(actif.id)), esc(t.levEtat[actif.status] || actif.status)) + (/disque presque plein/.test(actif.detail || "") ? VB.msg("err", t.levPlein) : "") +
           (staff ? '<div style="margin:10px 0">' + VB.btn(t.levAnnuler, "", false, ' data-lev-annuler="' + esc(String(actif.id)) + '"') + "</div>" : "");
       } else if (staff) {
+        (A.lev.launch_checks || []).forEach(function (x) {
+          c += VB.msg(x.verdict === "refused" ? "err" : "warn", esc((x.verdict === "refused" ? t.levAvantX : t.levAvantDouteux)(x[l] || x.fr)) +
+            (x.code === "interval_not_supported" ? "" : " " + VB.btn(t.levVersAntenne, "", false, " data-lev-antenne")));
+        });
         c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
           '<p data-lev-mesures style="flex:1 1 100%;margin:0;font-size:13.5px;color:var(--ink2);line-height:1.5">' + t.levMesures(!!(A.rec && !A.rec.absent && !(A.rec.enabled && A.rec.hub_enabled))) + "</p>" +
-          VB.champ("au-lev-h", t.levDuree, { options: [[24, "24 h"], [48, "48 h"], [6, "6 h"], [1, "1 h"]], valeur: 24 }) +
-          VB.btn(t.levLancer, "arrow", true, " data-lev-lancer") + "</div>";
+          VB.champ("au-lev-h", t.levDuree, { options: [[24, t.levConseille(24)], [48, "48 h"], [6, t.levPourEssai(6)], [1, t.levPourEssai(1)]], valeur: 24 }) +
+          VB.btn(t.levLancer, "arrow", true, " data-lev-lancer") + "</div>" + p(t.levDureeX);
       }
-      if (fait) {
-        c += p(esc(qualiteLeve(fait.result)));
-        avertissementsLeve(fait.result).forEach(function (a) { c += VB.msg("warn", esc(a)); });
-        var fr = (A.lev.frame || "ETRF2000") === "ETRF2000" ? "etrf2000" : "itrf2020", r = fait.result[fr] || {};
-        ["l1_pc", "arp", "marker"].forEach(function (k) {
-          var v = r[k + "_llh"];
-          if (!v) { return; }
-          c += VB.kv(esc(t.levPoint[k]), esc(VB.nb(v[0], 9, l) + " " + VB.nb(v[1], 9, l) + " " + VB.nb(v[2], 4, l)) +
-            (staff ? " " + VB.btn(t.levAdopter, "", false, ' data-lev-adopter="' + esc(String(fait.id)) + '" data-point="' + k + '"') : ""));
-        });
-      }
+      levesAMontrer(A.lev).forEach(function (x, i) { c += (i ? p(t.levAutre) : "") + carteLeve(A.lev, x, t, l, staff, p); });
       c += list.length ? VB.kv(t.historique, esc(t.levHisto(list.length))) : p(t.levAucun);
     }
     c += carteAdoption(A, t, staff, l, sous, p);
@@ -1480,7 +1541,10 @@
   }
   function fichier(chemin, nom) {
     return fetch(chemin, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
-      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      if (!r.ok) {
+        // La raison donnée par le hub ; sans elle, le code HTTP.
+        return r.json().catch(function () { return null; }).then(function (j) { throw new Error((j && j.error) || "HTTP " + r.status); });
+      }
       return r.blob();
     }).then(function (b) {
       var a = document.createElement("a");
@@ -1497,9 +1561,14 @@
     if ((b = q("[data-lev-lancer]"))) {
       b.addEventListener("click", function () {
         var h = Number((q("#au-lev-h") || {}).value) || 24;
-        api("/api/v1/bases/" + e + "/surveys", { methode: "POST", corps: { hours: h } }).then(function () { VB.annonce("ok", t.levLance(h)); lireAutres(d); }, refus);
+        var bloque = ((CTX.aut && CTX.aut.lev && CTX.aut.lev.launch_checks) || []).filter(function (x) { return x.verdict === "refused"; })[0];
+        if (bloque && !window.confirm(t.levLancerQ(bloque[lg()] || bloque.fr))) { return; }
+        api("/api/v1/bases/" + e + "/surveys", { methode: "POST", corps: { hours: h } }).then(function () { VB.annonce("ok", t.levLance(h) + (h < 12 ? " " + t.levLanceEssai : "")); lireAutres(d); }, refus);
       });
     }
+    main.querySelectorAll("[data-lev-antenne]").forEach(function (x) {
+      x.addEventListener("click", function () { var a = q("#rg-ant"); if (a) { a.scrollIntoView({ block: "center" }); a.focus(); } });
+    });
     if ((b = q("[data-lev-annuler]"))) {
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-lev-annuler");
@@ -1533,10 +1602,24 @@
         var id = x.getAttribute("data-lev-adopter");
         var leve = CTX.aut.lev.surveys.find(function (s) { return String(s.id) === id && s.status === "done"; });
         if (!leve || !leve.result) { return; }
-        var resume = [qualiteLeve(leve.result)].concat(avertissementsLeve(leve.result)).join("\n");
+        var avis = avisLeve(CTX.aut.lev, id, k), corps = { point: k };
+        var resume = [qualiteLeve(leve.result)].concat(avertissementsLeve(leve.result, avis)).join("\n");
         if (!window.confirm(resume + "\n\n" + t.levAdopterQ(t.levPoint[k] || k, k === "marker"))) { return; }
-        api("/api/v1/surveys/" + encodeURIComponent(x.getAttribute("data-lev-adopter")) + "/adopt", { methode: "POST", corps: { point: k } })
-          .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, refus);
+        // Levé douteux : accord demandé à part. Le hub l'exige aussi, et refuse seul un levé inutilisable.
+        // La réponse part avec ce qui a été montré : le hub refuse si le levé a été recalculé ou jugé autrement depuis.
+        if (leve.computed_at) { corps.expected_computed_at = leve.computed_at; }
+        if (avis.raisons) { corps.expected_reasons = avis.raisons; }
+        if (CTX.aut.lev.frame) { corps.expected_frame = CTX.aut.lev.frame; }
+        if (avis.verdict === "confirm") {
+          if (!window.confirm(t.levConfirmeQ(avis.raison))) { return; }
+          corps.confirm = true;
+        }
+        api("/api/v1/surveys/" + encodeURIComponent(id) + "/adopt", { methode: "POST", corps: corps })
+          .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, function (e) {
+            // Levé changé depuis l'affichage (survey_changed) : le bloc relu montre la nouvelle position et ses raisons.
+            if (lg() === "en" && e && e.corps && e.corps.error_en) { e.message = e.corps.error_en; }
+            refus(e); lireAutres(d);
+          });
       });
     });
     main.querySelectorAll("[data-tro]").forEach(function (x) {

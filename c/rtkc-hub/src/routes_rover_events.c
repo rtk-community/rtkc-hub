@@ -7,6 +7,7 @@
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -489,19 +490,26 @@ void mh_h_rover_rinex_download(mh_ctx *c)
 	}
 	char path[1200];
 	snprintf(path, sizeof path, "%s/_jobs/%.*s/%.*s", c->app->cfg.archive_dir, (int)idl, id, (int)nl, name);
-	mh_buf b;
-	mh_buf_init(&b, 0);
-	if (mh_upd_read_file(path, &b) != 0) {
-		mh_buf_free(&b);
+	/* Envoyé par tranches : le fichier n'est jamais gardé entier en mémoire. */
+	FILE *fichier = fopen(path, "rbe");
+	struct stat st;
+	if (!fichier || fstat(fileno(fichier), &st) != 0 || !S_ISREG(st.st_mode)) {
+		if (fichier)
+			fclose(fichier);
 		mh_station_error(c, 410, "file_expired", "fichier expiré ou absent", -1);
 		goto out;
 	}
-	mh_resp_text(c, 200, "text/plain; charset=us-ascii", b.data ? b.data : "", b.len);
+	mh_resp_text(c, 200, "text/plain; charset=us-ascii", "", 0);
+	if (st.st_size > 0) {
+		c->resp.piece = fichier;
+		c->resp.taille_piece = (size_t)st.st_size;
+	} else {
+		fclose(fichier);
+	}
 	mh_resp_header(&c->resp, "cache-control", "no-store");
 	char cd[200];
 	snprintf(cd, sizeof cd, "attachment; filename=\"%.*s-%.*s\"", (int)idl, id, (int)nl, name);
 	mh_resp_header(&c->resp, "content-disposition", cd);
-	mh_buf_free(&b);
 out:
 	mh_db_release(c->app->db, db);
 }

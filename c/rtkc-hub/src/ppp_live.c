@@ -713,6 +713,7 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 			prov.nav = &feeder.nav;
 			prov.ssr = &pt->ssr->store;
 			prov.fallback_broadcast = false;
+			prov.sat_antex = l->has_antex ? mh_ppp_ssr_sat_antex(&l->antex) : nullptr;
 			ge_ssr_vtec vtec = {.store = &pt->ssr->store, .max_age_s = 600.0};
 			ge_iono_model im = ge_ssr_vtec_model(&vtec);
 			int prc = ge_ppp_process_with(&fs->ppp, e, &prov, settings->iono_constraint ? &im : nullptr,
@@ -2747,7 +2748,24 @@ typedef struct {
 	char *status, *file, *antenna, *products;
 	bool has_arp_height;
 	double arp_height_m;
+	int essais; /* calculs déjà en échec, lus dans `detail` (ESSAI) */
 } job;
+
+/* Calcul en échec : repris tant que l'enregistrement existe, après 5 min, 30 min puis 2 h ; ensuite, l'échec est définitif.
+ * Le compte est gardé dans `detail`, que l'écran montre : pas de colonne de plus, et il survit à un arrêt du service. */
+#define ESSAI "essai n° "
+static const int REPRISES_S[] = {300, 1800, 7200};
+#define N_REPRISES ((int)(sizeof REPRISES_S / sizeof *REPRISES_S))
+
+/* Un calcul refait donnerait la même réponse : inutile de le reprendre. */
+static bool echec_definitif(const char *e)
+{
+	static const char *const SUR[] = {"enregistrement introuvable", "produits incomplets", "calcul sans solution", "aucune époque"};
+	for (size_t i = 0; i < sizeof SUR / sizeof *SUR; i++)
+		if (strstr(e, SUR[i]))
+			return true;
+	return false;
+}
 
 static void job_free(job *j)
 {
@@ -3120,19 +3138,12 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 		survey_attendre_place(l, j);
 		return 0;
 	}
-	size_t nd = 0;
-	mh_survey_day *ds = mh_survey_days(j->starts_at, j->ends_at, &nd);
-	if (!ds && nd) {
-		mh_buf_puts(errm, "mémoire épuisée");
-		return -1;
-	}
 	bool final_only = !strcmp(j->status, "done") && j->products && !strcmp(j->products, "rapid");
 	mh_survey_products p;
-	char err[2048] = "";
-	int fr = l->x.fams ? mh_survey_find_products_in(l->x.fams, l->x.n_fams, ds, nd, final_only, &p, err, sizeof err)
-			   : mh_survey_find_products(ds, nd, final_only, &p, err, sizeof err);
+	char err[2048] = "", manque[128];
+	int fr = mh_survey_find_products_periode(l->x.fams, l->x.n_fams, j->starts_at, j->ends_at, final_only, &p, manque, sizeof manque,
+						 err, sizeof err);
 	if (fr < 0) {
-		free(ds);
 		if (!strcmp(err, MH_RESERVE_TEXTE) || !survey_place(l)) {
 			survey_attendre_place(l, j);
 			return 0;
@@ -3141,8 +3152,15 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 		return -1;
 	}
 	if (fr == 0) {
-		free(ds);
+		char court[200];
+		snprintf(court, sizeof court, "produits incomplets, attente de produits entiers : %s", manque);
+		/* Les produits finaux paraissent environ deux semaines après : un mois plus tard, rien ne viendra plus. */
+		if (*manque && !final_only && mh_live_now_ms() / 1000 - j->ends_at.secs > 30 * 86400) {
+			mh_buf_putf(errm, "produits incomplets : %s", manque);
+			return -1;
+		}
 		const char *detail = final_only ? "produits finaux pas encore publiés (résultat rapide affiché)"
+				     : *manque	? court
 						: "produits IGS du jour pas encore publiés (rapides : environ un jour après)";
 		const char *retry = final_only ? "12" : "1";
 		mh_db *db = db_get(l);
@@ -3161,11 +3179,12 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			survey_set(l, j->id, "waiting_products", detail);
 		return 0;
 	}
-	free(ds);
 	if (!final_only) {
 		mh_buf d;
 		mh_buf_init(&d, 0);
 		mh_buf_putf(&d, "calcul PPP statique (%s)", p.family);
+		if (j->essais > 0) /* gardé pendant le calcul : un arrêt du service ne remet pas le compte à zéro */
+			mh_buf_putf(&d, ", " ESSAI "%d", j->essais + 1);
 		if (!mh_buf_failed(&d))
 			survey_set(l, j->id, "computing", d.data);
 		mh_buf_free(&d);
@@ -3180,13 +3199,21 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			       .ends_at = j->ends_at,
 			       .antenna = j->antenna,
 			       .has_arp_height = j->has_arp_height,
-			       .arp_height_m = j->arp_height_m};
+			       .arp_height_m = j->arp_height_m,
+			       .controles = true,
+			       /* Antenne notée au lancement du levé, avant ses mesures : elle était en place. */
+			       .antenne_confirmee = MH_LEVE_OUI,
+			       /* Le hub ne sait pas : N12 et N13 viennent de la Station. */
+			       .voisine = MH_LEVE_SANS_OBJET,
+			       .autonome = MH_LEVE_SANS_OBJET};
 	json_t *result = nullptr, *primary = nullptr;
-	if (mh_survey_compute(l->x.exe, &inp, &p, &result, &primary, err, sizeof err) != 0) {
+	if (mh_survey_compute(mh_survey_post_programme, (void *)(uintptr_t)l->x.exe, &inp, &p, &result, &primary, err, sizeof err) != 0) {
 		mh_survey_products_free(&p);
 		mh_buf_puts(errm, err);
 		return -1;
 	}
+	/* Avec ce champ, Vigie sait que « hours » compte le vrai pas (les levés plus anciens ne l'ont pas). */
+	json_object_set(result, "step_s", json_object_get(primary, "step_s"));
 	json_t *sol = json_object_get(primary, "solutions");
 	json_int_t doc_solutions = json_is_integer(sol) ? json_integer_value(sol) : 0;
 	json_t *files = json_array();
@@ -3258,7 +3285,7 @@ void mh_live_survey_step(mh_live *l)
 	if (!db)
 		return;
 	PGresult *r = mh_q(db,
-			   "SELECT id, mountpoint, starts_at, ends_at, status, file, antenna, arp_height_m, products\n"
+			   "SELECT id, mountpoint, starts_at, ends_at, status, file, antenna, arp_height_m, products, detail\n"
 			   "               FROM abs_surveys\n"
 			   "              WHERE status IN ('recording', 'computing')\n"
 			   "                 OR (status IN ('waiting_products', 'done') AND next_try_at IS NOT NULL AND "
@@ -3288,6 +3315,9 @@ void mh_live_survey_step(mh_live *l)
 		j->has_arp_height = !PQgetisnull(r, i, 7);
 		j->arp_height_m = j->has_arp_height ? strtod(PQgetvalue(r, i, 7), nullptr) : 0.0;
 		j->products = PQgetisnull(r, i, 8) ? nullptr : strdup(PQgetvalue(r, i, 8));
+		const char *essai = PQgetisnull(r, i, 9) ? nullptr : strstr(PQgetvalue(r, i, 9), ESSAI);
+		long no = essai ? strtol(essai + strlen(ESSAI), nullptr, 10) : 1;
+		j->essais = no > 1 && no < 100 ? (int)no - 1 : 0;
 		if (!ok || !j->mountpoint || !j->status) {
 			/* décodage impossible : la requête entière échoue (sqlx) */
 			mh_debug("levés : décodage impossible");
@@ -3338,9 +3368,25 @@ void mh_live_survey_step(mh_live *l)
 			mh_warn("levé %" PRId64 " (%s) : %s", j->id, j->mountpoint, e.data ? e.data : "");
 			char ids[24];
 			snprintf(ids, sizeof ids, "%" PRId64, j->id);
+			const char *quoi = e.data ? e.data : "";
+			bool reprendre = strcmp(j->status, "done") != 0 && j->essais < N_REPRISES && !echec_definitif(quoi);
 			db = db_get(l);
-			if (db) {
-				const char *v[2] = {ids, e.data ? e.data : ""};
+			if (db && reprendre) {
+				mh_buf d;
+				mh_buf_init(&d, 0);
+				int s = REPRISES_S[j->essais];
+				mh_buf_putf(&d, "calcul en échec, " ESSAI "%d dans %d min : %s", j->essais + 2, s / 60, quoi);
+				char ss[16];
+				snprintf(ss, sizeof ss, "%d", s);
+				const char *v[3] = {ids, d.data ? d.data : "", ss};
+				PQclear(mh_q(db,
+					     "UPDATE abs_surveys SET detail = $2, status = 'waiting_products', next_try_at = now() + "
+					     "make_interval(secs => $3::int), updated_at = now() WHERE id = $1 AND status <> 'cancelled'",
+					     3, v, nullptr));
+				mh_buf_free(&d);
+				db_put(l, db);
+			} else if (db) {
+				const char *v[2] = {ids, quoi};
 				PQclear(mh_q(db,
 					     "UPDATE abs_surveys SET status = CASE WHEN status = 'done' THEN 'done' "
 					     "ELSE 'failed' END, detail = $2, next_try_at = CASE WHEN status = 'done' "

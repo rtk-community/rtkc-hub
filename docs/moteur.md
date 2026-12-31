@@ -165,6 +165,45 @@ gnss-ppp post --obs rover.obs --nav brdc.nav --mode kinematic --no-ar --ref x,y,
   pas sa semaine : pour un enregistrement de plus de trois jours, donner sa date, `--near AAAA-MM-JJ`
   (ou des secondes Unix). Sans elle, la semaine la plus proche d'aujourd'hui est prise, et c'est dit.
 
+### Antennes de satellite
+
+Le moteur C applique les deux parties de la table ANTEX, chacune une fois :
+
+- le **décalage fixe** (« PCO »), du centre de masse donné par le SP3 au centre de phase moyen : celui de
+  la bande 1 dans la position du satellite, puis l'écart des autres bandes sur chaque mesure ;
+- la **variation** (« PCV »), ajoutée à la distance calculée de chaque mesure, code et phase, avant toute
+  combinaison : `distance = distance au centre de phase moyen + variation(nadir, azimut)`. Le moteur
+  Rust ne l'a pas. Sans elle, la hauteur est trop basse de 1 à 3 cm en GPS seul au masque de 10°, d'environ 1 cm
+  ou moins en GPS + Galileo, selon le lieu et le ciel.
+
+Conventions, d'après [ANTEX 1.4](https://files.igs.org/pub/data/format/antex14.txt), § 3 : nadir entre la
+direction du centre de la Terre et celle du récepteur ; z vers la Terre, y = z × direction du Soleil,
+x = y × z ; azimut compté de y vers x. L'azimut ne sert que si la table en dépend (Galileo, QZSS : 1 à
+2 mm, jusqu'à 9 mm pour les premiers Galileo). La table est interpolée au nadir et à l'azimut, sans extrapolation au-delà de ses bords.
+
+| Cas | Ce que fait le calcul |
+| --- | --- |
+| Plusieurs entrées pour un satellite | celle valable à l'heure d'émission |
+| Bande sans étalonnage (L5 des GPS IIR et IIF) | décalage **et** variation de la bande 1, jamais l'un sans l'autre |
+| Satellite absent de la table à cette date | ni décalage ni variation ; `post` le nomme à l'écran et dans `satellites_without_antenna` ; un levé (`survey`) l'écarte du calcul et le nomme dans ses avertissements |
+| Valeur non finie, plus de 10 m de décalage ou plus de 200 mm de variation (`igs20.atx` : au plus 3,5 m et 43 mm) | l'entrée ne compte pas : satellite traité, et nommé, comme absent de la table |
+| Une bande de l'entrée a un décalage mais pas de variation | décalage seul, aucune variation pour ce satellite ; nommé à l'écran et dans `satellites_without_variation` par `post`, dans les avertissements par `survey` |
+| Aucun des satellites employés dans la table, ou pas de table, avec des orbites SP3 | `post` calcule, le dit à l'écran et nomme tous les satellites ; un levé est refusé (`survey` s'arrête, le hub refuse l'adoption) |
+| Variation nulle | position identique au bit près à celle d'avant |
+| Plusieurs fichiers ANTEX | les satellites viennent du premier seulement |
+| Orbites SSR (`live`, `post --rtcm`) | variation si `PPP_SSR_SAT_PCV=1`. Le standard [IGS SSR 1.00](https://files.igs.org/pub/data/format/igs_ssr_v1.pdf), § 4.1, la demande, mais elle n'a pas été mesurée sur un flux réel : éteinte par défaut |
+| Ligne de base, PPK, RTK de contrôle, VBS | non appliquée : elle s'annule presque entre deux récepteurs proches (2 à 3 mm au plus à 100 km, sur un satellite bas) |
+
+Limite en direct : le calcul n'ajoute pas l'écart de décalage entre les bandes d'un satellite. Pour les GPS IIIA, L1 et L2
+sont à environ 0,5 m l'une de l'autre dans `igs20.atx`. La position flottante bouge de moins de 2 mm (simulation) : la
+combinaison sans ionosphère absorbe l'écart. La fixation des entiers peut en souffrir, si les biais de phase du
+fournisseur ne le contiennent pas déjà. Vérifier cette convention avant de l'ajouter, pour ne pas le compter deux fois.
+
+Limites : le satellite est supposé orienté selon la règle nominale, même en éclipse ; la même valeur
+sert au code et à la phase. Mesure sur données simulées (12 h, masque de 10°, `igs20.atx`) : la hauteur
+monte de 23 mm en GPS seul et de 6 mm en GPS + Galileo. Essais : `make check-antenne-satellite
+essai-antenne-satellite` dans `c/rtkc-hub`.
+
 ## `gnss-ppp live` : contrôle des coordonnées des bases
 
 Pour chaque base `ppp_enabled`, le service s'abonne à son flux (observations, éphémérides) et calcule
@@ -211,6 +250,9 @@ de `gnss-ssr` par défaut, ou le mountpoint désigné dans les réglages (`PATCH
   champ `calibration` / `antenna_calibration` = `no_radome` du bilan JSON (`gnss-ppp post`, `ppk`).
   À la mise en service, la hauteur PPP d'une base dans ce cas change d'autant : à vérifier sur
   le serveur d'essai avant fusion. Le service Ginan garde sa propre recherche (inchangée).
+- **Antennes de satellite, en direct** : le moteur suppose des orbites SSR au centre de phase. Seuls ces flux conviennent
+  (noms en `SSRA…`) ; un flux au centre de masse (`SSRC…`) fausserait la position, et rien ne le détecte. La variation
+  n'est appliquée que si `PPP_SSR_SAT_PCV=1` (voir « Antennes de satellite »).
 - Ce que le PPP d'une base **ne fait pas** : il ne corrige pas son flux (la 1005 reste celle de la
   base ; le relais transformateur peut la réécrire depuis la référence adoptée).
 

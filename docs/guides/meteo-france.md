@@ -39,7 +39,7 @@ au plus par défaut). Ces seuils sont des **valeurs de départ non mesurées** :
 - Les données sont **gratuites**, sous **Licence Ouverte Etalab 2.0** : réutilisation libre, y compris
   commerciale, à condition de **ne pas les altérer**, de citer **Météo-France** comme source et
   d'indiquer la **date de dernière mise à jour**.
-- Précision du propriétaire : **nous n'avons aucun but commercial** avec ces données.
+- Précision du projet : **nous n'avons aucun but commercial** avec ces données.
 - Il faut un **compte nominatif** sur le portail de Météo-France, accepter ses conditions et
   **s'abonner** à l'API « paquet d'observations ». La **clé est strictement personnelle** : ne jamais la
   partager ni la publier ; en cas de fuite, la réinitialiser et prévenir Météo-France.
@@ -106,7 +106,7 @@ clé illisible ; fuzz ; ASan, UBSan, valgrind ; gcc-14 et clang-18.
 **Pas essayé :** aucun appel au vrai service, aucun compte, aucune vraie clé ; le branchement dans les
 routes du hub et la page d'administration (voir 5) ; l'affichage de la mention dans l'interface.
 
-### À vérifier au premier appel réel (avec l'accord du propriétaire)
+### À vérifier au premier appel réel 
 
 1. Adresse de base exacte (`public-api.meteofrance.fr/public/DPPaquetObs/v2`) et chemin du paquet de
    toutes les stations ; la clé en en-tête `apikey` (connue par des projets tiers, pas par la doc).

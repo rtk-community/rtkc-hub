@@ -20,7 +20,7 @@ for dataset in "${datasets[@]}"; do
 done
 exec {gate}<&-
 case "${1:-} ${2:-}" in
-    "/bin/bash /opt/rtkc/entrypoint.sh")
+    "/bin/bash /opt/rtkc/lanceur.sh")
         for volume in /ginan/products /ginan/outputs; do
             [[ -d $volume && -w $volume && -x $volume ]] ||
                 { echo "Ginan write volume unavailable: $volume" >&2; exit 1; }

@@ -1,0 +1,13 @@
+nom=vbsd
+genre=moteur
+depot=https://github.com/philippebourcier/millipede-vbs-service.git
+etiquette=aucune
+commit=081071364d6a9316c9919f8f0cae96cf8ee5a2e7
+epingle=2026-12-29
+licence=BSD-3-Clause
+licence_fichier=LICENSE
+fichiers=1
+place=4 Go libres demandés pour construire (marge de prudence, non mesurée)
+memoire=1,8 Go sur la machine ; conteneur borné à 512 Mo
+machines=x86_64 et ARM 64 bits (image non construite dans une session d'agent)
+nos_fichiers=installer.sh journal.sh supervision.sh purge.sh

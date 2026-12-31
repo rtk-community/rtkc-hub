@@ -43,7 +43,7 @@ toutes les routes `/api/v1/rover/…` : seau à jetons **par adresse pour toutes
 après vérification du jeton : un jeton forgé n'ouvre pas de nouveau quota et ne peut pas épuiser
 celui d'un autre appareil (revue de sécurité du 2/11). `429 quota_exceeded` avec `Retry-After`.
 Plusieurs rovers derrière une même adresse mobile (CGNAT) partagent les 60 requêtes par minute. L'adresse est celle de la connexion TCP vue par le back-office : avec les ports
-publiés par Docker (NAT), c'est en principe l'adresse réelle du client (à vérifier sur le serveur d'essai : les connexions venues du Pi lui-même passent par le relais de Docker et partagent une adresse) ; derrière un mandataire inverse, on lui
+publiés par Docker (NAT), c'est en principe l'adresse réelle du client (à vérifier sur votre installation : les connexions venues de la machine elle-même passent par le relais de Docker et partagent une adresse) ; derrière un mandataire inverse, on lui
 fait confiance explicitement (**ajouté le 2/11**) : `HUB_TRUSTED_PROXIES` liste ses adresses ou
 réseaux CIDR ; pour leurs seules connexions, l'adresse du client est prise dans `X-Forwarded-For`,
 de droite à gauche, en sautant les mandataires de confiance (une adresse forgée à gauche par le

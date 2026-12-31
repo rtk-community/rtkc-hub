@@ -7,6 +7,7 @@
  */
 #include <inttypes.h>
 #include <locale.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,6 +115,12 @@ int main(int argc, char **argv)
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
 		setlocale(LC_CTYPE, "");
 	mh_log_init();
+#ifdef __GLIBC__
+	/* Un tampon de plus de 1 Mio (RINEX, fichier envoyé) est rendu au système dès qu'il est libéré. Sans
+	 * ces réglages, glibc relève ses seuils et chaque fil garde jusqu'à 64 Mio. */
+	(void)mallopt(M_MMAP_THRESHOLD, 1024 * 1024);
+	(void)mallopt(M_TRIM_THRESHOLD, 1024 * 1024);
+#endif
 	static mh_app app;
 	struct timespec lancement;
 	if (clock_gettime(CLOCK_MONOTONIC, &lancement) == 0)

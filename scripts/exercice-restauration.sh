@@ -411,6 +411,8 @@ titre "7. Vérifications"
 sql -d postgres -c "CREATE DATABASE exo_verif OWNER hub"
 gunzip -c "$B/$SAUV" | dc exec -T db psql -U hub -d exo_verif -q -v ON_ERROR_STOP=1 >/dev/null
 empreinte exo_verif > "$R/empreinte-sauvegarde.tsv"
+# Sessions de rover qui avaient une heure de dernière position dans la sauvegarde (C2).
+positions=$(BASE_SQL=exo_verif sql -c "SELECT coalesce(string_agg(session_id::text, ','), '') FROM rover_derniere_position")
 sql -d postgres -c "DROP DATABASE exo_verif"
 d=$(differences "$R/empreinte-reference.tsv" "$R/empreinte-sauvegarde.tsv")
 if [ -z "$d" ]; then critere C1 oui "sauvegarde fidèle : $(wc -l < "$R/empreinte-reference.tsv") tables, 0 différente"
@@ -418,7 +420,19 @@ else critere C1 non "tables différentes dans la sauvegarde : $(echo "$d" | tr '
 # C2 : la base restaurée, hub relancé. Toute table différente est nommée.
 d=$(differences "$R/empreinte-reference.tsv" "$R/empreinte-restauree.tsv")
 echo "$d" > "$R/tables-differentes-apres-restauration.txt"
-inattendues=$(echo "$d" | grep -vE '^(hub_instance|sessions|rover_sessions|user_sessions|login_seen|station_state|station_generations|station_events|base_watch|stream_qc|traffic|alerts|host_state|gga_points|bases|moderation_log|error_reports|settings) ' || true)
+# rover_derniere_position : le hub efface l'heure d'une session quand il la ferme (un rover relié au moment
+# de la sauvegarde ne l'est plus sur la machine neuve), et au démarrage pour les sessions déjà fermées.
+# Admise seulement si chaque heure disparue est celle d'une session toujours là et fermée.
+ouvertes=0
+if [ -n "$positions" ]; then
+  ouvertes=$(sql -c "SELECT count(*) FROM unnest(ARRAY[$positions]::bigint[]) p(id)
+    LEFT JOIN sessions s ON s.id = p.id LEFT JOIN rover_derniere_position r ON r.session_id = p.id
+    WHERE r.session_id IS NULL AND (s.id IS NULL OR s.ended_at IS NULL)")
+fi
+admises=''
+[ "$ouvertes" != 0 ] || admises='rover_derniere_position|'
+# watch_hour : cache dérivé des heures de surveillance (migration 0203), refait par le hub relancé.
+inattendues=$(echo "$d" | grep -vE '^('"$admises"'watch_hour|hub_instance|sessions|rover_sessions|user_sessions|login_seen|station_state|station_generations|station_events|base_watch|stream_qc|traffic|alerts|host_state|gga_points|bases|moderation_log|error_reports|settings) ' || true)
 if [ -z "$inattendues" ]; then
   critere C2 oui "base restaurée ; tables qui diffèrent de la référence (hub_instance changée exprès, les autres réécrites par le hub relancé) : $(echo "$d" | tr '\n' ';')"
 else

@@ -8,6 +8,7 @@
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "engine.h"
@@ -49,22 +50,6 @@ const char *mh_ref_point_name(mh_ref_point p)
 const char *mh_ref_point_label(mh_ref_point p)
 {
 	return p == MH_RP_APC_L1 ? "centre de phase L1" : p == MH_RP_MARKER ? "repère au sol" : "ARP";
-}
-
-bool mh_survey_is_null_antenna(const char *a, size_t n)
-{
-	size_t pos = 0, ws, wl;
-	if (!mh_next_word(a, n, &pos, &ws, &wl))
-		return true;
-	char w[16];
-	if (wl >= sizeof w)
-		return false;
-	for (size_t i = 0; i < wl; i++) {
-		char c = a[ws + i];
-		w[i] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
-	}
-	w[wl] = '\0';
-	return !strcmp(w, "ADVNULLANTENNA") || !strcmp(w, "NONE") || !strcmp(w, "UNKNOWN");
 }
 
 bool mh_ppp_is_null_antenna(const char *a)
@@ -163,53 +148,7 @@ void mh_ppp_to_frame(ge_ppp_solution *s, ge_ref_frame frame)
 	memcpy(s->pos, p, sizeof p);
 }
 
-/* ---- qualité d'une solution ---- */
-
-static double sigma_h(const ge_ppp_solution *s)
-{
-	return sqrt(s->sigma_enu[0] * s->sigma_enu[0] + s->sigma_enu[1] * s->sigma_enu[1]);
-}
-
-bool mh_ppp_solid_fix(const ge_ppp_solution *s)
-{
-	double sh = sigma_h(s);
-	return s->fixed && sh < 0.02 && s->sigma_enu[2] < 0.05;
-}
-
-const char *mh_ppp_status_of(const ge_ppp_solution *s)
-{
-	double sh = sigma_h(s);
-	if (mh_ppp_solid_fix(s))
-		return "fixed";
-	return sh < 0.1 ? "float" : "converging";
-}
-
-void mh_ppp_offset_enu(const double pos[3], const double reference[3], double out[3])
-{
-	ge_geodetic g = ge_geodetic_from_ecef(reference);
-	double d[3];
-	ge_sub(pos, reference, d);
-	ge_geodetic_to_enu(&g, d, out);
-}
-
-/* ---- moyenne et fil de l'eau ---- */
-
-void mh_ppp_mean_push(mh_ppp_mean *m, const double p[3])
-{
-	for (int k = 0; k < 3; k++)
-		m->sum[k] += p[k];
-	m->n++;
-}
-
-bool mh_ppp_mean_value(const mh_ppp_mean *m, double out[3])
-{
-	if (m->n <= 0)
-		return false;
-	double n = (double)m->n;
-	for (int k = 0; k < 3; k++)
-		out[k] = m->sum[k] / n;
-	return true;
-}
+/* ---- fil de l'eau ---- */
 
 #define LAG_REBASE_AFTER_S 30.0
 
@@ -419,14 +358,4 @@ void mh_slants_json(const ge_slant_iono *s, size_t n, mh_buf *o)
 		mh_buf_putc(o, '}');
 	}
 	mh_buf_putc(o, ']');
-}
-
-void mh_fmt_fixed(mh_buf *o, double v, int prec, bool plus)
-{
-	if (isnan(v))
-		mh_buf_puts(o, "NaN");
-	else if (isinf(v))
-		mh_buf_puts(o, v > 0 ? (plus ? "+inf" : "inf") : "-inf");
-	else
-		mh_buf_putf(o, plus ? "%+.*f" : "%.*f", prec, v);
 }

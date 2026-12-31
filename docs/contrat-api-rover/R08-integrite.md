@@ -35,5 +35,5 @@ sur la fiabilité des corrections, sans jamais laisser croire à une garantie.
 ## Côté hub
 
 Les indices existent (QC, contrôle de position, générations). Ce document fixe ce qu'on en dit.
-Reprend les limites écrites avec un agent le 1/11–2/11 : aucune précision ni intégrité GNSS déduite
+Limites : aucune précision ni intégrité GNSS déduite
 d'un état FIX, d'un score, d'un avis ou du nombre de stations.

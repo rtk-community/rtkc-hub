@@ -2,7 +2,7 @@
 
 > **État : code prêt, rien n'est diffusé.** L'option est désactivée par défaut. Aucun message
 > n'a encore été essayé sur un vrai récepteur ni sur un vrai flux. Ne l'activez sur un flux
-> client qu'avec l'accord du propriétaire, après les vérifications de la fin de ce document.
+> client qu'avec l'accord de la personne responsable de la base, après les vérifications de la fin de ce document.
 
 ## À quoi ça sert
 

@@ -150,7 +150,7 @@ dates UTC, comme les calculs de conservation du Hub.
    l'application web du rover est servie à `https://api.exemple.fr/rover`. Une procédure plus
    prudente, avec un contrôle à blanc et un certificat d'essai d'abord, est dans
    [`docs/exploitation/mise-en-service-casters-publics.md`](../exploitation/mise-en-service-casters-publics.md).
-   **Le dépôt demande l'accord du propriétaire** pour toute mise en service réelle (nom de
+   **Demandez l'accord de la personne responsable** pour toute mise en service réelle (nom de
    domaine, certificat de production).
 
 Source : `deploy/install.sh`, `docs/deploiement-vps.md` § 4, `docs/manuel/fr/manuel.md` § 2.

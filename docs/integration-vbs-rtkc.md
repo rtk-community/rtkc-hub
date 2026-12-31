@@ -3,9 +3,9 @@
 Cette page décrit **seulement la partie hub** de l'intégration du moteur VBS (station de référence
 virtuelle). Le code du moteur lui-même (le programme `vbsd`, ses correctifs et ses outils)
 **n'est pas dans ce dépôt**. Le dépôt fournit la recette de son image
-(`deploy/vbsd/Dockerfile`, qui le télécharge à un commit épinglé, sans correctif) et le
-lanceur du conteneur (`deploy/vbsd/`). Le service `vbsd` du `docker-compose.yml` reste derrière le
-profil `vbs-moteur`, que seul `deploy/vbsd/installer.sh` emploie : une panne du moteur n'arrête ni
+(`tiers/vbsd/Dockerfile`, qui le télécharge à un commit épinglé, sans correctif) et le
+lanceur du conteneur (`tiers/vbsd/`). Le service `vbsd` du `docker-compose.yml` reste derrière le
+profil `vbs-moteur`, que seul `tiers/vbsd/installer.sh` emploie : une panne du moteur n'arrête ni
 l'installation ni la mise à jour du hub.
 
 Le hub reste compatible avec un `vbsd` qui ne connaît rien de ce qui suit : tout ce que le hub lit en

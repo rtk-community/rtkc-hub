@@ -186,7 +186,9 @@ class ClientRover:
                 yield ev["seq"], ev
 
     def demander_rinex(self, base, debut_utc, fin_utc, pas_s=1, systemes=("GPS", "GAL", "GLO", "BDS")):
-        """RINEX de la base sur une période (R9, PPK) : travail asynchrone, clé d'idempotence."""
+        """RINEX de la base sur une période (R9, PPK) : travail asynchrone, clé d'idempotence.
+
+        14 400 époques au plus : 4 h au pas de 1 s, 24 h au pas de 6 s."""
         corps = {"mountpoint": base, "from_utc": debut_utc, "to_utc": fin_utc, "interval_s": pas_s,
                  "systems": list(systemes), "format": "rinex3"}
         cle = str(uuid.uuid4())
@@ -261,7 +263,9 @@ def ntrip(hote, port, point, lat, lon, utilisateur=None, mot_de_passe=None, tls=
     """
     s = socket.create_connection((hote, port), timeout=15)
     if tls:
-        s = ssl.create_default_context().wrap_socket(s, server_hostname=hote)
+        contexte = ssl.create_default_context()
+        contexte.minimum_version = ssl.TLSVersion.TLSv1_2
+        s = contexte.wrap_socket(s, server_hostname=hote)
     entetes = ["GET /%s HTTP/1.1" % point, "Host: %s:%d" % (hote, port), "Ntrip-Version: Ntrip/2.0",
                "User-Agent: NTRIP " + USER_AGENT, "Ntrip-GGA: " + gga(lat, lon).strip(), "Connection: close"]
     if utilisateur:

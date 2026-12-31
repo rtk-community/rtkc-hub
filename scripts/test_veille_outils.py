@@ -361,14 +361,15 @@ class Configuration(unittest.TestCase):
         return any(fichier in veille.fichiers(o) and re.search(o["motif"], ligne) for o in outils)
 
     def test_chaque_image_exterieure_est_suivie(self):
-        """Une image ajoutée à docker-compose.yml ou à deploy/ sans entrée dans la liste est refusée."""
+        """Une image ajoutée à docker-compose.yml, à deploy/ ou à tiers/ sans entrée dans la liste est refusée."""
         outils = tomllib.loads((RACINE / "scripts/veille-outils.toml").read_text())["outil"]
         images = [l for l in (RACINE / "docker-compose.yml").read_text().splitlines()
                   if re.match(r"\s+image:", l) and "rtkc-hub/" not in l]
         self.assertGreaterEqual(len(images), 6)
         for l in images:
             self.assertTrue(self.suit(outils, "docker-compose.yml", l), l)
-        fonds = [(p.relative_to(RACINE).as_posix(), l) for p in sorted((RACINE / "deploy").rglob("*Dockerfile"))
+        fonds = [(p.relative_to(RACINE).as_posix(), l)
+                 for p in sorted([*(RACINE / "deploy").rglob("*Dockerfile"), *(RACINE / "tiers").glob("*/Dockerfile")])
                  for l in p.read_text().splitlines()
                  if not l.startswith("#") and re.search(r"@sha256:[0-9a-f]{64}", l)]
         self.assertGreaterEqual(len(fonds), 6)

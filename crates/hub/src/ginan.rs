@@ -10,7 +10,7 @@
 //! - `secret.yaml` (0600) : compte de la source Ginan sur le caster du hub (mot de passe généré
 //!   par le back-office, jamais rendu par l'API).
 //!
-//! La partie fixe (modèles, estimation, produits, MongoDB) est `deploy/ginan/reseau.yaml` ; Ginan
+//! La partie fixe (modèles, estimation, produits, MongoDB) est `tiers/ginan/reseau.yaml` ; Ginan
 //! les lit dans cet ordre (`pea --config reseau.yaml stations.yaml secret.yaml`), la dernière
 //! valeur d'une clé l'emporte, et Ginan relit ses fichiers quand ils changent. Ginan ne parle au
 //! hub que par NTRIP : il lit les flux comme un rover et publie comme une base.

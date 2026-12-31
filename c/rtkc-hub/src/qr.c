@@ -3,6 +3,9 @@
  * `qrcode` 0.14.1 (Cargo.lock) : QrCode::with_error_correction_level(données, M), puis
  * render::<svg::Color>().min_dimensions(200, 200).quiet_zone(true), couleurs #000000/#ffffff.
  *
+ * Porté de cette crate. Copyright (c) 2016 kennytm. Licence MIT (au choix avec Apache-2.0) : texte
+ * complet dans THIRD_PARTY.md.
+ *
  * Ce n'est pas « un » encodeur QR : la norme laisse des choix (découpage en segments, masque),
  * et la crate fait les siens. Ils sont repris un à un :
  *   - découpage : automate de la crate (optimize.rs : Parser, avec la détection des paires

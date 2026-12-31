@@ -3,13 +3,15 @@
 /*
  * Outil GNSS du banc et de la comparaison avec l'oracle Rust (oracle-gnss) :
  *
- *   mh-gnss archive DOSSIER BASE DEBUT SECONDES PAS GRAINE GRAINE_RCV LAT LON H GZ_AVANT [REF]
+ *   mh-gnss archive DOSSIER BASE DEBUT SECONDES PAS GRAINE GRAINE_RCV LAT LON H GZ_AVANT [REF [CIEL]]
  *       flux RTCM 3 simulé d'une base immobile (port C de gnss-engine : SimWorld, MSM7, 1005,
  *       éphémérides), écrit dans l'archive du hub (<DOSSIER>/<BASE>/AAAAMMJJ/HH.rtcm3) ; les
  *       heures finies avant GZ_AVANT (secondes Unix) sont compressées (HH.rtcm3.gz, zlib).
  *   mh-gnss rover FICHIER DEBUT SECONDES PAS GRAINE GRAINE_RCV LAT LON H CERCLE SAUT [REF]
  *       journal RTCM 3 d'un rover (CERCLE : rayon en m, 0 immobile ; SAUT : une époque sur SAUT
  *       manque, 0 aucune).
+ *   CIEL : « plein » simule une soixantaine de satellites (GPS, Galileo, GLONASS, BeiDou, quatre ou cinq
+ *       signaux chacun) au lieu d'une quinzaine.
  *   REF : début du monde simulé (secondes Unix ; défaut : minuit UTC du jour de DEBUT) ; une base
  *       et un rover de même graine et de même REF voient le même ciel.
  *   mh-gnss rinex DOSSIER BASE DE_MS A_MS PAS SYSTEMES XYZ|- ANTENNE RECEPTEUR SORTIE
@@ -85,11 +87,14 @@ static char *unhex(const char *h)
 	return s;
 }
 
+#define PLEIN_SUR 60 /* ciel « plein » : une époque simulée en entier sur 60 */
+/* Élévation minimale du ciel « plein » : basse, pour avoir assez de satellites. */
+#define MASQUE_PLEIN (-30.0)
 /* Monde simulé (graine des satellites commune, récepteur propre). */
 /* Monde simulé. Les éléments des satellites partent du début du monde (`ref`) : une base et un
  * rover simulés séparément voient le même ciel s'ils ont le même `ref` (et la même graine). */
 static int world(ge_sim_world *w, double ref, double start, double secs, double step, uint64_t seed, uint64_t rcv,
-		 double lat, double lon, double h, double radius)
+		 double lat, double lon, double h, double radius, bool plein)
 {
 	ge_sim_config c;
 	ge_sim_config_default(&c);
@@ -100,6 +105,20 @@ static int world(ge_sim_world *w, double ref, double start, double secs, double 
 	c.seed = seed;
 	c.receiver_seed = rcv;
 	c.clk_rcv_s = 1.0e-4 * (double)rcv;
+	if (plein) {
+		static const ge_sim_signals S[4] = {
+		    {GC_GPS, {{1, 'C'}, {2, 'W'}, {2, 'L'}, {5, 'Q'}, {1, 'L'}}, 5},
+		    {GC_GALILEO, {{1, 'C'}, {5, 'Q'}, {7, 'Q'}, {6, 'C'}, {8, 'Q'}}, 5},
+		    {GC_GLONASS, {{1, 'C'}, {1, 'P'}, {2, 'C'}, {2, 'P'}}, 4},
+		    {GC_BEIDOU, {{2, 'I'}, {7, 'I'}, {6, 'I'}, {5, 'P'}, {1, 'P'}}, 5},
+		};
+		for (size_t i = 0; i < 4; i++) {
+			c.signals[i] = S[i];
+			c.systems[i] = S[i].sys;
+		}
+		c.n_signals = c.n_systems = 4;
+		c.elevation_mask_deg = MASQUE_PLEIN;
+	}
 	if (radius > 0) {
 		c.motion.kind = GE_MOTION_CIRCLE;
 		c.motion.radius_m = radius;
@@ -108,8 +127,26 @@ static int world(ge_sim_world *w, double ref, double start, double secs, double 
 	return ge_sim_world_new(w, &c) == GC_OK ? 0 : -1;
 }
 
+/* Avance une époque simulée de `dt` secondes d'après le Doppler de chaque signal, avec un peu de bruit
+ * (les chiffres varient comme dans de vraies mesures) : bien plus rapide que de tout simuler. */
+static void avancer(ge_epoch_obs *o, double dt, uint32_t *bruit)
+{
+	o->t = ge_epoch_add_secs(o->t, dt);
+	for (size_t i = 0; i < o->n_sats; i++)
+		for (size_t k = 0; k < o->sats[i].n_signals; k++) {
+			ge_obs_signal *g = &o->sats[i].signals[k];
+			double f;
+			if (ge_sat_obs_frequency(&o->sats[i], g->sig.band, &f) != GC_OK)
+				continue;
+			*bruit = *bruit * 1664525u + 1013904223u;
+			g->phase -= g->doppler * dt;
+			g->code += ((double)(*bruit >> 16) / 65536.0 - 0.5) * 0.5 - g->doppler * dt * 299792458.0 / f;
+		}
+}
+
 /* Une époque : 1005 toutes les 10, éphémérides valides autour de t toutes les 30, MSM7. */
-static int epoch_bytes(ge_sim_world *w, ge_epoch t, uint64_t n, const double pos[3], mh_buf *out, bool drop)
+static int epoch_bytes(ge_sim_world *w, ge_epoch t, uint64_t n, const double pos[3], mh_buf *out, bool drop,
+		       ge_epoch_obs *garde)
 {
 	if (n % 60 == 0) {
 		size_t added;
@@ -148,8 +185,14 @@ static int epoch_bytes(ge_sim_world *w, ge_epoch t, uint64_t n, const double pos
 		free(sats);
 	}
 	ge_epoch_obs o;
-	if (ge_sim_next_epoch(w, t, &o, nullptr) != GC_OK)
+	if (garde && n % PLEIN_SUR) {
+		static uint32_t bruit = 1;
+		o = *garde;
+		*garde = (ge_epoch_obs){0};
+		avancer(&o, ge_epoch_diff(t, o.t), &bruit);
+	} else if (ge_sim_next_epoch(w, t, &o, nullptr) != GC_OK) {
 		return -1;
+	}
 	if (!drop) {
 		ge_payloads pl = {0};
 		if (ge_encode_msm7(&o, 7, &pl) != GC_OK) {
@@ -164,7 +207,12 @@ static int epoch_bytes(ge_sim_world *w, ge_epoch t, uint64_t n, const double pos
 			}
 		ge_payloads_free(&pl);
 	}
-	ge_epoch_obs_free(&o);
+	if (garde) {
+		ge_epoch_obs_free(garde);
+		*garde = o;
+	} else {
+		ge_epoch_obs_free(&o);
+	}
 	return 0;
 }
 
@@ -202,12 +250,14 @@ static int cmd_archive(char **a)
 	double gz_before = strtod(a[10], nullptr);
 	double ref = a[11] ? strtod(a[11], nullptr) : floor(start / 86400.0) * 86400.0;
 	ge_sim_world w;
-	if (world(&w, ref, start, secs, step, seed, rcv, lat, lon, h, 0) != 0)
+	bool plein = a[11] && a[12] && !strcmp(a[12], "plein");
+	if (world(&w, ref, start, secs, step, seed, rcv, lat, lon, h, 0, plein) != 0)
 		return 1;
 	double pos[3];
 	ge_geodetic_to_ecef((ge_geodetic){lat * PI / 180.0, lon * PI / 180.0, h}, pos);
 	mh_buf b;
 	mh_buf_init(&b, 0);
+	ge_epoch_obs garde = {0};
 	int64_t cur = -1;
 	int rc = 0;
 	uint64_t n = 0;
@@ -221,10 +271,11 @@ static int cmd_archive(char **a)
 		cur = hr;
 		ge_epoch t = ge_epoch_from_unix_utc(tu, nullptr);
 		if (rc == 0)
-			rc = epoch_bytes(&w, t, n, pos, &b, false);
+			rc = epoch_bytes(&w, t, n, pos, &b, false, plein ? &garde : nullptr);
 	}
 	if (rc == 0 && cur >= 0)
 		rc = write_hour(dir, mp, cur, &b, (double)cur + 3600.0 <= gz_before);
+	ge_epoch_obs_free(&garde);
 	mh_buf_free(&b);
 	ge_sim_world_free(&w);
 	return rc ? 1 : 0;
@@ -240,7 +291,7 @@ static int cmd_rover(char **a)
 	long drop = strtol(a[10], nullptr, 10);
 	double ref = a[11] ? strtod(a[11], nullptr) : floor(start / 86400.0) * 86400.0;
 	ge_sim_world w;
-	if (world(&w, ref, start, secs, step, seed, rcv, lat, lon, h, radius) != 0)
+	if (world(&w, ref, start, secs, step, seed, rcv, lat, lon, h, radius, false) != 0)
 		return 1;
 	double pos[3];
 	ge_geodetic_to_ecef((ge_geodetic){lat * PI / 180.0, lon * PI / 180.0, h}, pos);
@@ -250,7 +301,7 @@ static int cmd_rover(char **a)
 	uint64_t n = 0;
 	for (double s = 0; s <= secs && rc == 0; s += step, n++)
 		rc = epoch_bytes(&w, ge_epoch_from_unix_utc(start + s, nullptr), n, pos, &b,
-				 drop > 0 && n % (uint64_t)drop == (uint64_t)drop - 1);
+				 drop > 0 && n % (uint64_t)drop == (uint64_t)drop - 1, nullptr);
 	FILE *f = rc == 0 ? fopen(file, "wb") : nullptr;
 	if (!f || fwrite(b.data ? b.data : "", 1, b.len, f) != b.len)
 		rc = 1;

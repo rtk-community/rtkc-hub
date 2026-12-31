@@ -4,6 +4,7 @@ description = "Cœur commun de Rover de RTK Community : liaison avec le récepte
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 gnss-codec = { path = "../../crates/gnss-codec" }
@@ -19,7 +20,7 @@ tracing = { workspace = true }
 toml = "0.8"
 axum = { version = "0.8", features = ["ws"] }
 tokio-serial = { version = "5.4", default-features = false }
-rand = "0.8"
+rand = "0.10"
 # Événements du hub (R7) : HTTPS avec l'AC du hub ou les autorités publiques.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 

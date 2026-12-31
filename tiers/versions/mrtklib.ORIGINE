@@ -1,7 +1,0 @@
-nom=mrtklib
-depot=https://github.com/h-shiono/MRTKLIB.git
-etiquette=v0.7.21
-commit=e71ec9f3f24af38b9817aa965d4efd93d9138c6a
-epingle=2026-12-29
-fichiers=822
-demande=zlib (depuis v0.7.21 ; -lz donné par deploy/vbsd/Dockerfile)

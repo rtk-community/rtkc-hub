@@ -1,6 +1,6 @@
 # Décodeur GRIB2 du hub C
 
-Décision du propriétaire du 16/12/2026 : écrire nous-mêmes un décodeur GRIB2, pour lire **par point**
+Choix retenu : écrire nous-mêmes un décodeur GRIB2, pour lire **par point**
 (latitude, longitude) la pression de surface, la température et le point de rosée à 2 m, l'humidité
 et la vapeur d'eau intégrée dans les fichiers publics du **DWD** (ICON-D2, ICON-EU) et d'**ECMWF open
 data**. Ces valeurs serviront aux futurs modules météo du hub (retard troposphérique GNSS).

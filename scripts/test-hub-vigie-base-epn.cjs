@@ -11,6 +11,7 @@
 //     POST ne part, la station ne peut pas être changée, et une lecture en retard n'efface pas le résultat ;
 //   - un refus du hub est dit en clair, et le bouton redevient utilisable ;
 //   - opérateur : il voit, sans rien pouvoir changer ; propriétaire : rien n'est lu ni montré ;
+//   - données RINEX : un téléchargement refusé montre la raison donnée par le hub ;
 //   - hub sans ces routes (404) : le bloc n'est pas affiché, le reste de la fiche si.
 // Les réponses des trois routes EPN sont fabriquées par l'essai (aucun fichier n'est téléchargé, aucun
 // service n'est contacté, toute adresse autre que 127.0.0.1 est refusée).
@@ -166,7 +167,7 @@ function donneesFausses(etat) {
     // ---- 1. Éteint (état d'origine, sans adresse) : le bloc dit où l'allumer.
     if (a.faux) {
       const liste = fausses['/api/v1/bases/TEST/surveys'].surveys;
-      const avertissements = ["Produits provisoires", "Durée courte"];
+      const avertissements = ["Produits provisoires", "Moins de 24 h de mesures"];
       liste.push({id: 98, status: "done", result: {solution: "flottante", hours: 24, solutions: 480, products: "EXEMPLE",
         sigma_enu: [0.01, 0.02, 0.03], warnings: [avertissements[0]], etrf2000: {arp_llh: [43, 2, 10]}}});
       await ouvrir();
@@ -183,6 +184,14 @@ function donneesFausses(etat) {
       p.once('dialog', async d => { confirmation = d.message(); await d.dismiss(); });
       await bouton.click();
       ok(resume.every(t => confirmation.includes(t)), 'qualité du levé rappelée avant adoption');
+      // Durée donnée par le hub (« step_s ») : affichée telle quelle, ou absente si la cadence est inconnue.
+      const leve98 = liste[liste.length - 1].result;
+      for (const [pas, heures, lu] of [[60, 24, 'Durée utile 24 h'], [null, null, 'Durée utile — h']]) {
+        Object.assign(leve98, { step_s: pas, hours: heures, solutions: 1440, warnings: [] });
+        await ouvrir();
+        const page = await vis().locator('[data-lev-adopter="98"]').evaluate(b => b.closest('main').textContent);
+        ok(page.includes(lu) && !page.includes('Moins de 24 h de mesures'), 'levé, pas de ' + pas + ' s : « ' + lu + ' »');
+      }
       liste.pop();
     }
     await ouvrir();
@@ -344,6 +353,27 @@ function donneesFausses(etat) {
       await vis().locator('main').getByText('Aucune adoption PPP.').waitFor();
       ok(await bloc().count() === 0 && epn.demandes.length === i0, 'propriétaire : bloc absent, aucune requête EPN');
       etat.role = 'admin';
+    }
+
+    if (a.faux) {
+      // ---- Données RINEX : le refus d'un téléchargement montre la raison du hub ; sans elle, le code HTTP.
+      const refus = { statut: 503, corps: { code: 'rinex_busy', error: 'un autre RINEX est en préparation : réessayer dans une minute' } };
+      await p.route(/\/api\/v1\/bases\/[^/]+\/rinex\?/, (r) => {
+        if (new URL(r.request().url()).searchParams.get('kind') === 'receipt') {
+          return r.fulfill({ json: { epochs: 120, expected_epochs: 120, coverage_pct: 100, files: { obs: { name: 'essai_MO.rnx.gz' }, nav: { name: 'essai_MN.rnx.gz' } } } });
+        }
+        return r.fulfill(refus.corps ? { status: refus.statut, json: refus.corps } : { status: refus.statut, body: 'Bad Gateway' });
+      });
+      await ouvrir();
+      await vis().locator('#au-rnx-d').fill('2026-12-01T10:00');
+      await vis().locator('[data-rnx]').click();
+      await vis().locator('[data-rnx-dl="obs"]').click();
+      await p.getByText('Le hub a refusé : un autre RINEX est en préparation : réessayer dans une minute').first().waitFor();
+      ok(true, 'RINEX : le refus d\'un téléchargement dit la raison donnée par le hub');
+      Object.assign(refus, { statut: 502, corps: null });
+      await vis().locator('[data-rnx-dl="nav"]').click();
+      await p.getByText('HTTP 502').first().waitFor();
+      ok(true, 'RINEX : sans raison du hub, le code HTTP est affiché');
     }
 
     // ---- 7. Hub sans ces routes (404) : le bloc n'est pas affiché, le reste de la fiche si.

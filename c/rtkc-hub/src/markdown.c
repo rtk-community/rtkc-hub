@@ -5,6 +5,8 @@
  * et contributeurs), réduit à ce qu'emploie le hub Rust (crates/hub/src/api/help.rs) :
  * Parser::new_ext(md, Options::ENABLE_TABLES) puis html::push_html, sans la fonctionnalité simd.
  *
+ * Copyright 2015 Google Inc. All rights reserved. Licence MIT : texte complet dans THIRD_PARTY.md.
+ *
  * Organisation (celle de pulldown-cmark, fonction pour fonction, mêmes noms) :
  *   1. outils (vecteurs, UTF-8, classes de caractères) ;
  *   2. scanners.rs (balayages d'octets), LineStart ;

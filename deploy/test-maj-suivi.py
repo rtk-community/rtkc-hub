@@ -208,7 +208,7 @@ def preparer():
     poser("image", "sha256:ancienne")
     poser("reglages", "reglages1")
     exiger("""
-git init -q -b main a; cp -R '%s' a/deploy; cd a
+git init -q -b main a; cp -R '%s' a/deploy; mkdir a/tiers; cp -R '%s/../tiers/vbsd' '%s/../tiers/ginan' a/tiers/; cd a
 # Étapes qui écrivent hors du dossier : factices, pour ne jamais toucher à cette machine.
 echo 'rtkc_poser_unite() { cat > /dev/null; }' > deploy/host/unites.sh
 echo 'poser_wg_apply() { :; }' > deploy/host/wg-apply.sh
@@ -219,7 +219,7 @@ git clone -q --bare a origine.git; git clone -q origine.git inst; git clone -q o
 printf 'HUB_LAN_ADDR=127.0.0.1\\nHUB_TLS_SANS=127.0.0.1\\n' > inst/.env
 mkdir -p inst/data/antex inst/data/host; echo factice > inst/data/antex/igs20.atx
 echo 2020-01-01T00:00:00Z > inst/data/host/agent-installed
-printf -- '%s' | gzip > copie.sql.gz""" % (DEPLOY, FAIT))
+printf -- '%s' | gzip > copie.sql.gz""" % (DEPLOY, DEPLOY, DEPLOY, FAIT))
 
 
 def parcours_normal():

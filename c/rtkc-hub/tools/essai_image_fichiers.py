@@ -111,6 +111,10 @@ def essais(args, st, racine):
     verifier('programmes installés dans /usr/local/bin/',
              re.search(r'(?m)^COPY --from=construction /out/ /usr/local/bin/$', texte) is not None)
 
+    verifier('licence et inventaire des composants extérieurs dans l’image',
+             re.search(r'(?m)^COPY LICENSE THIRD_PARTY\.md /usr/share/doc/rtkc-hub/$', texte) is not None
+             and all((DEPOT / f).is_file() for f in ('LICENSE', 'THIRD_PARTY.md')))
+
     print('Le hub démarre avec cette arborescence')
     image = racine / 'image'
     arborescence(image)

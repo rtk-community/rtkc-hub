@@ -55,7 +55,7 @@ class ProgrammesTest(unittest.TestCase):
         self.t = tempfile.TemporaryDirectory()
         self.addCleanup(self.t.cleanup)
         self.hub = pathlib.Path(self.t.name)
-        for f in ("docker-compose.yml", "deploy/vbsd/Dockerfile", "deploy/frontal/Dockerfile"):
+        for f in ("docker-compose.yml", "tiers/vbsd/Dockerfile", "deploy/frontal/Dockerfile"):
             (self.hub / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(DEPOT / f, self.hub / f)
         # Fixer les deux étiquettes flottantes de la simulation, même après
@@ -121,7 +121,7 @@ class ProgrammesTest(unittest.TestCase):
         self.assertEqual(self.lire()[1]["vbsd"][0], "off")
 
     def test_nom_de_version_de_mrtklib_seulement_pour_ce_commit(self):
-        commit = m["re"].search(r"MRTKLIB_COMMIT=(\w+)", (self.hub / "deploy/vbsd/Dockerfile").read_text())[1]
+        commit = m["re"].search(r"MRTKLIB_COMMIT=(\w+)", (self.hub / "tiers/vbsd/Dockerfile").read_text())[1]
         self.assertEqual(self.lire()[1]["mrtklib"][1], commit[:12])
         for chemin in ("tiers/versions/mrtklib.ORIGINE", "tiers/mrtklib/ORIGINE"):
             f = self.hub / chemin

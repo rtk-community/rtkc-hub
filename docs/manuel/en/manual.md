@@ -163,6 +163,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `SSR_TLS_CA_FILE` | additional certificate authority for an SSR caster over TLS |
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
 | `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
+| `PPP_SSR_SAT_PCV` | `1`: the live PPP of the bases also applies the phase centre variation of the satellite antennas (experimental, default `0`); surveys always apply it when the antenna table provides it |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
@@ -423,13 +424,14 @@ NRCan), and keeps it to itself.
 1. **Prepare**: base detail page › **Settings**: real antenna (ANTEX name), height of the
    ARP above the ground mark (empty if the ARP is the desired point), reference frame. The survey is
    then started in the detail page's **Absolute position** block.
-2. **Start an absolute survey**: 24 h recommended (48 h possible; 1 h or 6 h for a test). The
-   `ppp` service records the base's stream.
+2. **Start an absolute survey**: 24 h recommended, the length Centipède asks for (48 h possible).
+   With less than 12 h of measurements the result can be read but not adopted: 1 h or 6 h are for a test. The `ppp` service records the base's stream.
 3. **IGS products**: after recording, the hub downloads orbits, clocks and biases
    (CODE, IGS via IGN or BKG). **Rapid** products about one day later, **final** products about
    two weeks later; a survey computed with rapid products is **automatically recomputed** with the
    final ones. Manual upload possible in `data/surveys/products/manuel/`.
-4. **Computation**: static PPP, 30 s sampling, two solutions (GPS only and GPS + Galileo).
+4. **Computation**: static PPP, 30 s sampling, two solutions (GPS only and GPS + Galileo), then one for each
+   half of the measurements, which shows whether the antenna moved.
    If the antenna is not calibrated on L5/E5a, the GPS-only solution is the reference and the
    difference between the two serves as a check.
 5. **Result**: in ETRF2000 (RGF93 v2b) or in ITRF2020 at the measurement epoch, for the **L1 phase
@@ -439,18 +441,55 @@ NRCan), and keeps it to itself.
    used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
    without that height, or if the Station declares a different one, it waits and says so in its status.
 
+**Doubtful survey.** The hub judges the survey before adopting it; the detail page gives the reason.
+
+- **Adoption refused**: no calibrated antenna declared (nothing, `ADVNULLANTENNA`, or a name missing from the IGS table);
+  antenna table without any of the satellites used (`igs20.atx` missing);
+  antenna, height or receiver changed during the measurements; orbits, clocks or biases of another day; less than 12 h of
+  measurements; less than 80% of epochs with five dual-frequency GPS satellites; or more than 5 cm between the two
+  computations, between the two halves of the measurements, between the position kept and the last solution, or in
+  estimated precision. Also: less than 95% of the measurements computed; a
+  measurement interval that does not suit; an archived base; another antenna model since; a survey more than 50 km away from
+  the base. The detail page says what to do.
+- **To confirm**: the same differences above 1 cm horizontally or 2 cm in height; less than 23 h of measurements, or a gap
+  of more than 2 h; less than 95% of epochs with five dual-frequency GPS satellites; no real second computation (GPS-only
+  receiver, or Galileo without the data it needs); one half of the measurements, or the last 4 hours, without a position; last 4 hours more than
+  2 cm away from the position; more than three satellites missing from the antenna table; calibration without
+  the right radome, or without L1 or L2. Also if, since the survey, the antenna was declared moved or
+  replaced, its height changed, or the survey is more than 10 m away from the known position of the base. A second agreement
+  is asked for. If in doubt, run the survey again.
+
+The share of fixed epochs is shown with the result. It is not a reason to refuse: a good survey may have few of them. A
+wrong antenna chosen from the list cannot be detected.
+
+Your agreement applies to the survey on display. If it has been computed again in the meantime, nothing is adopted: the
+detail page shows the new position and its reasons, to be read before you accept.
+
+All surveys computed before this version must be confirmed; they are refused if the two computations differ by more than
+5 cm, if the estimated precision is above 5 cm, or if they were computed without an antenna model.
+
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
-antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
+antenna; the coordinate to broadcast is that of the **L1 phase centre** (still declare the real antenna in the base's
+settings: without it, the survey cannot be adopted). With the real antenna name
 in 1033, it is the **ARP**.
 
-Expected accuracy with 24 h and final products: about one centimetre horizontally, two
-centimetres vertically with a calibrated antenna.
+24 h of measurements are recommended. The accuracy of this survey has not been measured yet: 1 cm and 2 cm are checking
+thresholds between computations, not a stated accuracy. Do not touch the antenna before the end: a move during the last hours
+may stay invisible.
+
+Accepted measurement intervals: those that give one measurement at every round half minute (1, 2, 3, 5, 6, 10, 15 and 30 s) or
+at every round minute (4, 12, 20 and 60 s). The detail page warns before the start if the antenna is missing or not
+calibrated, or if the interval does not suit. If a computation breaks down, the hub tries it three more times before it
+reports a failure.
 
 **Survey from RINEX files** (data from another receiver, validation):
 
 ```bash
 docker compose exec ppp gnss-ppp survey --obs base.rnx --antenna "TWIVSP6037L NONE" --arp-height 0.0 --json survey.json
 ```
+
+The `igs20.atx` table is read from `PPP_ANTEX`, or given with `--atx`. If it has no antenna for any of the satellites used,
+the survey is refused. Missing satellites are left out of the computation and named in the warnings.
 
 Same products (downloaded, or `--sp3 --clk --bia` supplied), same two solutions, same results in
 ITRF2020 and ETRF2000.
@@ -529,6 +568,8 @@ credentials (stored server-side, never displayed again) or environment variable.
 - **Dedicated hub account**: an IGS/EUREF account generally accepts only one connection; a second
   connection drops the first. Accounts listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the
   service never connects with them.
+- **Phase centre streams only**: choose a stream whose orbits refer to the antenna phase centre (names starting with
+  `SSRA`). A centre of mass stream (`SSRC…`) gives wrong base positions, and the hub does not detect it.
 - **Combination**: several providers combined and published as IGS SSR (`SSRA00RTK0`).
   **Off by default**, and no source is declared at installation: declare at least one source,
   then enable the combination on this page.
@@ -539,7 +580,7 @@ credentials (stored server-side, never displayed again) or environment variable.
 `ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
 example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
-`deploy/ginan/README.md`. On a rented server,
+`tiers/ginan/LISEZMOI.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
 does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
 Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
@@ -566,7 +607,7 @@ ephemerides only, or another SSR stream).
   offsets: the hub logs each source's offsets once a minute (table `ssr_source_daily`, UTC days)
   and the page counts the days in a row with small offsets (at least 6 h of samples and 90 % of
   minutes below the limits); “ready to mix” from 3 days.
-- Server set-up and tuning: `deploy/ginan/README.md`.
+- Server set-up and tuning: `tiers/ginan/LISEZMOI.md`.
 
 ### Base PPP
 
