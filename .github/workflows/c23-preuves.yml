@@ -33,6 +33,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - 'c/rtkc-hub/**'
+      - 'tools/essai_symboles_*.sh'
+      - 'deploy/docker/symboles-hub.sh'
+      - 'deploy/docker/hub.Dockerfile'
       - 'c_port/**'
       - 'crates/hub/**'
       - 'crates/gnss-codec/**'
@@ -44,6 +47,9 @@ on:
     branches: [main]
     paths:
       - 'c/rtkc-hub/**'
+      - 'tools/essai_symboles_*.sh'
+      - 'deploy/docker/symboles-hub.sh'
+      - 'deploy/docker/hub.Dockerfile'
       - 'c_port/**'
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
@@ -137,6 +143,8 @@ jobs:
           c_port/build-asan/test_vrs --c-seul
       - name: Suite des essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check-suite
+      - name: Séparer les symboles et retrouver les lignes source des programmes construits
+        run: sh tools/essai_symboles_ci.sh
       # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,
       # puis chaque page chargée dans Chrome en mode bloquant et les tentatives d'injection refusées.
       # playwright-core (version figée) pilote le Chrome déjà présent sur la machine : rien d'autre
