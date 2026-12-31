@@ -102,8 +102,7 @@
   }
   // Projection de Mercator (fond-carte.js), celle des fonds de carte en ligne : la carte peut se poser sur
   // le fond OpenFreeMap (réglage allumé). Hauteur entre 0,5 et 1,1 fois la largeur.
-  // Noms des bases : écrits par la coquille (data-etiq) au zoom voulu, ou d'office sur une carte sans zoom
-  // qui montre une petite zone (8° de large au plus).
+  // Noms des bases : écrits par la coquille au zoom voulu.
   function projection(b, W) { return VigieFond.projection(b, W, 0.5, 1.1); }
   function coupe(fb, b) { return fb && !(fb[2] < b[0] || fb[0] > b[2] || fb[3] < b[1] || fb[1] > b[3]); }
   function trace(g, P) {
@@ -126,10 +125,31 @@
     return /^[0-9]{1,18}$/.test(id) ? '<a href="rovers.html#' + id + '" aria-label="' + titre + '">' + symbole + "</a>" : symbole;
   }
 
+  function titreRover(r, lg) {
+    var base = r.s ? r.s.served : r.served, dist = r.s ? r.s.distance_km : r.dist;
+    return esc(r.nom || L(lg, "session n° ", "session no. ") + r.id) + " · " + esc(VR.libelle(r.kind, r.label, lg)) + " · " + VR.solution(r.q, lg)[1] + (base ? " · " + esc(base) : "") +
+      (typeof dist === "number" ? " · " + VR.nb(dist, lg, 1) + " km" : "") + (r.demo ? L(lg, " · fictif", " · demo") : "");
+  }
+
+  function repereRover(r, P, k, lg, local) {
+    var x = P.X(r.lon), y = P.Y(r.lat), air = r.kind === "avion" || r.kind === "aviation", cap = "";
+    var s = 6.4 * k, titre = titreRover(r, lg), nom = r.nom || String(r.id);
+    if (local && r.nom && /^[0-9]{1,18}$/.test(r.id)) {
+      nom += L(lg, " · session n° ", " · session no. ") + r.id;
+    }
+    if (air && r.cap !== null) {
+      var dx = Math.sin(r.cap * Math.PI / 180), dy = -Math.cos(r.cap * Math.PI / 180);
+      cap = '<path d="M' + f1(x - dx * 40 * k) + " " + f1(y - dy * 40 * k) + "L" + f1(x) + " " + f1(y) + '" stroke-opacity=".6" stroke-width="' + f1(1.6 * k) + '" stroke-dasharray="3 4" style="stroke:var(--R)"/>';
+    }
+    return '<g class="mk" data-amas-x="' + f1(x) + '" data-amas-y="' + f1(y) + '" data-amas-r="' + f1(air ? s * 1.2 : s * 0.8) + '" data-amas-n="1" data-amas-nom="' + esc(nom) + '"><title>' +
+      titre + "</title>" + cap + lienSession(r.id, titre, VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1)) + "</g>";
+  }
+
   function carte(rows, bases, b, D, lg, regions) {
-    var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H, reel = VigieFond.actif();
-    var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers par type et par milieu, terre, mer et air ; positions arrondies par le hub", "Map of rovers by type and setting, land, sea and air; positions rounded by the hub") +
-      '"' + P.geo + (P.b[2] - P.b[0] <= 8 ? ' data-etiq-zoom="1"' : "") + ' viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">', '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (reel ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
+    var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H, reel = VigieFond.actif(), zoom = rows.length > 0;
+    var o = ['<svg role="' + (zoom ? "group" : "img") + '" aria-label="' + L(lg, "Carte des rovers par type et par milieu, terre, mer et air ; positions arrondies par le hub", "Map of rovers by type and setting, land, sea and air; positions rounded by the hub") +
+      '"' + P.geo + (zoom ? ' data-zoom="rovers-local|' + esc(st.zone.join(",")) + "|" + W + '" data-amas="' + k + '" data-amas-quoi="rovers" data-rv-local data-etiq-zoom="' + VigieFond.zoomNoms(P).toFixed(2) + '"' : (P.b[2] - P.b[0] <= 8 ? ' data-etiq-zoom="1"' : "")) +
+      ' viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">', '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (reel ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
     fond(o, P, regions);
     bases.forEach(function (x) {
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
@@ -139,21 +159,9 @@
       o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '"' + (x.p.mountpoint ? ' data-etiq="' + esc(x.p.mountpoint) + '"' : "") + ' fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + t + "</title></circle>");
     });
 
-    var s = 6.4 * k;
-    rows.forEach(function (r) {
-      if (!r.pos) { return; }
-      var x = P.X(r.lon), y = P.Y(r.lat), air = r.kind === "avion" || r.kind === "aviation", g;
-      if (air && r.cap !== null) {
-        var dx = Math.sin(r.cap * Math.PI / 180), dy = -Math.cos(r.cap * Math.PI / 180);
-        o.push('<path d="M' + f1(x - dx * 40 * k) + " " + f1(y - dy * 40 * k) + "L" + f1(x) + " " + f1(y) + '" stroke-opacity=".6" stroke-width="' + f1(1.6 * k) + '" stroke-dasharray="3 4" style="stroke:var(--R)"/>');
-      }
-      g = VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1);
-      var t = esc(r.nom || L(lg, "session n° ", "session no. ") + r.id) + " · " + esc(VR.libelle(r.kind, r.label, lg)) + " · " + VR.solution(r.q, lg)[1] + (r.s.served ? " · " + esc(r.s.served) : "") +
-        (typeof r.s.distance_km === "number" ? " · " + VR.nb(r.s.distance_km, lg, 1) + " km" : "") + (r.demo ? L(lg, " · fictif", " · demo") : "");
-      o.push(lienSession(r.id, t, g.replace(/\/>$/, "><title>" + t + "</title></" + (g.match(/^<(\w+)/) || ["", "path"])[1] + ">")));
-    });
+    rows.forEach(function (r) { if (r.pos) { o.push(repereRover(r, P, k, lg, true)); } });
     o.push("</svg>");
-    return '<div style="position:relative">' + VigieFond.place() + o.join("") + "</div>";
+    return "<div" + (zoom ? " data-zoom-cadre" : "") + ' style="position:relative">' + VigieFond.place() + o.join("") + (zoom ? Vigie.zoomBoutons(lg) : "") + "</div>";
   }
   function checklist(items) {
     return items.map(function (x) {
@@ -191,10 +199,6 @@
     contours = { cadre: cadre, monde: m, regions: regions, html: o.slice(debut).join("") };
   }
   // ---- grand réseau : carte en mailles, comptes du hub
-  function titreRover(r, lg) {
-    return esc(r.nom || L(lg, "session n° ", "session no. ") + r.id) + " · " + esc(VR.libelle(r.kind, r.label, lg)) + " · " + VR.solution(r.q, lg)[1] + (r.served ? " · " + esc(r.served) : "") +
-      (typeof r.dist === "number" ? " · " + VR.nb(r.dist, lg, 1) + " km" : "") + (r.demo ? L(lg, " · fictif", " · demo") : "");
-  }
   // Une seule carte en mémoire, avec comparaison exacte des données du dessin.
   // Une variation des compteurs hors carte ne refait ni projection ni symboles.
   var dessin = null;
@@ -212,18 +216,8 @@
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
       o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '"' + (x.p.mountpoint ? ' data-etiq="' + esc(x.p.mountpoint) + '"' : "") + ' fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + esc(x.p.mountpoint || "") + "</title></circle>");
     });
-    var s = 6.4 * k;
     (g.mailles || []).forEach(function (m) {
-      if (m.r) {
-        var r = m.r, x = P.X(r.lon), y = P.Y(r.lat), air = r.kind === "avion" || r.kind === "aviation", t = "";
-        if (air && r.cap !== null) {
-          var dx = Math.sin(r.cap * Math.PI / 180), dy = -Math.cos(r.cap * Math.PI / 180);
-          t = '<path d="M' + f1(x - dx * 40 * k) + " " + f1(y - dy * 40 * k) + "L" + f1(x) + " " + f1(y) + '" stroke-opacity=".6" stroke-width="' + f1(1.6 * k) + '" stroke-dasharray="3 4" style="stroke:var(--R)"/>';
-        }
-        o.push('<g class="mk" data-amas-x="' + f1(x) + '" data-amas-y="' + f1(y) + '" data-amas-r="' + f1(air ? s * 1.2 : s * 0.8) + '" data-amas-n="1" data-amas-nom="' + esc(r.nom || String(r.id)) + '"><title>' + titreRover(r, lg) + "</title>" + t +
-          lienSession(r.id, titreRover(r, lg), VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1)) + "</g>");
-        return;
-      }
+      if (m.r) { o.push(repereRover(m.r, P, k, lg, false)); return; }
       var cx = P.X(m[0]), cy = P.Y(m[1]), R = Vigie.rayon(m[2]) * k, nom = VR.nb(m[2], lg) + L(lg, " rovers ici : zoomer", " rovers here: zoom in");
       o.push('<g class="mk" data-cellule data-amas-x="' + f1(cx) + '" data-amas-y="' + f1(cy) + '" data-amas-r="' + f1(R) + '" data-amas-n="' + m[2] + '" role="button" tabindex="0" aria-label="' + nom + '" style="cursor:pointer">' +
         Vigie.rond(cx, cy, m[2], 0, R, k) + "</g>");
@@ -337,8 +331,9 @@
     } else {
       var reg = st.zone[1] && VR.geo.pays[st.zone[1]] ? VR.geo.pays[st.zone[1]] : null;
       corpsMap = carte(vus, d.bases, b, D, lg, reg) + VR.legende(VR.typesPresents(tous), lg) +
-        VR.note(mouvOn ? L(lg, "Les traits pointillés montrent le cap de l’aviation. Les cercles creux sont les bases. Survolez un symbole pour le voir en détail.", "Dotted lines show the heading of aircraft. Hollow circles are bases. Hover a symbol for details.")
-          : L(lg, "Type et milieu inconnus : le réglage « Deviner le type des rovers » est coupé (Système › Données). Les cercles creux sont les bases.", "Type and setting unknown: the “Guess the rover type” setting is off (System › Data). Hollow circles are bases."));
+        VR.note((vus.length ? L(lg, "Ouvrez une pastille pour choisir une session. Zoomez pour séparer les rovers proches. ", "Open a group to choose a session. Zoom in to separate nearby rovers. ") : "") +
+          (mouvOn ? L(lg, "Les traits pointillés montrent le cap de l’aviation. Les cercles creux sont les bases.", "Dotted lines show the heading of aircraft. Hollow circles are bases.")
+            : L(lg, "Type et milieu inconnus : le réglage « Deviner le type des rovers » est coupé (Système › Données). Les cercles creux sont les bases.", "Type and setting unknown: the “Guess the rover type” setting is off (System › Data). Hollow circles are bases.")));
     }
     var mp = VR.card("pin", L(lg, "Rovers · ", "Rovers · ") + (st.zone[2] ? lieu : st.zone[1] ? lieu + L(lg, " et ses côtes", " and its coasts") : st.zone[0] ? lieu : L(lg, "monde", "world")), "", corpsMap, "c8");
     // Afficher : comptes de tous les rovers connectés (les cases choisissent ce que

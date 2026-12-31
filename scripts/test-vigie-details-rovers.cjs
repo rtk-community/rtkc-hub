@@ -95,6 +95,44 @@ essai(async function ({ page, bloc, api, ouvrir }) {
       await voir('rovers-carte', lg);
       await etat('');
     });
+    await cas(vue + 'sessions superposées sur la carte locale', async () => {
+      const origine = api['/api/v1/rovers'];
+      const visites = [];
+      const observer = (r) => { if (new URL(r.url()).pathname === '/api/v1/rovers/browse') visites.push(r.url()); };
+      page.on('request', observer);
+      api['/api/v1/rovers'] = origine.map(r => ({ ...r, lat: 46, lon: 2, software: 'Récepteur' }));
+      try {
+        await voir('rovers-carte', lg);
+        const carte = bloc.locator('svg[data-rv-local]'), cadre = bloc.locator('[data-zoom-cadre]');
+        const groupe = carte.getByRole('button', { name: /2 rovers/ });
+        const liste = cadre.locator('[data-amas-liste]');
+        await groupe.press('Enter');
+        const liens = liste.getByRole('link');
+        assert.equal(await liens.count(), 2);
+        assert.equal(await liens.nth(0).getAttribute('href'), 'rovers.html#1');
+        assert.equal(await liens.nth(1).getAttribute('href'), 'rovers.html#2');
+        assert.notEqual(await liens.nth(0).innerText(), await liens.nth(1).innerText());
+        assert.ok(await liens.first().evaluate(e => document.activeElement === e));
+        assert.ok(await liste.evaluate(el => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1));
+        await liens.first().press('Escape');
+        await liste.waitFor({ state: 'detached' });
+        assert.ok(await groupe.evaluate(e => document.activeElement === e));
+
+        const demandes = visites.length;
+        const zoom = cadre.locator('[data-zoom-action=plus]');
+        const avant = await carte.getAttribute('viewBox');
+        await zoom.press('Enter');
+        assert.notEqual(await carte.getAttribute('viewBox'), avant);
+        await page.waitForTimeout(450);
+        assert.equal(visites.length, demandes, 'zoom local sans relecture des mailles');
+        await groupe.press('Space');
+        await liens.nth(1).press('Enter');
+        await page.waitForURL(/rovers\.html#2$/);
+      } finally {
+        api['/api/v1/rovers'] = origine;
+        page.off('request', observer);
+      }
+    });
     await cas(vue + 'carte agrégée', async () => {
       api['/api/v1/rovers/browse'] = {
         grand: true, total: 2000, visibles: 2000, en_mer: 0, proches: 2000, sans_position: 0,

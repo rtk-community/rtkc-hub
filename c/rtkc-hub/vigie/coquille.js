@@ -1386,7 +1386,9 @@ var Vigie = (function () {
     gs.forEach(function (g) {
       if (g.m.length < 2) { return; }
       liste.push(g);
-      var cx = v[0] + g.sx / px, cy = v[1] + g.sy / px, nom = quoi === "rovers" ? (lg === "en" ? g.n + " rovers here: zoom in" : g.n + " rovers ici : zoomer") : lg === "en" ? g.n + " bases here: zoom in" : g.n + " bases ici : zoomer";
+      var cx = v[0] + g.sx / px, cy = v[1] + g.sy / px, nom;
+      if (svg.hasAttribute("data-rv-local")) { nom = lg === "en" ? g.n + " rovers here, choose a session" : g.n + " rovers ici, choisir une session"; }
+      else { nom = quoi === "rovers" ? (lg === "en" ? g.n + " rovers here: zoom in" : g.n + " rovers ici : zoomer") : lg === "en" ? g.n + " bases here: zoom in" : g.n + " bases ici : zoomer"; }
       o.push('<g class="amas" data-amas-i="' + (liste.length - 1) + '" data-amas-n="' + g.n + '" role="button" tabindex="0" aria-label="' + nom + '" style="cursor:pointer"><title>' + nom + "</title>" +
         rond(cx, cy, g.n, g.mu, rayon(g.n) * u, u, "amas-c") + "</g>");
     });
@@ -1451,7 +1453,13 @@ var Vigie = (function () {
     var h = o.join("");
     if (couche.vigieNoms !== h) { couche.innerHTML = h; couche.vigieNoms = h; }
   }
-  function fermerListe() { document.querySelectorAll("[data-amas-liste]").forEach(function (x) { x.remove(); }); }
+  function fermerListe(retour) {
+    document.querySelectorAll("[data-amas-liste]").forEach(function (x) {
+      var origine = retour && x.contains(document.activeElement) && x.vigieDeclencheur;
+      x.remove();
+      if (origine && origine.isConnected) { origine.focus(); }
+    });
+  }
   function ouvrirAmas(svg, el) {
     var g = (AMAS.get(svg) || [])[Number(el.getAttribute("data-amas-i"))];
     if (!g) { return; }
@@ -1469,7 +1477,9 @@ var Vigie = (function () {
     // tout de suite leur liste, même si un zoom les séparerait (règle de Vigie : deux clics au
     // plus pour atteindre une base ; avant, il fallait zoomer deux ou trois fois sur des bases voisines).
     var peu = separables && g.m.length <= 8 && g.m.every(function (q) { return q.el.hasAttribute("data-base"); });
-    if (separables && !peu) {
+    // Les sessions déjà lues peuvent être choisies sans attendre de séparer leurs positions.
+    var local = svg.hasAttribute("data-rv-local");
+    if (separables && !peu && !local) {
       // Zoom de 2,5 à 4 fois par clic : assez pour séparer, sans perdre où l'on est.
       var w = Math.max(wmin, v[2] / 4, Math.min(v[2] / 2.5, ecart * 3)), h = w * b[3] / b[2];
       appliquerZoom(svg, [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h]);
@@ -1481,23 +1491,41 @@ var Vigie = (function () {
     d.setAttribute("role", "dialog");
     var rv = svg.getAttribute("data-amas-quoi") === "rovers";
     d.setAttribute("aria-label", rv ? (lg === "en" ? "Rovers at this place" : "Rovers à cet endroit") : lg === "en" ? "Bases at this place" : "Bases à cet endroit");
+    var largeur = local ? Math.min(230, Math.max(0, c.width - 8)) : 200;
     d.style.cssText = "position:absolute;z-index:5;max-height:260px;overflow:auto;min-width:180px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--p);box-shadow:0 6px 20px rgba(0,0,0,.18);" +
-      "left:" + Math.max(0, Math.min(c.width - 200, e.right - c.left + 6)) + "px;top:" + Math.max(0, e.top - c.top) + "px";
-    var t = '<div style="font-size:12.5px;color:var(--mut);margin:0 4px 6px">' + (rv ? (lg === "en" ? g.n + " rovers at the same place" : g.n + " rovers au même endroit") : peu ? (lg === "en" ? g.n + " bases close together" : g.n + " bases proches") : lg === "en" ? g.n + " bases at the same place" : g.n + " bases au même endroit") + "</div>";
+      (local ? "width:" + largeur + "px;min-width:0;box-sizing:border-box;" : "") +
+      "left:" + Math.max(0, Math.min(c.width - largeur, e.right - c.left + 6)) + "px;top:" + Math.max(0, e.top - c.top) + "px";
+    var titre = local ? (lg === "en" ? "Choose a session" : "Choisir une session") : (rv ? (lg === "en" ? g.n + " rovers at the same place" : g.n + " rovers au même endroit") : peu ? (lg === "en" ? g.n + " bases close together" : g.n + " bases proches") : lg === "en" ? g.n + " bases at the same place" : g.n + " bases au même endroit");
+    var t = '<div style="font-size:12.5px;color:var(--mut);margin:0 4px 6px">' + titre + "</div>";
     g.m.forEach(function (q, i) {
       var nom = q.el.getAttribute("data-amas-nom") || q.el.getAttribute("data-base") || q.el.getAttribute("data-mp") || q.el.getAttribute("data-groupe") || "";
+      if (local) {
+        var lien = q.el.querySelector("a[href]");
+        var href = lien && lien.getAttribute("href");
+        var style = ' style="display:flex;align-items:center;min-height:44px;padding:0 8px;overflow-wrap:anywhere"';
+        t += href ? '<a href="' + esc(href) + '"' + style + '>' + esc(nom) + "</a>" : "<span" + style + ">" + esc(nom) + "</span>";
+        return;
+      }
       t += '<button type="button" data-amas-choix="' + i + '" style="display:block;width:100%;text-align:left;min-height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 13px IBM Plex Mono;cursor:pointer">' + esc(nom) + "</button>";
     });
+    if (local) {
+      t += '<button type="button" data-amas-fermer style="display:block;width:100%;min-height:44px;margin-top:4px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--p);color:var(--ink);font:inherit;cursor:pointer">' + (lg === "en" ? "Close" : "Fermer") + "</button>";
+      d.vigieDeclencheur = el;
+    }
     d.innerHTML = t;
     d.vigieAmas = g;
     cadre.appendChild(d);
-    var p = d.querySelector("button");
+    var p = d.querySelector("a[href],button");
     if (p) { p.focus(); }
   }
   // Pastilles et liste : au clic et au clavier (Entrée, Espace ; Échap ferme la liste).
   document.addEventListener("click", function (ev) {
     var t = ev.target && ev.target.closest ? ev.target : null;
     if (!t) { return; }
+    if (t.closest("[data-amas-fermer]")) {
+      fermerListe(true);
+      return;
+    }
     var choix = t.closest("[data-amas-choix]");
     if (choix) {
       var l = choix.closest("[data-amas-liste]"), q = l && l.vigieAmas && l.vigieAmas.m[Number(choix.getAttribute("data-amas-choix"))];
@@ -1511,7 +1539,7 @@ var Vigie = (function () {
     if (a && svg) { ev.stopPropagation(); ev.preventDefault(); ouvrirAmas(svg, a); }
   });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape") { fermerListe(); return; }
+    if (ev.key === "Escape") { fermerListe(true); return; }
     var a = ev.target && ev.target.closest ? ev.target.closest("g.amas") : null, svg = a && a.closest("svg[data-zoom]");
     if (a && svg && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); ev.stopPropagation(); ouvrirAmas(svg, a); }
   });

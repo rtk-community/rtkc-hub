@@ -138,9 +138,9 @@ function ok(cond, quoi, detail) {
 
   // ---- Carte.
   p = await ouvrir('rovers-carte.html');
-  const carte = main(p).locator('svg[role="img"]').first();
+  const carte = main(p).locator('svg[role="img"],svg[data-rv-local]').first();
   ok(await carte.count() === 1, 'Carte : carte SVG faite main');
-  const symboles = async () => carte.locator('title').evaluateAll((l) => l.filter((x) => !/^Base/.test(x.textContent)).length);
+  const symboles = async () => carte.locator('title:not(g.amas title)').evaluateAll((l) => l.filter((x) => !/^Base/.test(x.textContent)).length);
   const avant = await symboles();
   ok(avant >= 1, 'Carte : rovers placés (' + avant + ')');
   ok(/Par région|Par zone/.test(await main(p).textContent()), 'Carte : compte par zone');
