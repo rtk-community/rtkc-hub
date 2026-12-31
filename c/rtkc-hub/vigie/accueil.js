@@ -102,6 +102,7 @@
       caster: "Caster", enService: "en service", injoignable: "injoignable", sessions: "Sessions ouvertes",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Débit sortant", debitEntrant: "Débit entrant",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "régénérée à " + h; }, regenereeLe: function (d) { return "régénérée le " + d; },
+      voirSessions: "Voir les connexions NTRIP", voirServices: "Voir les services de la machine",
       refus: "Refus depuis 1 h", nd: "non disponible",
       enDirectTitre: "Débits en direct", dixMin: "10 dernières minutes", entrant: "reçu des sources", sortant: "envoyé aux rovers",
       courbeDebit: "Débit entrant et sortant du caster, une mesure toutes les 5 secondes, 10 dernières minutes",
@@ -188,6 +189,7 @@
       caster: "Caster", enService: "in service", injoignable: "unreachable", sessions: "Open sessions",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Outgoing rate", debitEntrant: "Incoming rate",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "regenerated at " + h; }, regenereeLe: function (d) { return "regenerated on " + d; },
+      voirSessions: "View NTRIP connections", voirServices: "View services on this host",
       refus: "Refusals in the last hour", nd: "not available",
       enDirectTitre: "Live data rates", dixMin: "last 10 minutes", entrant: "received from sources", sortant: "sent to rovers",
       courbeDebit: "Caster incoming and outgoing rate, one reading every 5 seconds, last 10 minutes",
@@ -1029,6 +1031,9 @@
   }
 
   // ------------------------------------------------------------------ 8. caster
+  function lienDiagnostic(page, texte) {
+    return '<a href="' + page + '" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + texte + "</a>";
+  }
   function caster(lg, d, m) {
     var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : null, so = ov && ov.sessions_open ? ov.sessions_open : {};
     var up = m.lv ? m.lv.caster_up : null;
@@ -1043,7 +1048,7 @@
     var corps = kv(t.sessions, ov ? t.sessionsVal(nb(num(so.client) || 0, lg), nb((num(so.source) || 0) + (num(so.source_fetcher) || 0), lg)) : "—") +
       kv(t.debitSortant, direct && direct.caster_up ? debit(direct.kbps_out, lg) : "—") +
       kv(t.ports, ports.length ? ports.join(" · ") : "—") +
-      kv(t.sourcetable, st ? (jours(st) <= 0 ? t.regeneree(hm(st)) : t.regenereeLe(quand(st, lg))) : "—") + kv(t.refus, t.nd);
+      kv(t.sourcetable, st ? (jours(st) <= 0 ? t.regeneree(hm(st)) : t.regenereeLe(quand(st, lg))) : "—") + kv(t.refus, t.nd) + lienDiagnostic("sessions.html", t.voirSessions);
     return card(I.cast, t.caster, up === true ? t.enService : up === false ? t.injoignable : "—", corps, "c6");
   }
 
@@ -1067,7 +1072,8 @@
       if (at && Date.now() - at.getTime() > 48 * 36e5) { svCol = "var(--warnt)"; }
     }
     var sauvegarde = d.admin ? '<a href="sauvegarde.html" style="color:inherit;text-decoration:underline">' + t.sauvegarde + "</a>" : t.sauvegarde;
-    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(sauvegarde, esc(sv), svCol), "c6");
+    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(sauvegarde, esc(sv), svCol) +
+      lienDiagnostic("serveur.html#services", t.voirServices), "c6");
   }
 
   // ------------------------------------------------------------------ 10. sous les panneaux de base

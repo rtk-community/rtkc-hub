@@ -401,7 +401,7 @@ var Vigie = (function () {
     if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:bascule|fenetres|entretien|nettoyer|redemarrer|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:services|bascule|fenetres|entretien|nettoyer|redemarrer|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");
