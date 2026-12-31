@@ -306,6 +306,8 @@ def essais(args, st, racine):
         print('4. Retrait et retour d\'une base')
         verifier('relevé du caster de nouveau frais', attendre(
             lambda: q("SELECT count(*) FROM settings WHERE key = 'caster:virtual' AND updated_at > now() - interval '5 seconds'") == '1', 60))
+        # Le contrôle des motifs (2.) a déjà fait quitter puis retrouver B1 : compter à partir d'ici.
+        avant = ((appel(port, 'GET', route_fiche, jetons['viewer'])[1] or {}).get('virtual_choice') or {}).get('switches')
         s, v = patch('B1', {'near_excluded': True, 'near_reason': '  <b>mât</b> plié '}, jetons['operator'])
         n = (v or {}).get('near') or {}
         verifier('opérateur : enregistré et appliqué', s == 200 and v['caster_reloaded'] is True and 'caster_error' not in v
@@ -328,8 +330,9 @@ def essais(args, st, racine):
         s, fiche = appel(port, 'GET', route_fiche, jetons['viewer'])
         choix = (fiche or {}).get('virtual_choice') or {}
         verifier('le même rover voit la bascule et la raison du caster',
-                 s == 200 and choix.get('base') == 'B2' and choix.get('switches') == 1
-                 and choix.get('last_reason') == 'base_ecartee', message(choix))
+                 s == 200 and choix.get('base') == 'B2' and isinstance(avant, int)
+                 and choix.get('switches') == avant + 1
+                 and choix.get('last_reason') == 'base_ecartee', f'{avant} puis {message(choix)}')
         verifier('B1 reste servie par son nom', ecr.servi(ntrip, 'B1')[0])
         j = journal('base_near_exclude')
         verifier('journal : base, motif, auteur', len(j) == 1 and j[0][0] == 'B1' and j[0][1] == '<b>mât</b> plié'
