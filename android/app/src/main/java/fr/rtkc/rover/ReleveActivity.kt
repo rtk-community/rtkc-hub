@@ -37,7 +37,7 @@ import java.util.Locale
 import kotlin.math.hypot
 
 /**
- * Relevé et carte (« façon SW Maps », libre ; plan : `docs/rover/releve.md`). Carte IGN ou OSM,
+ * Relevé et carte (`docs/rover/releve.md`). Carte IGN ou OSM,
  * position RTK avec sa qualité, Lambert-93 et altitude NGF ; couches de points, lignes et
  * surfaces avec attributs, enregistrées dans un GeoPackage ; mesure d'un point moyenné selon des
  * règles dites (un refus est expliqué) ; implantation d'un point.
@@ -74,6 +74,9 @@ class ReleveActivity : Activity() {
     private var target: JSONObject? = null
     private var targetLabel = ""
     private var pendingExport: Pair<String, Any>? = null
+    private val photos = PhotosReleve(this)
+    private var saisieAttributs: SaisieAttributs? = null
+    private var lireAttributs: (() -> Map<String, Any?>)? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -98,6 +101,28 @@ class ReleveActivity : Activity() {
         } catch (e: Releve.Erreur) {
             toast("projet : ${e.message}")
         }
+        val retenu = lastNonConfigurationInstance as? SaisieAttributs
+        val couche = layers.firstOrNull { it.optString("nom") == retenu?.couche }
+        if (retenu != null && couche != null && retenu.projet == Releve.projectFile(this)) {
+            layerSpin.setSelection(layers.indexOf(couche))
+            conditions = retenu.parametres
+            mode = if (couche.optString("geometrie") == "point") Mode.POINT else Mode.SOMMETS
+            renderActions()
+            attributesDialog(couche, retenu, restaure = true)
+        } else if (savedInstanceState?.getBoolean("attributs_ouverts") == true) {
+            toast("Formulaire interrompu. Les attributs et les photos non enregistrés ont été perdus.")
+        }
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any? =
+        saisieAttributs?.also {
+            it.valeurs = lireAttributs?.invoke() ?: it.valeurs
+            it.actualiser = null
+        }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("attributs_ouverts", saisieAttributs != null)
     }
 
     override fun onResume() {
@@ -582,7 +607,7 @@ class ReleveActivity : Activity() {
         measuring = false
         sauvegarder()
         val snapshot = JSONArray(epochs.toString())
-        attributesDialog(l) { attrs -> addObject(l, JSONArray().put(snapshot), attrs, false) }
+        ouvrirAttributs(l, JSONArray().put(snapshot))
     }
 
     private fun validateVertex() {
@@ -618,51 +643,68 @@ class ReleveActivity : Activity() {
     private fun finishShape() {
         val l = currentLayer() ?: return
         val all = vertices.mesures()
-        attributesDialog(l) { attrs -> addObject(l, all, attrs, false) }
+        ouvrirAttributs(l, all)
     }
 
-    private fun addObject(l: JSONObject, sommets: JSONArray, attrs: JSONObject, accept: Boolean) {
+    private fun ouvrirAttributs(l: JSONObject, sommets: JSONArray) {
+        attributesDialog(l, SaisieAttributs(Releve.projectFile(this), l.getString("nom"), sommets, conditions))
+    }
+
+    private fun addObject(l: JSONObject, saisie: SaisieAttributs, attrs: JSONObject, accept: Boolean, restaure: Boolean) {
         try {
             val r = Releve.op(
-                "objet_ajouter", "couche" to l.optString("nom"), "sommets" to sommets,
-                "hauteur_instrument" to conditions.hauteur, "regles" to conditions.regles,
-                "attributs" to attrs, "base" to conditions.base, "accepter_refus" to accept,
+                "objet_ajouter", "couche" to l.optString("nom"), "sommets" to saisie.sommets,
+                "hauteur_instrument" to saisie.parametres.hauteur, "regles" to saisie.parametres.regles,
+                "attributs" to attrs, "base" to saisie.parametres.base, "accepter_refus" to accept,
             )
             toast("enregistré (n° ${r.optLong("fid")})")
             stopAll()
             refreshLayers()
         } catch (e: Releve.Erreur) {
+            // Le moteur peut échouer lors de la copie de la photo après le commit SQLite.
+            val fid = runCatching { photos.fidPhotoEnregistree(saisie.projet, saisie.couche, attrs) }.getOrNull()
+            if (fid != null) {
+                toast("Objet n° $fid enregistré avec ses photos dans le GeoPackage. Copie externe indisponible.")
+                stopAll()
+                refreshLayers()
+                return
+            }
             val msg = e.message ?: ""
             if (Releve.proposerEnregistrementForce(msg, accept)) {
                 AlertDialog.Builder(this)
                     .setTitle("Point refusé")
                     .setMessage("$msg\n\nL'enregistrer quand même ? Sa qualité restera écrite avec lui.")
                     .setPositiveButton("Reprendre la mesure") { _, _ ->
-                        if (mode == Mode.POINT) startMeasure(Mode.POINT) else renderActions()
+                        if (restaure) attributesDialog(l, saisie, true)
+                        else if (mode == Mode.POINT) startMeasure(Mode.POINT) else renderActions()
                     }
-                    .setNegativeButton("Enregistrer quand même") { _, _ -> addObject(l, sommets, attrs, true) }
+                    .setNegativeButton("Enregistrer quand même") { _, _ -> addObject(l, saisie, attrs, true, restaure) }
                     .show()
             } else {
                 AlertDialog.Builder(this).setTitle("Enregistrement impossible").setMessage(msg)
-                    .setPositiveButton("OK", null).show()
-                if (mode == Mode.POINT) measuring = true
+                    .setPositiveButton("OK") { _, _ ->
+                        if (Releve.fields(l).isNotEmpty()) attributesDialog(l, saisie, restaure)
+                        else if (mode == Mode.POINT) measuring = true
+                    }.show()
             }
         }
     }
 
     // ------------------------------------------------------------------ attributs
 
-    private fun attributesDialog(l: JSONObject, onOk: (JSONObject) -> Unit) {
+    private fun attributesDialog(l: JSONObject, saisie: SaisieAttributs, restaure: Boolean = false) {
         val fields = Releve.fields(l)
         if (fields.isEmpty()) {
-            onOk(JSONObject())
+            addObject(l, saisie, JSONObject(), false, restaure)
             return
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
+        saisieAttributs = saisie
         val readers = ArrayList<Pair<String, () -> Any?>>()
+        val actualiserPhotos = mutableListOf<() -> Unit>()
         for (f in fields) {
             val name = f.optString("nom")
             val label = (if (f.isNull("titre")) name else f.optString("titre", name)) + if (f.optBoolean("obligatoire")) " *" else ""
@@ -673,15 +715,16 @@ class ReleveActivity : Activity() {
                     val items = listOf("—") + (0 until vals.length()).map { vals.getString(it) }
                     val sp = Spinner(this)
                     sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+                    sp.setSelection(items.indexOf(saisie.valeurs[name]).coerceAtLeast(0))
                     box.addView(sp)
                     readers += name to { if (sp.selectedItemPosition > 0) items[sp.selectedItemPosition] else null }
                 }
                 "case" -> {
-                    val cb = CheckBox(this).apply { text = "oui" }
+                    val cb = CheckBox(this).apply { text = "oui"; isChecked = saisie.valeurs[name] == true }
                     box.addView(cb)
                     readers += name to { cb.isChecked }
                 }
-                "photo" -> box.addView(TextView(this).apply { text = "(photos : lot suivant)"; setTextColor(Color.GRAY) })
+                "photo" -> actualiserPhotos += photos.champ(box, label, name, saisie)
                 else -> {
                     val ed = EditText(this)
                     when (f.optString("type")) {
@@ -692,21 +735,61 @@ class ReleveActivity : Activity() {
                             ed.setText(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
                         }
                     }
+                    if (name in saisie.valeurs) ed.setText(saisie.valeurs[name] as? String)
                     box.addView(ed)
-                    readers += name to { ed.text.toString().trim().ifEmpty { null } }
+                    readers += name to { ed.text.toString() }
                 }
             }
         }
-        AlertDialog.Builder(this)
+        fun annuler() {
+            if (restaure) stopAll() else if (mode == Mode.POINT) measuring = true
+        }
+        lireAttributs = { readers.associate { (nom, lire) -> nom to lire() } }
+        val dialogue = AlertDialog.Builder(this)
             .setTitle("Attributs")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Enregistrer") { _, _ ->
-                val o = JSONObject()
-                for ((k, read) in readers) read()?.let { o.put(k, it) }
-                onOk(o)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton(if (restaure) "Abandonner la saisie" else "Annuler") { _, _ -> annuler() }
+            .create()
+        dialogue.setOnCancelListener { annuler() }
+        dialogue.setOnDismissListener {
+            if (saisieAttributs === saisie && !isChangingConfigurations) {
+                saisie.actualiser = null
+                saisie.demande = null
+                saisieAttributs = null
+                lireAttributs = null
             }
-            .setNegativeButton("Annuler") { _, _ -> if (mode == Mode.POINT) measuring = true }
-            .show()
+        }
+        dialogue.show()
+        saisie.actualiser = {
+            actualiserPhotos.forEach { it() }
+            dialogue.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = saisie.demande == null
+            dialogue.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = saisie.demande == null
+            dialogue.setCancelable(saisie.demande == null && !restaure)
+            saisie.erreur?.let { toast(it); saisie.erreur = null }
+        }
+        saisie.actualiser?.invoke()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val manque = fields.firstOrNull {
+                it.optString("type") == "photo" && it.optBoolean("obligatoire") && !saisie.photos.containsKey(it.getString("nom"))
+            }
+            if (manque != null) {
+                toast("Photo obligatoire pour « ${manque.optString("titre", manque.getString("nom"))} »")
+            } else {
+                saisie.valeurs = lireAttributs?.invoke().orEmpty()
+                val o = JSONObject()
+                saisie.valeurs.forEach { (k, v) ->
+                    val valeur = if (v is String) v.trim().ifEmpty { null } else v
+                    if (valeur != null) o.put(k, valeur)
+                }
+                saisie.photos.forEach { (k, octets) -> o.put(k, PhotoReleve.attribut(octets)) }
+                saisie.actualiser = null
+                saisieAttributs = null
+                lireAttributs = null
+                dialogue.dismiss()
+                addObject(l, saisie, o, false, restaure)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ couches
@@ -726,7 +809,7 @@ class ReleveActivity : Activity() {
         box.addView(title)
         box.addView(geom)
         box.addView(TextView(this).apply { text = "Champs"; setPadding(0, dp(10), 0, 0); setTypeface(typeface, Typeface.BOLD) })
-        val types = listOf("texte", "nombre", "entier", "liste", "case", "date")
+        val types = listOf("texte", "nombre", "entier", "liste", "case", "date", "photo")
         val rows = ArrayList<FieldRow>()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(list)
@@ -812,17 +895,36 @@ class ReleveActivity : Activity() {
                     else -> {}
                 }
             }
+            .setNeutralButton("Photos de la couche") { _, _ -> consulterPhotos() }
             .show()
+    }
+
+    private fun consulterPhotos() {
+        val l = currentLayer() ?: return toast("aucune couche")
+        val titres = Releve.fields(l).filter { it.optString("type") == "photo" }.associate {
+            val nom = it.getString("nom")
+            nom to (if (it.isNull("titre")) nom else it.optString("titre", nom))
+        }
+        val projet = Releve.projectFile(this)
+        val nom = l.getString("nom")
+        photos.consulter(projet, nom, titres) {
+            Releve.projectFile(this) == projet && currentLayer()?.optString("nom") == nom
+        }
     }
 
     private fun exportLayer(format: String) {
         val l = currentLayer() ?: return toast("aucune couche")
         try {
+            if (photos.exportTropVolumineux(Releve.projectFile(this), l.getString("nom"))) {
+                return toast("Les photos de cette couche dépassent 12 Mio. Utilisez « Copier le projet (GeoPackage) ».")
+            }
             val r = Releve.op("exporter", "couche" to l.optString("nom"), "format" to format)
             pendingExport = r.getString("nom") to r.getString("texte")
             createDocument(r.getString("nom"), Releve.mimeExport(format))
         } catch (e: Releve.Erreur) {
             toast(e.message ?: "")
+        } catch (_: android.database.sqlite.SQLiteException) {
+            toast("Impossible de vérifier les photos de la couche")
         }
     }
 
@@ -845,6 +947,7 @@ class ReleveActivity : Activity() {
 
     @Deprecated("API de plateforme sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (photos.resultat(requestCode, resultCode, data, saisieAttributs)) return
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         val uri: Uri = data?.data ?: return
