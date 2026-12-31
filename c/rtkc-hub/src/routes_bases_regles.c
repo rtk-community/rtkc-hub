@@ -72,6 +72,14 @@ static int64_t coupes(mh_db *db, PGresult **lignes)
 	return m;
 }
 
+const char *mh_br_refus_mer_position(double lat, double lon, const char *situation)
+{
+	if (!mh_br_mer_declaree(situation) && mh_point_en_mer(lat, lon))
+		return "base en mer non déclarée : dites d'abord si elle est fixe (situation « en mer », plateforme) "
+		       "ou mobile (navire) ; elle reste en validation";
+	return nullptr;
+}
+
 const char *mh_br_refus_mer(mh_db *db, const char *mp, size_t n)
 {
 	char code[128];
@@ -83,15 +91,13 @@ const char *mh_br_refus_mer(mh_db *db, const char *mp, size_t n)
 	PGresult *r = mh_q(db,
 			   "SELECT b.lat, b.lon, s.situation FROM bases b LEFT JOIN base_situation s ON s.mountpoint = b.mountpoint\n"
 			   " WHERE b.mountpoint = $1 AND b.lat IS NOT NULL AND b.lon IS NOT NULL\n"
-			   "   AND EXISTS (SELECT 1 FROM base_rules WHERE code = 'mer' AND enabled)",
+			   "   AND " MH_BR_MER_ACTIVE,
 			   1, v, nullptr);
 	const char *refus = nullptr;
 	if (mh_db_ok(r) && PQntuples(r) == 1) {
 		double lat = strtod(PQgetvalue(r, 0, 0), nullptr), lon = strtod(PQgetvalue(r, 0, 1), nullptr);
 		const char *sit = PQgetisnull(r, 0, 2) ? nullptr : PQgetvalue(r, 0, 2);
-		if (!mh_br_mer_declaree(sit) && mh_point_en_mer(lat, lon))
-			refus = "base en mer non déclarée : dites d'abord si elle est fixe (situation « en mer », plateforme) "
-				"ou mobile (navire) ; elle reste en validation";
+		refus = mh_br_refus_mer_position(lat, lon, sit);
 	}
 	PQclear(r);
 	return refus;

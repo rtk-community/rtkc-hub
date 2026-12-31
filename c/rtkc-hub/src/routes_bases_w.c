@@ -1165,53 +1165,60 @@ out:
 }
 
 /* Une 1005 ou 1006 répétée à l'identique reste récente : la date du changement de
- * coordonnées dans base_positions ne donne pas celle de la dernière trame.
- * `publier` : la position reçue remplace aussi celle de la table des sources. L'appairage n'en donne qu'une
- * approchée, au centième de degré : jusqu'à près de 800 m d'écart, trop pour entrer dans NEAR (near.h). */
-static const char *attente_position(mh_db *db, const char *mp, bool appliquer, bool publier, json_t *info)
+ * coordonnées dans base_positions ne donne pas celle de la dernière trame. Les mêmes six colonnes
+ * ouvrent la liste et la relecture sous verrou à la mise en service. */
+#define ATTENTE_POSITION "b.lat,b.lon,a.x_1005,a.y_1005,a.z_1005," \
+	" a.recu_1005>=a.since AND a.recu_1005>now()-interval '2 minutes' AND a.recu_1005<=clock_timestamp()"
+
+typedef struct {
+	gc_llh recue;
+	double km;
+	const char *refus;
+} position_attente;
+
+static position_attente attente_evaluer(const PGresult *r, int i)
 {
-	const char *v[] = {mp};
-	PGresult *r = mh_q(db, "SELECT b.lat,b.lon,a.x_1005,a.y_1005,a.z_1005,"
-				" a.recu_1005>=a.since AND a.recu_1005>now()-interval '2 minutes'"
-				" AND a.recu_1005<=clock_timestamp() FROM base_attente a JOIN bases b USING(mountpoint)"
-				" WHERE b.state='validation' AND a.mountpoint=$1 FOR UPDATE OF a", 1, v, nullptr);
-	const char *refus = nullptr;
-	if (!mh_db_ok(r)) {
-		refus = "position illisible";
-		goto fin;
+	position_attente p = {.recue.lat = NAN, .km = NAN};
+	if (PQgetisnull(r, i, 2) || PQgetisnull(r, i, 3) || PQgetisnull(r, i, 4) || !mh_db_bool(r, i, 5)) {
+		p.refus = "aucune position 1005 ou 1006 récente";
+		return p;
 	}
-	if (!PQntuples(r))
-		goto fin;
-	if (PQgetisnull(r, 0, 2) || PQgetisnull(r, 0, 3) || PQgetisnull(r, 0, 4) || !mh_db_bool(r, 0, 5)) {
-		refus = "aucune position 1005 ou 1006 récente";
-		goto fin;
-	}
-	gc_ecef xyz = {strtod(PQgetvalue(r, 0, 2), nullptr), strtod(PQgetvalue(r, 0, 3), nullptr),
-		       strtod(PQgetvalue(r, 0, 4), nullptr)};
+	gc_ecef xyz = {strtod(PQgetvalue(r, i, 2), nullptr), strtod(PQgetvalue(r, i, 3), nullptr),
+		       strtod(PQgetvalue(r, i, 4), nullptr)};
 	gc_llh l = gc_ecef_to_llh(xyz);
 	if (!isfinite(l.lat) || !isfinite(l.lon) || !isfinite(l.h) || l.h < -1000 || l.h > 15000) {
-		refus = "position 1005 ou 1006 incohérente";
-		goto fin;
+		p.refus = "position 1005 ou 1006 incohérente";
+		return p;
 	}
-	if (info) {
-		json_object_set_new(info,"lat", json_real(l.lat));
-		json_object_set_new(info,"lon", json_real(l.lon));
+	p.recue = l;
+	if (!PQgetisnull(r, i, 0) && !PQgetisnull(r, i, 1)) {
+		double a = gc_to_radians(strtod(PQgetvalue(r, i, 0), nullptr)), b = gc_to_radians(l.lat);
+		double dy = sin((a - b)/2), dx = sin(gc_to_radians(strtod(PQgetvalue(r, i, 1), nullptr)-l.lon)/2);
+		p.km = 12742 * asin(sqrt(fmin(1, dy * dy + cos(a) * cos(b) * dx * dx)));
+		if (!isfinite(p.km) || p.km > 5)
+			p.refus = "position reçue à plus de 5 km de la position déclarée";
 	}
-	if (!PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1)) {
-		double a = gc_to_radians(strtod(PQgetvalue(r, 0, 0), nullptr)), b = gc_to_radians(l.lat);
-		double dy = sin((a - b)/2), dx = sin(gc_to_radians(strtod(PQgetvalue(r, 0, 1), nullptr)-l.lon)/2);
-		double km = 12742 * asin(sqrt(fmin(1, dy * dy + cos(a) * cos(b) * dx * dx)));
-		if (info)
-			json_object_set_new(info,"distance_km", json_real(km));
-		if (!isfinite(km) || km > 5) {
-			refus = "position reçue à plus de 5 km de la position déclarée";
-			goto fin;
-		}
+	return p;
+}
+
+/* `publier` : la position reçue remplace aussi celle de la table des sources. L'appairage n'en donne qu'une
+ * approchée, au centième de degré : jusqu'à près de 800 m d'écart, trop pour entrer dans NEAR (near.h). */
+static const char *attente_position(mh_db *db, const char *mp, bool publier)
+{
+	const char *v[] = {mp};
+	PGresult *r = mh_q(db, "SELECT " ATTENTE_POSITION " FROM base_attente a JOIN bases b USING(mountpoint)"
+				" WHERE b.state='validation' AND a.mountpoint=$1 FOR UPDATE OF a", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	if (!ok || !PQntuples(r)) {
+		PQclear(r);
+		return ok ? nullptr : "position illisible";
 	}
-	if (appliquer) {
+	position_attente p = attente_evaluer(r, 0);
+	const char *refus = p.refus;
+	if (!refus) {
 		char la[40], lo[40];
-		f64s(l.lat, la);
-		f64s(l.lon, lo);
+		f64s(p.recue.lat, la);
+		f64s(p.recue.lon, lo);
 		const char *a[] = {mp, PQgetvalue(r, 0, 2), PQgetvalue(r, 0, 3), PQgetvalue(r, 0, 4), la, lo, publier ? "t" : "f"};
 		PGresult *u = mh_q(db,"WITH accord AS (DELETE FROM base_attente WHERE mountpoint=$1 RETURNING mountpoint),"
 			" trace AS (INSERT INTO moderation_log(action,target,details)"
@@ -1224,32 +1231,44 @@ static const char *attente_position(mh_db *db, const char *mp, bool appliquer, b
 			refus = "référence non enregistrée";
 		PQclear(u);
 	}
-fin:
 	PQclear(r);
 	return refus;
 }
 
 json_t *mh_attente_liste(mh_db *db)
 {
-	PGresult *r = mh_q(db,"SELECT a.mountpoint,a.apres_position,"
+	enum { MP = 6, AUTO_SERVICE, PPP, VOISINS, SITUATION, MER };
+	PGresult *r = mh_q(db,"SELECT " ATTENTE_POSITION ", a.mountpoint,a.apres_position,"
 		" CASE WHEN p.status='fixed' AND p.at>=a.since THEN sqrt(p.de*p.de+p.dn*p.dn+p.du*p.du) END,"
-		" CASE WHEN n.identifiable AND n.updated_at>=a.since THEN sqrt(n.de*n.de+n.dn*n.dn+n.du*n.du) END"
-		" FROM bases_en_attente a LEFT JOIN base_ppp_state p USING(mountpoint)"
-		" LEFT JOIN base_network n USING(mountpoint) ORDER BY a.since,a.mountpoint",
+		" CASE WHEN n.identifiable AND n.updated_at>=a.since THEN sqrt(n.de*n.de+n.dn*n.dn+n.du*n.du) END,"
+		" s.situation, " MH_BR_MER_ACTIVE
+		" FROM base_attente a JOIN bases b USING(mountpoint) LEFT JOIN base_ppp_state p USING(mountpoint)"
+		" LEFT JOIN base_network n USING(mountpoint) LEFT JOIN base_situation s USING(mountpoint)"
+		" WHERE b.state='validation' ORDER BY a.since,a.mountpoint",
 		0, nullptr, nullptr);
 	json_t *liste = mh_db_ok(r) ? json_array() : nullptr;
 	for (int i = 0; liste && i < PQntuples(r); ++i) {
-		const char *mp = PQgetvalue(r, i, 0);
-		json_t *j = json_pack("{s:s,s:b}","mountpoint", mp,"automatic_service", mh_db_bool(r, i, 1));
-		for (int k = 2; k <= 3; ++k)
+		const char *mp = PQgetvalue(r, i, MP);
+		json_t *j = json_pack("{s:s,s:b}","mountpoint", mp,"automatic_service", mh_db_bool(r, i, AUTO_SERVICE));
+		for (int k = PPP; k <= VOISINS; ++k)
 			if (!PQgetisnull(r, i, k)) {
 				double ecart = strtod(PQgetvalue(r, i, k), nullptr);
 				if (isfinite(ecart))
-					json_object_set_new(j, k == 2 ? "ppp_m" : "neighbours_m", json_real(ecart));
+					json_object_set_new(j, k == PPP ? "ppp_m" : "neighbours_m", json_real(ecart));
 			}
-		const char *refus = attente_position(db, mp, false, false, j);
-		if (!refus)
-			refus = mh_br_refus_mer(db, mp, strlen(mp));
+		position_attente p = attente_evaluer(r, i);
+		if (isfinite(p.recue.lat)) {
+			json_object_set_new(j, "lat", json_real(p.recue.lat));
+			json_object_set_new(j, "lon", json_real(p.recue.lon));
+		}
+		if (isfinite(p.km))
+			json_object_set_new(j, "distance_km", json_real(p.km));
+		const char *refus = p.refus;
+		if (!refus && mh_db_bool(r, i, MER) && !PQgetisnull(r, i, 0) && !PQgetisnull(r, i, 1)) {
+			const char *sit = PQgetisnull(r, i, SITUATION) ? nullptr : PQgetvalue(r, i, SITUATION);
+			refus = mh_br_refus_mer_position(strtod(PQgetvalue(r, i, 0), nullptr),
+							strtod(PQgetvalue(r, i, 1), nullptr), sit);
+		}
 		if (refus)
 			json_object_set_new(j,"reason", json_string(refus));
 		json_array_append_new(liste, j);
@@ -1276,7 +1295,7 @@ void mh_attente_suivre(mh_app *app, void *arg)
 			1, v, nullptr);
 		bool ok = mh_db_ok(q) && PQntuples(q) == 1;
 		PQclear(q);
-		if (!ok || attente_position(db, mp, true, true, nullptr) || mh_br_refus_mer(db, mp, strlen(mp))) {
+		if (!ok || attente_position(db, mp, true) || mh_br_refus_mer(db, mp, strlen(mp))) {
 			mh_db_rollback(db);
 			continue;
 		}
@@ -1360,7 +1379,7 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	/* Règle « mer » des bases (bases_regles.h, propre au hub C) : une base en mer non déclarée reste
 	 * en validation. */
 	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
-		refus = attente_position(db, mp, true, false, nullptr);
+		refus = attente_position(db, mp, false);
 	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
 		refus = mh_br_refus_mer(db, mp, mpl);
 	if (refus) {
