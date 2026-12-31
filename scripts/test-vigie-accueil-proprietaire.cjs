@@ -76,10 +76,15 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const beaucoup = Array.from({ length: 60 }, (_, i) => 'M' + i);
   api['/api/v1/bases'] = { items: beaucoup.map((mp) => base(mp, 'active', 0)) };
   api['/api/v1/bases-live'] = { caster_up: true, bases_total: 60, bases_live: 0, bases_silent: 60, items: beaucoup.map((mountpoint) => ({ mountpoint, live: false, silent_s: 900 })) };
-  for (const [nom, url] of [[/^Voir les demandes/, /appairages\.html/], [/60 bases muettes/, /bases\.html/]]) {
-    await ouvrir('accueil.html');
-    await bloc.locator('main .g > section > div:last-child > button').filter({ hasText: nom }).click();
-    await page.waitForURL(url);
-  }
+  await ouvrir('accueil.html');
+  await bloc.getByRole('button', { name: /^Voir les demandes/ }).click();
+  await page.waitForURL(/appairages\.html/);
+  await ouvrir('accueil.html');
+  const suite = bloc.getByRole('link', { name: 'Voir les 60 bases muettes', exact: true });
+  await suite.focus();
+  await suite.press('Enter');
+  await page.waitForURL(/bases\.html\?zone=monde&diffusion=muette$/);
+  await bloc.locator('.base-filtres [aria-label="État"] [aria-current="true"]').getByText('60', { exact: true }).waitFor();
+  await bloc.locator('.base-liste').getByRole('heading', { name: 'Liste des bases · Monde' }).waitFor();
   console.log('accueil d’un propriétaire (fr, en ; 1440 et 390 px), d’un lecteur et d’un opérateur : OK');
 }).catch((e) => { console.error(e); process.exitCode = 1; });
