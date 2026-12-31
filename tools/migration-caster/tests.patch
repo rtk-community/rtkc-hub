@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..9ed8e5f 100644
+index 32f7e96..25344ab 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -15,0 +16 @@ import datetime
@@ -195,7 +195,7 @@ index 32f7e96..9ed8e5f 100644
 @@ -1235 +1315 @@ def scenarios_vbs_minuterie(travail, proc):
 -    verifie(attendre_journal(travail, "not running", 2),
 +    verifie(attendre_journal(travail, "not running", 1),
-@@ -1742,0 +1823,96 @@ def scenarios_near_journal(travail, proc):
+@@ -1742,0 +1823,146 @@ def scenarios_near_journal(travail, proc):
 +CONFIG_HISTORIQUE_ROVER = """listen:
 +  - port: %d
 +    ip: 127.0.0.1
@@ -286,18 +286,68 @@ index 32f7e96..9ed8e5f 100644
 +            "historique rover : aucune position ni adresse ni secret")
 +
 +
++def effacements_historique_rover(travail, proc):
++    """Retirer history_rover_csv, ou changer son chemin, efface ses fichiers datés et eux seuls."""
++    def creer(*noms):
++        for nom in noms:
++            with open(os.path.join(travail, nom), "a", encoding="utf-8"):
++                pass
++
++    def dates(prefixe):
++        return sorted(n for n in os.listdir(travail) if re.fullmatch(prefixe + r"\.\d{4}-\d{2}-\d{2}\.csv", n))
++
++    def regler(*cles):
++        texte = CONFIG_HISTORIQUE_ROVER.replace("history_rover_csv: rovers.csv\n",
++                                                "".join(c + "\n" for c in cles))
++        if "history_retention_days: 5" in cles:
++            texte = texte.replace("history_retention_days: 0\n", "")
++        ecrire(travail, "caster.yaml", texte)
++        verifie(recharger(travail, proc, "Reloading configuration"), "effacement rover : rechargement")
++        time.sleep(0.5)
++
++    voisins = ["rovers.csv", "rovers.notes.csv", "rovers.2001-01-01.txt", "rovers2.2001-01-01.csv",
++               "sessions.2001-01-01.csv.gz"]
++    creer(*voisins)
++    regler("history_rover_csv: rovers.csv", "history_csv: sessions.csv")
++    bilan = "sessions.csv"
++    verifie(dates("rovers") and os.path.exists(os.path.join(travail, bilan)), "effacement rover : départ")
++    # Chemin changé : les anciens fichiers partent.
++    regler("history_rover_csv: autres.csv", "history_csv: sessions.csv")
++    verifie(not dates("rovers"), "effacement rover : ancien chemin effacé (%r)" % dates("rovers"))
++    verifie(dates("autres"), "effacement rover : nouveau chemin écrit")
++    verifie(attendre_journal(travail, "History: rover timeline path changed, "), "effacement rover : journal du chemin")
++    # Clé retirée : ceux du chemin courant aussi, avec leur nombre.
++    creer("autres.2001-01-01.csv")
++    n = len(dates("autres"))
++    regler("history_csv: sessions.csv")
++    verifie(not dates("autres"), "effacement rover : clé retirée (%r)" % dates("autres"))
++    verifie(attendre_journal(travail, "History: rover timeline removed, %d dated file(s) removed" % n),
++            "effacement rover : journal avec le nombre")
++    manquants = [v for v in voisins + [bilan] if not os.path.exists(os.path.join(travail, v))]
++    verifie(not manquants, "effacement rover : voisins et history_csv intacts (%r)" % manquants)
++    # Même fichier que history_csv écrit autrement : rien n'est effacé.
++    regler("history_rover_csv: ./commun.csv", "history_csv: commun.csv", "history_retention_days: 5")
++    avant = dates("commun")
++    regler("history_csv: commun.csv", "history_retention_days: 5")
++    verifie(avant and dates("commun") == avant, "effacement rover : fichiers communs avec history_csv gardés")
++    verifie(attendre_journal(travail, "also used by history_csv, files kept"), "effacement rover : commun signalé")
++
++
 +def une_historique_rover(binaire, lanceur):
 +    executer(binaire, lanceur, "historique-rover", [("caster.yaml", CONFIG_HISTORIQUE_ROVER),
 +                                                    ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)],
 +             PORT + 3, scenarios_historique_rover, ["mdp-essai-un", "mdp-essai-deux"])
++    executer(binaire, lanceur, "historique-rover-effacement", [("caster.yaml", CONFIG_HISTORIQUE_ROVER),
++             ("source.auth", AUTH), ("sourcetable.dat", SOURCETABLE)],
++             PORT + 3, effacements_historique_rover, ["mdp-essai-un", "mdp-essai-deux"])
 +
 +
-@@ -2555,0 +2732,2 @@ def principal():
+@@ -2555,0 +2782,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
-@@ -2578,0 +2757 @@ def principal():
+@@ -2578,0 +2807 @@ def principal():
 +    une_historique_rover(binaire, lanceur)
-@@ -4531,0 +4711,72 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4761,72 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -370,9 +420,9 @@ index 32f7e96..9ed8e5f 100644
 +    return flux
 +
 +
-@@ -4583,0 +4835 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4885 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
-@@ -4617,0 +4870,21 @@ def scenarios_filtre(travail, proc):
+@@ -4617,0 +4920,21 @@ def scenarios_filtre(travail, proc):
 +    # Même base, trois générations de la configuration et trois flux distincts.
 +    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_to_msm3")))
 +    verifie(recharger(travail, proc, "Reloading configuration"), "filtre : conversion MSM3 demandée")
@@ -395,7 +445,7 @@ index 32f7e96..9ed8e5f 100644
 +        verifie(d == attendu, "filtre : dernière trame exclue, DF393 et CRC en MSM%d" % niveau)
 +    r3.close()
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..5871a97 100644
+index 862ed25..304a8e9 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -921 +921,2 @@
@@ -597,7 +647,7 @@ index 862ed25..5871a97 100644
 +      "type": "string",
 +      "minLength": 1,
 +      "pattern": "^.*[^/]$",
-+      "description": "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Absent par défaut.",
++      "description": "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Retirer le réglage efface ses fichiers. Absent par défaut.",
 +      "x-groupe": "journaux",
 +      "x-onglet": "journaux",
 +      "x-sous-onglet": "fichiers",
@@ -2023,12 +2073,12 @@ index 72c4b7b..9a342fd 100644
 @@ -464,0 +489 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_positions_repetees);
 diff --git a/docs/extensions/historique-gelf.md b/docs/extensions/historique-gelf.md
-index e4b86e8..89206eb 100644
+index e4b86e8..433a329 100644
 --- a/docs/extensions/historique-gelf.md
 +++ b/docs/extensions/historique-gelf.md
 @@ -26,0 +27 @@ bruts du caster (adresse IP en clair, compte) : 3 mois. **Décision du propriét
 +| `history_rover_csv` | chemin relatif ou absolu | absente, sortie désactivée | chronologie des sessions rover (§ 1.6) |
-@@ -158,0 +160,40 @@ une fonction commune (dossier, préfixe, suffixe donnés) est une **suite** poss
+@@ -158,0 +160,46 @@ une fonction commune (dossier, préfixe, suffixe donnés) est une **suite** poss
 +### 1.6 Chronologie d'une session rover
 +
 +Pour activer la chronologie, ajouter `history_rover_csv: rovers.csv` à `caster.yaml`.
@@ -2039,6 +2089,12 @@ index e4b86e8..89206eb 100644
 +Les anciens fichiers sans date ne sont pas supprimés par ce changement.
 +Les événements sont écrits dès leur détection, dans le fichier du jour de l'événement.
 +Une session ouverte avant l'activation n'est pas reprise en cours de route.
++
++**Éteindre la chronologie efface ses fichiers.** Au rechargement, quand la clé est retirée ou que son
++chemin change, le caster efface les fichiers datés de l'ancien chemin (`rovers.AAAA-MM-JJ.csv`), et eux
++seuls, puis écrit leur nombre au journal ; un échec y est signalé. Les fichiers de `history_csv` ne sont
++jamais touchés. Si la clé est retirée caster arrêté, il ne connaît plus l'ancien chemin : les effacer à la
++main, par exemple `find DOSSIER -maxdepth 1 -type f -name 'rovers.????-??-??.csv' -delete`.
 +
 +Le couple `debut` et `connexion` relie les événements d'une même session, y compris à
 +travers minuit. `heure` donne l'heure locale avec décalage UTC et `ecoule_ms` mesure

@@ -355,7 +355,7 @@ index e5d3c89..56efeb3 100644
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..c816213 100644
+index 97c2d9a..c770b48 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -440,7 +440,7 @@ index 97c2d9a..c816213 100644
 +	  "caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier."),
 @@ -375,0 +429,2 @@ static const struct reglage REGLAGES[] = {
 +	{ .nom = "history_rover_csv", .groupe = "journaux", .application = A_RECHARGEMENT, .motif = "^.*[^/]$",
-+	  .aide = "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Absent par défaut." },
++	  .aide = "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Retirer le réglage efface ses fichiers. Absent par défaut." },
 @@ -508 +563 @@ static const struct reglage REGLAGES[] = {
 -	  "Conversion de MSM7 vers MSM4 (msm7_3 donne aussi du MSM4)."),
 +	  "Conversion de MSM7 vers MSM4 (msm7_4 ou msm7_3) ou MSM3 (msm7_to_msm3)."),
@@ -4937,32 +4937,37 @@ index ac8a9f3..1094f0d 100644
 @@ -98,0 +116 @@ struct historique {
 +	const char *entete;      // constante, HISTORIQUE_ENTETE par défaut
 diff --git a/src/ntrip/historique.c b/src/ntrip/historique.c
-index 6ef9927..31e84b0 100644
+index 6ef9927..46073fe 100644
 --- a/src/ntrip/historique.c
 +++ b/src/ntrip/historique.c
 @@ -5 +5 @@
 -// Sans `history_csv`, s->histo est nul et chaque fonction ne fait rien : aucune allocation, aucun
 +// Sans `history_csv` ni `history_rover_csv`, chaque fonction ne fait rien : aucune allocation, aucun
-@@ -25,0 +26 @@ enum {
+@@ -10,0 +11,2 @@
++#include <dirent.h>
++#include <errno.h>
+@@ -13,0 +16 @@
++#include <sys/stat.h>
+@@ -25,0 +29 @@ enum {
 +	SILENCE_MS = 5000, // pause observée après la première correction, sans effet sur la sélection
-@@ -94 +95 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -94 +98 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct historique_service *v = ((struct service *)arg)->histo;
 +	struct historique_service *v = arg;
-@@ -106 +107 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -106 +110 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -static void perdue(struct service *s, const char *raison)
 +static void perdue(struct service *s, struct historique_service *v, const char *raison)
-@@ -108 +108,0 @@ static void perdue(struct service *s, const char *raison)
+@@ -108 +111,0 @@ static void perdue(struct service *s, const char *raison)
 -	struct historique_service *v = s->histo;
-@@ -120 +120 @@ static void perdue(struct service *s, const char *raison)
+@@ -120 +123 @@ static void perdue(struct service *s, const char *raison)
 -void historique_arreter(struct service *s)
 +static void arreter(struct historique_service **sortie)
-@@ -122 +122 @@ void historique_arreter(struct service *s)
+@@ -122 +125 @@ void historique_arreter(struct service *s)
 -	struct historique_service *v = s->histo;
 +	struct historique_service *v = *sortie;
-@@ -131 +131 @@ void historique_arreter(struct service *s)
+@@ -131 +134 @@ void historique_arreter(struct service *s)
 -	s->histo = nullptr;
 +	*sortie = nullptr;
-@@ -134 +134,7 @@ void historique_arreter(struct service *s)
+@@ -134 +137,67 @@ void historique_arreter(struct service *s)
 -void historique_regler(struct service *s)
 +void historique_arreter(struct service *s)
 +{
@@ -4970,16 +4975,76 @@ index 6ef9927..31e84b0 100644
 +	arreter(&s->histo_rovers);
 +}
 +
++// Dossier de `chemin` (dans `dossier`) ; rend le nom du fichier, nullptr si le chemin est trop long.
++[[nodiscard]] static const char *separer(const char *chemin, char dossier[HISTORIQUE_CHEMIN_MAX])
++{
++	const char *barre = strrchr(chemin, '/');
++	size_t n = barre == nullptr ? 0 : (size_t)(barre - chemin) + 1;
++	if (n + 2 > HISTORIQUE_CHEMIN_MAX) {
++		return nullptr;
++	}
++	memcpy(dossier, chemin, n);
++	memcpy(dossier + n, n == 0 ? "." : "", n == 0 ? 2 : 1);
++	return chemin + n;
++}
++
++// Vrai si les deux chemins nomment les mêmes fichiers datés, écrits autrement ou non.
++[[nodiscard]] static bool meme_serie(const char *a, const char *b)
++{
++	if (strcmp(a, b) == 0) {
++		return true;
++	}
++	char da[HISTORIQUE_CHEMIN_MAX], db[HISTORIQUE_CHEMIN_MAX];
++	const char *na = separer(a, da);
++	const char *nb = separer(b, db);
++	struct stat sa, sb;
++	return na != nullptr && nb != nullptr && strcmp(na, nb) == 0 && stat(da, &sa) == 0 && stat(db, &sb) == 0 &&
++	       sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
++}
++
++// La chronologie des rovers cesse d'être écrite à `chemin` : ses fichiers datés, et eux seuls,
++// sont effacés. `bilan` : chemins (ancien, nouveau) de history_csv, jamais touchés.
++static void oublier(const char *chemin, const char *const bilan[2], bool deplacee)
++{
++	for (size_t k = 0; k < 2; k++) {
++		if (bilan[k] != nullptr && meme_serie(chemin, bilan[k])) {
++			journal_ecrire(NIVEAU_WARNING,
++				       "History: old rover timeline path is also used by history_csv, files kept");
++			return;
++		}
++	}
++	char dossier[HISTORIQUE_CHEMIN_MAX];
++	DIR *d = separer(chemin, dossier) != nullptr ? opendir(dossier) : nullptr;
++	if (d == nullptr) {
++		if (errno != ENOENT) {
++			journal_ecrire(NIVEAU_WARNING,
++				       "History: rover timeline files could not be listed, remove them by hand (%s)",
++				       chemin);
++		}
++		return;
++	}
++	closedir(d);
++	size_t echecs;
++	size_t n = historique_purger(chemin, "9999-99-99", &echecs);
++	journal_ecrire(NIVEAU_INFO, "History: rover timeline %s, %zu dated file(s) removed",
++		       deplacee ? "path changed" : "removed", n);
++	if (echecs > 0) {
++		journal_ecrire(NIVEAU_WARNING,
++			       "History: %zu rover timeline file(s) could not be removed, remove them by hand (%s)",
++			       echecs, chemin);
++	}
++}
++
 +static void regler(struct service *s, struct historique_service **sortie, const char *nom, const char *entete)
-@@ -137,2 +143,2 @@ void historique_regler(struct service *s)
+@@ -137,2 +206,2 @@ void historique_regler(struct service *s)
 -	if (cfg->history_csv == nullptr) {
 -		if (s->histo != nullptr) {
 +	if (nom == nullptr) {
 +		if (*sortie != nullptr) {
-@@ -140 +146 @@ void historique_regler(struct service *s)
+@@ -140 +209 @@ void historique_regler(struct service *s)
 -			historique_arreter(s);
 +			arreter(sortie);
-@@ -144 +150,7 @@ void historique_regler(struct service *s)
+@@ -144 +213,7 @@ void historique_regler(struct service *s)
 -	char *chemin = fichier_chemin(s->chemin_config, cfg->history_csv);
 +	// La chronologie individuelle doit toujours avoir une échéance.
 +	// Ne pas modifier le choix de rotation du bilan général.
@@ -4988,49 +5053,63 @@ index 6ef9927..31e84b0 100644
 +		jours = 30;
 +	}
 +	char *chemin = fichier_chemin(s->chemin_config, nom);
-@@ -149,2 +161,2 @@ void historique_regler(struct service *s)
+@@ -149,2 +224,2 @@ void historique_regler(struct service *s)
 -	if (s->histo != nullptr && strcmp(s->histo->h.chemin, chemin) == 0 &&
 -	    s->histo->h.retention == cfg->history_retention_days && s->histo->plafond == cfg->history_max_mb * MIO) {
 +	if (*sortie != nullptr && strcmp((*sortie)->h.chemin, chemin) == 0 &&
 +	    (*sortie)->h.retention == jours && (*sortie)->plafond == cfg->history_max_mb * MIO) {
-@@ -154 +166 @@ void historique_regler(struct service *s)
+@@ -154 +229 @@ void historique_regler(struct service *s)
 -	historique_arreter(s);
 +	arreter(sortie);
-@@ -156 +168 @@ void historique_regler(struct service *s)
+@@ -156 +231 @@ void historique_regler(struct service *s)
 -	bool ok = v != nullptr && historique_init(&v->h, chemin, cfg->history_retention_days);
 +	bool ok = v != nullptr && historique_init(&v->h, chemin, jours);
-@@ -158,0 +171 @@ void historique_regler(struct service *s)
+@@ -158,0 +234 @@ void historique_regler(struct service *s)
 +		v->h.entete = entete;
-@@ -160 +173 @@ void historique_regler(struct service *s)
+@@ -160 +236 @@ void historique_regler(struct service *s)
 -		v->minuterie = event_new(s->base, -1, EV_PERSIST, minuterie_cb, s);
 +		v->minuterie = event_new(s->base, -1, EV_PERSIST, minuterie_cb, v);
-@@ -175 +188 @@ void historique_regler(struct service *s)
+@@ -175 +251 @@ void historique_regler(struct service *s)
 -	s->histo = v;
 +	*sortie = v;
-@@ -192 +205,7 @@ void historique_regler(struct service *s)
+@@ -192 +268,21 @@ void historique_regler(struct service *s)
 -[[nodiscard]] static struct historique_session *session(struct connexion *c)
 +void historique_regler(struct service *s)
 +{
++	char *bilan = s->histo != nullptr ? strdup(s->histo->h.chemin) : nullptr;
++	char *rovers = s->histo_rovers != nullptr ? strdup(s->histo_rovers->h.chemin) : nullptr;
++	bool sans_memoire = (s->histo != nullptr && bilan == nullptr) ||
++			    (s->histo_rovers != nullptr && rovers == nullptr);
 +	regler(s, &s->histo, s->cfg.history_csv, HISTORIQUE_ENTETE);
 +	regler(s, &s->histo_rovers, s->cfg.history_rover_csv, HISTORIQUE_ROVER_ENTETE);
++	const char *courant = s->histo_rovers != nullptr ? s->histo_rovers->h.chemin : nullptr;
++	if (sans_memoire) {
++		journal_ecrire(NIVEAU_WARNING, "History: out of memory, old rover timeline files not removed");
++	} else if (rovers != nullptr && (s->cfg.history_rover_csv == nullptr ||
++					 (courant != nullptr && !meme_serie(rovers, courant)))) {
++		const char *const gardes[2] = {bilan, s->histo != nullptr ? s->histo->h.chemin : nullptr};
++		oublier(rovers, gardes, courant != nullptr);
++	}
++	free(bilan);
++	free(rovers);
 +}
 +
 +[[nodiscard]] static struct historique_session *session(struct connexion *c, bool rover)
-@@ -194 +213,2 @@ void historique_regler(struct service *s)
+@@ -194 +290,2 @@ void historique_regler(struct service *s)
 -	if (c->service->histo == nullptr) {
 +	struct service *s = c->service;
 +	if (s->histo == nullptr && (!rover || s->histo_rovers == nullptr)) {
-@@ -200 +220 @@ void historique_regler(struct service *s)
+@@ -200 +297 @@ void historique_regler(struct service *s)
 -			perdue(c->service, "out of memory");
 +			perdue(s, s->histo != nullptr ? s->histo : s->histo_rovers, "out of memory");
-@@ -208 +228 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -208 +305 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 -	struct historique_session *h = session(c);
 +	struct historique_session *h = session(c, rover);
-@@ -212,0 +233,3 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -212,0 +310,3 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 +	h->bilan = c->service->histo != nullptr;
 +	h->detail = rover && c->service->histo_rovers != nullptr;
 +	h->age_gga_ms = -1;
-@@ -220,0 +244,44 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -220,0 +321,44 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 +[[nodiscard]] static bool detail(const struct connexion *c)
 +{
 +	return c->histo != nullptr && c->histo->detail && c->service->histo_rovers != nullptr;
@@ -5075,24 +5154,24 @@ index 6ef9927..31e84b0 100644
 +	inscrire(s, s->histo_rovers, ligne, n);
 +}
 +
-@@ -223,0 +291,3 @@ void historique_rover_debut(struct connexion *c, const char *montage)
+@@ -223,0 +368,3 @@ void historique_rover_debut(struct connexion *c, const char *montage)
 +	if (detail(c)) {
 +		jalon(c, "connexion", nullptr, nullptr, nullptr);
 +	}
-@@ -245 +315 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
+@@ -245 +392 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
 -	struct historique_session *h = session(c);
 +	struct historique_session *h = session(c, false);
-@@ -252 +322 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
+@@ -252 +399 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
 -void historique_base(struct connexion *c, const struct base_vivante *b)
 +void historique_base(struct connexion *c, const struct base_vivante *b, const char *motif)
-@@ -255 +325 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -255 +402 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 -	if (h == nullptr || !h->rover || c->service->histo == nullptr) {
 +	if (h == nullptr || !h->rover || (c->service->histo == nullptr && !detail(c))) {
-@@ -257,0 +328,3 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -257,0 +405,3 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 +	if (detail(c)) {
 +		jalon(c, h->base == nullptr ? "choix" : "bascule", h->base, b->mountpoint, motif);
 +	}
-@@ -265,0 +339,68 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -265,0 +416,68 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 +void historique_gga(struct connexion *c, const char *ligne, size_t n)
 +{
 +	if (!detail(c)) {
@@ -5161,16 +5240,16 @@ index 6ef9927..31e84b0 100644
 +	return c->service->arret ? "arret" : (c->raison_fin != nullptr ? c->raison_fin : "autre");
 +}
 +
-@@ -270 +411 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -270 +488 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -	if (s->histo == nullptr || h == nullptr || h->ecrite) {
 +	if (s->histo == nullptr || h == nullptr || !h->bilan || h->ecrite) {
-@@ -289 +430 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -289 +507 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -		.raison = s->arret ? "arret" : (c->raison_fin != nullptr ? c->raison_fin : "autre"),
 +		.raison = motif_fin(c),
-@@ -294 +435 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -294 +512 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -		perdue(s, "line too long");
 +		perdue(s, s->histo, "line too long");
-@@ -297,8 +438 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -297,8 +515 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -	char jour[HISTORIQUE_JOUR_TAILLE];
 -	historique_jour(time(nullptr), 0, jour);
 -	struct erreur err;
@@ -5180,7 +5259,7 @@ index 6ef9927..31e84b0 100644
 -		perdue(s, err.texte);
 -	}
 +	inscrire(s, s->histo, ligne, n);
-@@ -309,0 +444,3 @@ void historique_rover_fin(struct connexion *c)
+@@ -309,0 +521,3 @@ void historique_rover_fin(struct connexion *c)
 +		if (detail(c)) {
 +			jalon(c, "fin", nullptr, c->histo->base, motif_fin(c));
 +		}
