@@ -26,6 +26,12 @@
 
 /* ------------------------------------------------------------------ signature */
 
+/* Même clé que deploy/station/cle-publication.pub de la Station. */
+const char *mh_publication_key(void)
+{
+	return "ed25519:TLGx94ZQeCJB8BQjmCJmFZVITLA/xBTSfpEp6g6Sc8U=";
+}
+
 static EVP_PKEY *key_of(const unsigned char seed[32])
 {
 	return EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, nullptr, seed, 32);

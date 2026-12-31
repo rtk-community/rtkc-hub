@@ -1454,7 +1454,8 @@ def lectures_longues(e):
 @essai('complement', 'version_de_la_station_de_plus_de_16_mio')
 def grosse_version(e):
     import hashlib
-    h = e.hub(sql=["INSERT INTO bases (mountpoint, origin, state) VALUES ('ESSAI54', 'local', 'active')"])
+    import essai_publication as pub
+    h = e.hub(env={'ESSAI_PUBLICATION': pub.PUBLIQUE}, sql=["INSERT INTO bases (mountpoint, origin, state) VALUES ('ESSAI54', 'local', 'active')"])
     r = e.http(h, 'POST', '/api/v1/auth/login', json={'username': 'admin', 'password': e.st['admin_password']})
     admin = r.g('token')
     r = e.http(h, 'POST', '/api/v1/bases/ESSAI54/station-tokens', jeton=admin,
@@ -1462,11 +1463,20 @@ def grosse_version(e):
     station = r.g('token')
     binaire = (b'\x7fELF' + bytes(range(256)) * 80000)[:20 * 1024 * 1024 + 123]
     empreinte = hashlib.sha256(binaire).hexdigest()
+    doc = pub.preuve(version='9.9.9', arch='x86_64-gnu', fichier=binaire)
+    e.preuve_publication = doc
     temps = ('signature', 'signing_key', 'published_at_utc', 'published_at', 'hub_instance_id', 'at_utc', 'not_before_utc',
              'not_after_utc', 'created_at', 'updated_at')
     r = e.http(h, 'POST', '/api/v1/updates/releases/upload', jeton=admin, corps=binaire, delai=180, masques=temps,
-               entetes={'X-Version': '9.9.9', 'X-Edition': 'station', 'X-Arch': 'x86_64-gnu'})
+               entetes={'X-Version': '9.9.9', 'X-Edition': 'station', 'X-Arch': 'x86_64-gnu',
+                        'X-Project-Manifest': pub.b64(json.dumps(doc).encode())})
     version = r.g('id')
+    if e.hub_c():
+        if r.statut != 200 or r.g('manifest', 'project') != doc:
+            e.defauts.append('la preuve du fichier de plus de 16 Mio ne correspond pas au dépôt')
+        contact = e.http(h, 'GET', '/api/v1/station/update', jeton=station, relever=False)
+        if contact.statut != 204:
+            e.defauts.append(f'premier contact avant le plan : HTTP {contact.statut}')
     # (plan ouvert depuis le début du jour, pour sept jours : les mêmes dates sur les deux hubs)
     import datetime
     jour = datetime.datetime.now(datetime.timezone.utc).date()
@@ -1506,3 +1516,26 @@ def grosse_version(e):
                    entetes={'Range': 'bytes=17000000-'})
     telechargement('l\'opérateur télécharge la version déposée', f'/api/v1/updates/releases/{version}/binary', admin, binaire)
     e.note('empreinte annoncée à la Station', r.g('release', 'sha256') == empreinte)
+    if e.hub_c() and r.g('release', 'manifest', 'project') != doc:
+        e.defauts.append('la Station ne retrouve pas la preuve du dépôt dans son offre')
+
+
+def avec_preuve_publication(temoin, doc):
+    """Ajouter à une copie du témoin les trois occurrences attendues de la preuve
+    fabriquée avant le dépôt. Le relevé du C et la référence sur disque restent intacts."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    ref = SimpleNamespace(releve=deepcopy(temoin.releve), bases=deepcopy(temoin.bases))
+    vue = cadre.masquer_valeurs(doc, cles_en_plus={'signature'})
+    for route, champ in (('POST /api/v1/updates/releases/upload', None), ('GET /api/v1/station/update', 'release')):
+        for nom, rep in ref.releve:
+            if nom == route:
+                corps = rep['corps']
+                manifest = (corps[champ] if champ else corps)['manifest']
+                manifest.setdefault('project', vue)
+    lignes = ref.bases['hub']['update_releases']
+    for i, ligne in enumerate(lignes):
+        entree = json.loads(ligne)
+        entree['manifest'].setdefault('project', doc)
+        lignes[i] = json.dumps(entree, sort_keys=True, ensure_ascii=False)
+    return ref

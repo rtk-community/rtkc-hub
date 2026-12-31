@@ -579,7 +579,7 @@
           d.liaisons = r && Array.isArray(r.stations) ? r.stations : null;
         });
       }
-      lot("rel", staff ? "/api/v1/updates/releases" : null, function (r) { d.rel = r && Array.isArray(r.releases) ? r.releases : []; });
+      lot("rel", staff ? "/api/v1/updates/releases" : null, function (r) { d.rel = r && Array.isArray(r.releases) ? r.releases.filter(function (version) { return version.official === true; }) : []; });
       lot("users", role === "admin" ? "/api/v1/users" : null, function (r) {
         d.users = Array.isArray(r) ? r : null; d.noms = {};
         (d.users || []).forEach(function (u) { d.noms[u.id] = u.username; });

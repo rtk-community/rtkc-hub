@@ -68,6 +68,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
         return r.fulfill({ json: Object.assign({ ok: true }, o.reponse) });
       }
       if (p === SUIVI) { h.lues++; return h.suivi ? r.fulfill({ json: h.suivi }) : r.fulfill({ status: 404, json: { error: 'route inconnue' } }); }
+      if (p === '/api/v1/updates/releases' && o.catalogue) { return r.fulfill({ json: o.catalogue }); }
       if (p === RELEASE) { return r.fulfill({ json: h.release }); }
       if (p === '/api/v1/me' && o.role) { return r.fulfill({ json: { id: 1, username: 'essai', role: o.role, auth: 'session' } }); }
       if (p === '/api/v1/demo/settings') { return r.fulfill({ json: { enabled: false, active: false } }); }
@@ -104,6 +105,48 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
   });
 
   try {
+    for (const langue of ['fr', 'en']) {
+      const s = await ouvrir({ page: 'mises-a-jour.html', role: 'admin', langue, catalogue: { releases: [] } });
+      await s.bouton(/Changer de clé|Change key/).click();
+      ok((await s.dlg.innerText()).includes('1.0.0-rc.1'), 'rotation suivie depuis la première version publique');
+      eq(s.h.ecritures, [], 'lire les conditions ne change aucune clé');
+      await s.fermer();
+    }
+    // Contrat 17. Versions publiées et moyens de livraison réellement observés.
+    for (const [largeur, langue, actif] of [[1440, 'fr', false], [390, 'fr', true], [390, 'en', false]]) {
+      const catalogue = { receiver_firmware: actif,
+        releases: [{ id: 8, version: '2.0.0', official: false }, { id: 7, version: '1.2.0', official: true, edition: 'station', arch: 'aarch64-musl' }],
+        preview: { release_id: 7, stations: [
+          { mountpoint: 'ALPES', path: 'https', reason: 'ready', eligible: true },
+          { mountpoint: 'VALLON', path: 'outside', reason: 'vpn_required', eligible: false },
+          { mountpoint: 'COTEAU', path: 'tunnel', reason: 'current', eligible: false },
+          { mountpoint: 'RIVAGE', path: 'https', reason: 'architecture', arch: 'armv7-musl', eligible: false }
+        ] } };
+      const s = await ouvrir({ page: 'mises-a-jour.html', role: 'admin', catalogue, largeur, langue, theme: actif ? 'dark' : 'light' });
+      const texte = await s.texte('main');
+      ok(texte.includes('HUB_RECEIVER_FIRMWARE=' + (actif ? 'on' : 'off')), 'réglage du micrologiciel visible');
+      for (const mot of ['ALPES', 'VALLON', 'COTEAU', 'RIVAGE', 'WireGuard', 'HTTPS'].concat(langue === 'fr'
+        ? ['Tunnel requis', 'Déjà à jour', 'Autre architecture', '1 Station sur 4'] : ['Tunnel required', 'Up to date', 'Different architecture'])) {
+        ok(texte.includes(mot), 'avant le plan : ' + mot);
+      }
+      eq(s.h.ecritures, [], 'aucun envoi pour afficher la liste');
+      eq(await s.bouton(/2\.0\.0/).filter({ hasText: /Proposer|Offer/ }).count(), 0, 'ancien dépôt exclu');
+      const bloc = s.bloc.locator('.mj-livraison');
+      ok(await bloc.evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'liste lisible sans défilement horizontal');
+      if (CAPTURES) {
+        fs.mkdirSync(CAPTURES, { recursive: true });
+        await pose(s);
+        await bloc.screenshot({path: path.join(CAPTURES, 'programme-' + langue + '-' + largeur + '.png')});
+      }
+      await s.bouton(/Préparer le plan pour 1 Station|Prepare a plan for 1 Station/).click();
+      eq(s.h.ecritures, [], 'la préparation du plan ne programme rien');
+      await Promise.all([s.page.waitForRequest(r => r.url().endsWith('/updates/rollouts') && r.method() === 'POST'),
+        s.dlg.getByRole('button', { name: langue === 'fr' ? 'Planifier' : 'Schedule' }).click()]);
+      eq(s.h.ecritures.map(([m, route, corps]) => [m, route, corps.select]), [
+        ['POST', '/api/v1/updates/rollouts', { mountpoints: ['ALPES'], network: null, all: false }]
+      ], 'seule la Station annoncée comme prête est visée');
+      await s.fermer();
+    }
     // ---- 1. textes de chaque moment, dans les deux langues, sur l'Accueil
     const RED = (caster) => suivi({ etape: 'redemarrage', caster });
     const cas = [

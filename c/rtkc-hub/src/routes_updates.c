@@ -24,6 +24,8 @@
 #include "outils_routes.h"
 #include "routes.h"
 #include "routes_upd.h"
+#include "publication.h"
+#include "query.h"
 #include "sql_rust.h"
 #include "suivi_stations.h"
 #include "station.h"
@@ -408,6 +410,10 @@ void mh_h_updates_release_create(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
+	if (!mh_publication_attach(c, manifest)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "signature officielle du projet absente, invalide ou destinée à un autre programme", 0);
+		goto done;
+	}
 	if (!mh_reserve_permet(path, c->body_len)) {
 		mh_api_error(c, MH_E_DISQUE, nullptr, nullptr, 0);
 		goto done;
@@ -507,6 +513,50 @@ static json_t *release_json(const PGresult *r, int i)
 			 rc >= 0 && !PQgetisnull(r, i, rc) ? json_integer((json_int_t)mh_db_i64(r, i, rc)) : json_integer(0));
 }
 
+/* Le contrôle avant envoi et le plan lisent exactement les mêmes candidates. */
+#define CANDIDATES 	"SELECT b.mountpoint,v.edition,v.arch,v.version,b.network FROM bases b" \
+	" LEFT JOIN station_versions v ON v.mountpoint=b.mountpoint" \
+	" WHERE b.origin='local' AND b.state IN ('active','degraded')" \
+	" AND ($1 OR b.mountpoint=ANY($2) OR ($3::text IS NOT NULL AND b.network=$3))" \
+	" ORDER BY b.mountpoint"
+
+static bool possible(PGresult *r, int i, const char *version, const char *arch, json_t *detail)
+{
+	return mh_publication_possible(PQgetvalue(r, i, 0), PQgetvalue(r, i, 1), PQgetvalue(r, i, 2),
+				       PQgetvalue(r, i, 3), version, arch, detail);
+}
+
+static json_t *apercu(mh_db *db, json_t *list)
+{
+	json_t *rel = nullptr;
+	for (size_t i = 0; i < json_array_size(list); i++) {
+		json_t *item = json_array_get(list, i);
+		if (json_is_true(json_object_get(item, "official"))) {
+			rel = item;
+			break;
+		}
+	}
+	if (!rel)
+		return json_null();
+	const char *v[3] = {"t", "{}", nullptr};
+	static const unsigned types[3] = {MH_OID_BOOL, MH_OID_TEXT_ARRAY, MH_OID_TEXT};
+	PGresult *r = mh_qt(db, CANDIDATES, 3, v, nullptr, types);
+	json_t *a = mh_db_ok(r) ? json_array() : nullptr;
+	for (int i = 0; a && i < PQntuples(r); i++) {
+		json_t *row = json_pack("{s:s,s:o}", "mountpoint", PQgetvalue(r, i, 0),
+					"network", mh_upd_text(r, i, 4));
+		bool ok = possible(r, i, json_string_value(json_object_get(rel, "version")),
+				   json_string_value(json_object_get(rel, "arch")), row);
+		if (!row || json_object_set_new(row, "eligible", json_boolean(ok)) || json_array_append(a, row)) {
+			json_decref(a);
+			a = nullptr;
+		}
+		json_decref(row);
+	}
+	PQclear(r);
+	return a ? json_pack("{s:O,s:o}", "release_id", json_object_get(rel, "id"), "stations", a) : nullptr;
+}
+
 /* GET /api/v1/updates/releases (opérateur) */
 void mh_h_updates_release_list(mh_ctx *c)
 {
@@ -518,12 +568,18 @@ void mh_h_updates_release_list(mh_ctx *c)
 		goto out;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
+	mh_qfield vue = {.name = "preview", .type = MH_Q_BOOL};
+	if (mh_query(c, &vue, 1) != 0)
+		goto done;
 	PGresult *r = mh_q(db, SQL_UPD_REL_LIST, 0, nullptr, nullptr);
 	if (!db_ok(c, r))
 		goto done;
 	json_t *list = json_array();
 	for (int i = 0; list && i < PQntuples(r); i++) {
 		json_t *x = release_json(r, i);
+		if (x)
+			json_object_set_new(x, "official", json_boolean(mh_publication_row(r, i, mh_upd_col(r, "manifest"),
+											  mh_upd_col(r, "version"))));
 		if (!x || json_array_append_new(list, x) != 0) {
 			json_decref(list);
 			list = nullptr;
@@ -550,6 +606,12 @@ void mh_h_updates_release_list(mh_ctx *c)
 		json_decref(key);
 	}
 	json_decref(chain);
+	if (o) {
+		json_object_set_new(o, "receiver_firmware", json_boolean(c->app->cfg.receiver_firmware));
+		json_t *preview = vue.b ? apercu(db, list) : nullptr;
+		if (preview)
+			json_object_set_new(o, "preview", preview);
+	}
 	if (o)
 		mh_resp_json(c, 200, o);
 	else
@@ -941,12 +1003,18 @@ int mh_upd_rollout_creer(mh_ctx *c, mh_db *db, const mh_user *u, const mh_upd_de
 	mh_i64s(d->release_id, rid);
 	const char *v0[1] = {rid};
 	static const unsigned t0[1] = {MH_OID_INT8};
-	PGresult *r = mh_qt(db, SQL_UPD_RO_RELEASE, 1, v0, nullptr, t0);
+	PGresult *r = mh_qt(db, "SELECT version,edition,arch,size,sha256,manifest FROM update_releases"
+				    " WHERE id=$1", 1, v0, nullptr, t0);
 	if (!db_ok(c, r))
 		goto fin;
 	if (PQntuples(r) != 1) {
 		PQclear(r);
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "version publiée inconnue", 0);
+		goto fin;
+	}
+	if (!mh_publication_row(r, 0, 5, 0)) {
+		PQclear(r);
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "signature officielle absente ou invalide", 0);
 		goto fin;
 	}
 	version = strdup(PQgetvalue(r, 0, 0));
@@ -966,7 +1034,7 @@ int mh_upd_rollout_creer(mh_ctx *c, mh_db *db, const mh_user *u, const mh_upd_de
 	mh_pg_text_array(d->mps, d->mpl, d->nmps, &arr);
 	const char *v1[3] = {d->all ? "t" : "f", arr.data ? arr.data : "{}", d->has_network ? d->network : nullptr};
 	static const unsigned t1[3] = {MH_OID_BOOL, MH_OID_TEXT_ARRAY, MH_OID_TEXT};
-	r = mh_qt(db, SQL_UPD_CANDIDATES, 3, v1, nullptr, t1);
+	r = mh_qt(db, CANDIDATES, 3, v1, nullptr, t1);
 	if (mh_buf_failed(&arr) || !db_ok(c, r))
 		goto fin;
 	mps = calloc((size_t)PQntuples(r) + 1, sizeof *mps);
@@ -977,9 +1045,7 @@ int mh_upd_rollout_creer(mh_ctx *c, mh_db *db, const mh_user *u, const mh_upd_de
 		goto fin;
 	}
 	for (int i = 0; i < PQntuples(r); i++) {
-		bool e_ok = PQgetisnull(r, i, 1) || !strcmp(PQgetvalue(r, i, 1), edition);
-		bool a_ok = PQgetisnull(r, i, 2) || !strcmp(PQgetvalue(r, i, 2), arch);
-		if (!e_ok || !a_ok)
+		if (!possible(r, i, version, arch, nullptr))
 			continue;
 		if (!(mps[nmp] = strdup(PQgetvalue(r, i, 0))))
 			break;
