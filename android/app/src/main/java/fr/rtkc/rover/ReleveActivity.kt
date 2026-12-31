@@ -58,6 +58,8 @@ class ReleveActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var actions: LinearLayout
     private lateinit var fondBtn: Button
+    private lateinit var cadBtn: Button
+    private var versionFond = 0
     private val ui = Handler(Looper.getMainLooper())
 
     private var layers: List<JSONObject> = emptyList()
@@ -95,6 +97,7 @@ class ReleveActivity : Activity() {
         prefs = Prefs(this)
         title = "Relevé et carte"
         setContentView(buildUi())
+        if (map.horsLigne) chargerFond()
         try {
             val r = Releve.op("projet_ouvrir", "chemin" to Releve.projectFile(this).path)
             setLayers(r.optJSONArray("couches"))
@@ -115,6 +118,11 @@ class ReleveActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ écran
+
+    override fun onDestroy() {
+        libererFond()
+        super.onDestroy()
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -146,12 +154,14 @@ class ReleveActivity : Activity() {
         map = TileMap(this).apply {
             base = TileMap.Source.entries.firstOrNull { it.name.equals(prefs.releveFond, true) && it != TileMap.Source.CADASTRE }
                 ?: TileMap.Source.PLAN
+            horsLigne = prefs.releveFond == MbTiles.SOURCE
             cadastre = prefs.releveCadastre
             onLongPress = { la, lo -> askStakeoutAt(la, lo) }
             onSelection = { afficherSelectionCarte(it) }
         }
-        fondBtn = button(map.base.label) { cycleBase() }
-        val cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
+        fondBtn = button(if (map.horsLigne) "Fond hors ligne" else map.base.label) { choisirFond() }
+        cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
+        cadBtn.isEnabled = !map.horsLigne
         cadBtn.setOnClickListener {
             map.cadastre = !map.cadastre
             prefs.releveCadastre = map.cadastre
@@ -223,12 +233,95 @@ class ReleveActivity : Activity() {
         return screen
     }
 
-    private fun cycleBase() {
-        val order = listOf(TileMap.Source.PLAN, TileMap.Source.ORTHO, TileMap.Source.OSM)
-        val next = order[(order.indexOf(map.base) + 1) % order.size]
-        map.base = next
-        prefs.releveFond = next.name
-        fondBtn.text = next.label
+    private fun fichierFond() = java.io.File(filesDir, "fond.mbtiles")
+
+    private fun choisirFond() {
+        val sources = listOf(TileMap.Source.PLAN, TileMap.Source.ORTHO, TileMap.Source.OSM)
+        val options = sources.map { it.label }.toMutableList()
+        val actions = sources.map<TileMap.Source, () -> Unit> { source -> { utiliserFondEnLigne(source) } }.toMutableList()
+        val local = map.fondLocal
+        if (fichierFond().isFile) {
+            options += local?.nom ?: "Fond hors ligne enregistré"
+            actions += { if (local == null) chargerFond() else map.montrerFondLocal(local) }
+        }
+        options += "Importer un fond MBTiles…"
+        actions += { importerFond() }
+        if (fichierFond().isFile) {
+            options += "Retirer la copie locale"
+            actions += {
+                AlertDialog.Builder(this)
+                    .setMessage("Retirer le fond hors ligne de l’application ? Le fichier choisi restera à sa place.")
+                    .setPositiveButton("Retirer") { _, _ -> retirerFond() }
+                    .setNegativeButton("Annuler", null)
+                    .show()
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Fond de carte")
+            .setItems(options.toTypedArray()) { _, i -> actions[i]() }
+            .show()
+    }
+
+    private fun utiliserFondEnLigne(source: TileMap.Source) {
+        libererFond()
+        map.base = source
+        map.horsLigne = false
+        prefs.releveFond = source.name
+        fondBtn.text = source.label
+        cadBtn.isEnabled = true
+    }
+
+    private fun libererFond() {
+        val ancien = map.fondLocal ?: return
+        map.montrerFondLocal(null)
+        MbTiles.fichiers.execute { ancien.close() }
+    }
+
+    private fun importerFond() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, IMPORT_MBTILES)
+        } catch (_: Exception) {
+            toast("sélecteur de fichiers indisponible")
+        }
+    }
+
+    private fun chargerFond(uri: Uri? = null) {
+        val fichier = fichierFond()
+        val resolver = applicationContext.contentResolver
+        val version = ++versionFond
+        fondBtn.isEnabled = false
+        fondBtn.text = "Chargement…"
+        MbTiles.fichiers.execute {
+            val resultat = runCatching {
+                if (uri != null) {
+                    val input = resolver.openInputStream(uri) ?: error("fichier illisible")
+                    input.use { MbTiles.importer(it, fichier) }
+                }
+                MbTiles.ouvrir(fichier).also { prefs.releveFond = MbTiles.SOURCE }
+            }
+            ui.post {
+                if (isDestroyed || isFinishing || version != versionFond) {
+                    resultat.getOrNull()?.let { fond -> MbTiles.fichiers.execute { fond.close() } }
+                    return@post
+                }
+                fondBtn.isEnabled = true
+                resultat.onSuccess { fond ->
+                    libererFond()
+                    map.horsLigne = true
+                    map.montrerFondLocal(fond)
+                    cadBtn.isEnabled = false
+                }.onFailure { toast("fond MBTiles indisponible. ${it.message.orEmpty()}") }
+                fondBtn.text = if (map.horsLigne) "Fond hors ligne" else map.base.label
+            }
+        }
+    }
+
+    private fun retirerFond() {
+        val fichier = fichierFond()
+        if (!fichier.delete() && fichier.exists()) return toast("impossible de retirer la copie locale")
+        if (map.horsLigne) utiliserFondEnLigne(map.base)
     }
 
     private fun color(q: String, ok: Boolean): Int = when {
@@ -1019,6 +1112,9 @@ class ReleveActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IMPORT_MBTILES && resultCode == RESULT_OK) {
+            data?.data?.let { chargerFond(it) }
+        }
         if (requestCode != EXPORT) return
         val what = pendingExport?.second ?: return
         pendingExport = null
@@ -1181,5 +1277,6 @@ class ReleveActivity : Activity() {
 
     companion object {
         private const val EXPORT = 51
+        private const val IMPORT_MBTILES = 45
     }
 }
