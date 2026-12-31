@@ -236,7 +236,6 @@ services:
       HUB_TLS_DIR: /var/lib/hub/tls
       HUB_TLS_SANS: ${HUB_TLS_SANS:-127.0.0.1,10.88.0.1}
       # Mises à jour des stations (contrat 17) : par le tunnel WireGuard seulement (`off` : essais).
-      HUB_UPDATES_VPN: ${HUB_UPDATES_VPN:-required}
       # Comptes et connexion par 8443 : `vpn` (install.sh --vps) = tunnel WireGuard seulement.
       HUB_TLS_ADMIN: ${HUB_TLS_ADMIN:-open}
       # Double authentification : optional (défaut) ou required (actions sensibles refusées sans elle).

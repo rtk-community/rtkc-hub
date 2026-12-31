@@ -522,7 +522,6 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 		}
 	}
 	c->station_plain_http = var_or("HUB_STATION_HTTP", "loopback");
-	c->updates_vpn = var_or("HUB_UPDATES_VPN", "required");
 	c->tls_admin = var_or("HUB_TLS_ADMIN", "open");
 	{
 		const char *t = var("HOST_AGENT_TOKEN");
@@ -827,7 +826,7 @@ void mh_config_free(mh_config *c)
 {
 	char **plain[] = {&c->database_url, &c->caster_host, &c->mapi_user, &c->caster_config_dir,
 			  &c->sourcetable_header, &c->bind, &c->tls_bind, &c->tls_dir,
-			  &c->station_plain_http, &c->updates_vpn, &c->tls_admin, &c->mfa_policy,
+			  &c->station_plain_http, &c->tls_admin, &c->mfa_policy,
 			  &c->upstream_host, &c->bench_name, &c->webhook_url, &c->telegram_chat_id,
 			  &c->anthropic_api_url, &c->smtp_from, &c->archive_dir, &c->public_url, &c->totp_issuer,
 			  &c->public_caster_host, &c->operator_name, &c->operator_contact, &c->decipede_dir,

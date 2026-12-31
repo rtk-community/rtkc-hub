@@ -618,7 +618,7 @@ def sessions_listees(e):
 
 def hub_liaison(e, nom='hub', *, tls_admin='open', auth_off=False, tls='127.0.0.1', env=None, **kw):
     v = {'HUB_AUTH': 'off' if auth_off else 'on', 'HUB_MFA': 'optional', 'HUB_TLS_ADMIN': tls_admin,
-         'HUB_TLS_SANS': '127.0.0.1', 'HUB_STATION_HTTP': 'loopback', 'HUB_UPDATES_VPN': 'required',
+         'HUB_TLS_SANS': '127.0.0.1', 'HUB_STATION_HTTP': 'loopback',
          'WG_ENABLE': '1'}
     v.update(env or {})
     return e.hub(nom, env=v, tls=tls, **kw)

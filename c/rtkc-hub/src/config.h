@@ -30,7 +30,6 @@ typedef struct {
 	char *tls_dir;
 	mh_strlist tls_sans;
 	char *station_plain_http;
-	char *updates_vpn;
 	char *tls_admin;
 	char *jwt_secret; /* secret */
 	bool auth_off;

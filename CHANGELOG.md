@@ -34,6 +34,8 @@
 
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
+- Accueil. Le bandeau compte les sessions rover ouvertes, sans affirmer que chaque rover reçoit ses corrections. Au-delà de 50 bases muettes, un lien ouvre la liste complète. Les cartes Caster et Serveur mènent au bon diagnostic, et la démonstration propose d’ajouter une première vraie base.
+- Rovers. Les fiches s’ouvrent au clavier depuis le tableau. Une fiche indisponible n’est plus redemandée en boucle.
 - Mises à jour des Stations. Le Hub vérifie la signature officielle avant de signer le programme. La page indique les Stations joignables, les motifs d’exclusion et le réglage du micrologiciel des récepteurs.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
