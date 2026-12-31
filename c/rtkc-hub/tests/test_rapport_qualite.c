@@ -230,6 +230,15 @@ static void test_minutes(void)
 	CHECK(r.c[MH_RQ_CRC].etat == MH_RQ_ECHOUE && r.c[MH_RQ_SCORE].etat == MH_RQ_ECHOUE &&
 	      r.c[MH_RQ_ANNONCEE].etat == MH_RQ_ECHOUE);
 	CHECK(r.c[MH_RQ_SCORE].pire == 49 && r.c[MH_RQ_SCORE].pire_a == 100);
+	/* Cinq minutes de rejets seuls, puis une sans candidat. Le flux reste muet six minutes. */
+	bonne();
+	muettes(10, 6);
+	for (int i = 10; i < 15; i++)
+		j.m[i].crc = 1;
+	juger();
+	CHECK(r.c[MH_RQ_CRC].etat == MH_RQ_ECHOUE && r.c[MH_RQ_CRC].mauvaises == 5 &&
+	      r.c[MH_RQ_CRC].mesurees == MH_RQ_MINUTES - 1 && r.c[MH_RQ_CRC].pire == 1);
+	CHECK(r.c[MH_RQ_FLUX].mauvaises == 6 && r.c[MH_RQ_LATENCE].mesurees == MH_RQ_MINUTES - 6);
 	/* 1005 jamais reçue alors qu'il y a une référence : on ne peut pas dire que la position est bonne. */
 	bonne();
 	for (int i = 0; i < MH_RQ_MINUTES; i++)

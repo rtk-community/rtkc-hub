@@ -33,6 +33,33 @@ def verifier(url):
     avant, apres = requetes()
     def poser(q):
         return q.replace('$1', '30').replace('$2', '0.5::float8')
+    # Seul le dénominateur CRC change par rapport au Rust figé. Calcul indépendant
+    # par somme des totaux de chaque fenêtre pour garder la comparaison intégrale.
+    ancien_crc = 'CASE WHEN sum(frames) > 0 THEN sum(crc_errors)::float8 / sum(frames) END'
+    if avant.count(ancien_crc) != 1:
+        raise RuntimeError('expression CRC de référence introuvable ou ambiguë')
+    avant = avant.replace(ancien_crc, 'sum(crc_errors)::float8 / NULLIF(sum(frames::bigint + crc_errors), 0)')
+    sql(url, f"""
+        BEGIN;
+        INSERT INTO bases(mountpoint,origin)
+        SELECT mp,'local' FROM unnest(ARRAY['SEUIL','REJETS','TOUT','RIEN','VIDE','LARGE','CUMUL']) AS m(mp);
+        INSERT INTO stream_qc(mountpoint,at,window_s,bytes,frames,crc_errors,epochs,
+            msg_counts,sats,bands,has_1005,has_1033,has_1230,has_eph,score)
+        SELECT mp,now()-s*interval '1 second',10,5000,v,r,0,'{{}}','{{}}','{{}}',false,false,false,false,80
+        FROM (VALUES ('SEUIL',10,99,1),('REJETS',10,1,2),('TOUT',10,0,1),('RIEN',10,100,0),
+                     ('VIDE',10,0,0),('LARGE',10,2147483647,2147483647),
+                     ('CUMUL',10,1,1),('CUMUL',20,98,0),('CUMUL',601,0,1)) AS cas(mp,s,v,r);
+        DO $test$
+        BEGIN
+            IF EXISTS (
+                WITH attendu(mountpoint,part) AS (VALUES ('SEUIL',0.01::float8),('REJETS',2::float8/3),
+                    ('TOUT',1),('RIEN',0),('VIDE',NULL),('LARGE',0.5),('CUMUL',0.01))
+                SELECT FROM attendu LEFT JOIN ({poser(apres)}) b USING(mountpoint)
+                WHERE b.mountpoint IS NULL OR b.crc_ratio IS DISTINCT FROM part)
+            THEN RAISE EXCEPTION 'part des rejets CRC sur dix minutes'; END IF;
+        END $test$;
+        ROLLBACK;
+    """)
     comparaison = f"""
     DO $test$
     BEGIN

@@ -730,7 +730,7 @@ int mh_probe_classify(const mh_probe_measurement *m, const mh_probe_settings *s,
 		REASON("première trame après %u ms (plus de %u ms)", m->first_frame_ms, s->first_frame_warn_ms);
 	if (m->has_latency && m->latency_ms_avg > s->latency_warn_ms)
 		REASON("corrections vieilles de %.0f ms en moyenne (plus de %.0f ms)", m->latency_ms_avg, s->latency_warn_ms);
-	double crc_ratio = (double)m->crc_errors / (double)((uint64_t)m->frames + m->crc_errors);
+	double crc_ratio = mh_qc_part_crc(m->frames, m->crc_errors);
 	if (crc_ratio > s->crc_ratio_warn)
 		REASON("%.1f %% de trames rejetées (CRC)", crc_ratio * 100.0);
 	v->state = v->nreasons ? MH_PROBE_DEGRADED : MH_PROBE_OK;

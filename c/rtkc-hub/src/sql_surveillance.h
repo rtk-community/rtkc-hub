@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * SQL_WATCH_RUN_ONCE avec les deux agrégats historiques de la migration 0203.
+ * Écart volontaire au Rust figé : part des rejets sur tous les candidats des dix minutes.
  * Outils de comparaison dans tools/essai_surveillance_heures.py. */
 #ifndef MH_SQL_SURVEILLANCE_H
 #define MH_SQL_SURVEILLANCE_H
@@ -10,7 +11,7 @@
 	"(SELECT q.pos_dev_m FROM stream_qc q WHERE q.mountpoint = b.mountpoint ORDER BY q.at DESC LIMIT 1) AS pos1005_dev_m, " \
 	"(SELECT avg(latency_ms_avg) FROM stream_qc q WHERE q.mountpoint = b.mountpoint AND q.at > now() - interval '10 minutes') ::float8 AS latency_ms, " \
 	"hist.latence AS latency_ms_24h, " \
-	"(SELECT CASE WHEN sum(frames) > 0 THEN sum(crc_errors)::float8 / sum(frames) END FROM stream_qc q WHERE q.mountpoint = b.mountpoint AND q.at > now() - interval '10 minutes') ::float8 AS crc_ratio, " \
+	"(SELECT sum(crc_errors)::float8 / NULLIF(sum(frames) + sum(crc_errors), 0) FROM stream_qc q WHERE q.mountpoint = b.mountpoint AND q.at > now() - interval '10 minutes') ::float8 AS crc_ratio, " \
 	"(SELECT CASE WHEN sum(window_s) > 0 AND EXISTS (SELECT 1 FROM stream_qc o WHERE o.mountpoint = b.mountpoint AND o.at > now() - interval '24 hours' AND o.epochs > 0) " \
 	"THEN greatest(0, 1 - sum(epochs)::float8 / sum(window_s)) END FROM stream_qc q WHERE q.mountpoint = b.mountpoint AND q.at > now() - interval '10 minutes' AND q.frames > 0) ::float8 AS epoch_gap_ratio, " \
 	"(SELECT avg((SELECT sum(v::text::float8) FROM jsonb_each(q.sats) kv(k, v))) FROM stream_qc q WHERE q.mountpoint = b.mountpoint AND q.at > now() - interval '10 minutes' AND q.frames > 0) ::float8 AS sats, " \

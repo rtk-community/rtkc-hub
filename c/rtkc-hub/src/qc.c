@@ -22,6 +22,13 @@
 
 #include "mh_common.h"
 
+double mh_qc_part_crc(uint32_t frames, uint32_t crc_errors)
+{
+	/* Le décodeur ne compte dans frames que les trames valides. */
+	uint64_t total = (uint64_t)frames + crc_errors;
+	return total ? (double)crc_errors / (double)total : NAN;
+}
+
 void mh_qc_init(mh_qc_analyzer *a, const char *mountpoint, const gc_ecef *reference)
 {
 	memset(a, 0, sizeof *a);

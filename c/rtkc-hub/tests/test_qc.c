@@ -365,8 +365,43 @@ static void continuite_partielle(void)
 	mh_qc_free(&a);
 }
 
+static void rejets_crc(void)
+{
+	static const struct {
+		uint32_t valides, rejets;
+		double part;
+		bool alerte;
+	} cas[] = {{99, 1, 0.01, false}, {1, 2, 2.0 / 3.0, true}, {0, 1, 1, true}, {0, 0, NAN, false},
+		   {100, 0, 0, false}};
+	static mh_qc_analyzer a;
+	mh_qc_init(&a, "CRC", nullptr);
+	const uint8_t charge[] = {0x41, 0x20, 0x00, 0x01};
+	uint8_t trame[GC_MAX_FRAME];
+	size_t n;
+	CHECK(gc_encode_frame(charge, sizeof charge, trame, sizeof trame, &n) == GC_OK);
+	for (size_t i = 0; i < sizeof cas / sizeof cas[0]; i++) {
+		int64_t t = (int64_t)i * 10000;
+		for (uint32_t j = 0; j < cas[i].valides; j++)
+			mh_qc_push(&a, trame, n, t + 1000 + j);
+		trame[n - 1] ^= 1;
+		for (uint32_t j = 0; j < cas[i].rejets; j++)
+			mh_qc_push(&a, trame, n, t + 2000 + j);
+		trame[n - 1] ^= 1;
+		mh_qc_window w;
+		CHECK(mh_qc_close_window(&a, 10, t + 10000, &w) == 0);
+		CHECK(w.frames == cas[i].valides && w.crc_errors == cas[i].rejets);
+		double part = mh_qc_part_crc(w.frames, w.crc_errors);
+		CHECK(isnan(cas[i].part) ? isnan(part) : part == cas[i].part);
+		CHECK((part > 0.01) == cas[i].alerte);
+		mh_qc_window_free(&w);
+	}
+	mh_qc_free(&a);
+	CHECK(mh_qc_part_crc(UINT32_MAX, UINT32_MAX) == 0.5);
+}
+
 int main(void)
 {
+	rejets_crc();
 	niveaux_msm();
 	continuite();
 	continuite_partielle();
