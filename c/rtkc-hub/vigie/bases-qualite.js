@@ -100,10 +100,17 @@
     var j = jour ? Math.ceil((Date.now() - Date.parse(jour + "T00:00:00Z")) / 86400000) + 1 : 0;
     return "/api/v1/bases/" + encodeURIComponent(mp) + "/quality-reports?days=" + Math.min(182, Math.max(30, j || 0));
   }
+  // Le clic sur une base et la relecture périodique alimentent le même panneau.
+  // Seule la dernière lecture lancée peut encore en remplacer le contenu.
+  var lectureDetail = 0, selectionDetail = 0;
   function charger(api) {
+    var numero = ++lectureDetail;
     var liste = R + (st.jour ? "?day=" + encodeURIComponent(st.jour) : "");
     return Promise.all([lireSur(api, "/api/v1/me"), lireSur(api, liste), st.base ? lireSur(api, cheminBase(st.base, st.jour)) : null])
-      .then(function (r) { if (r[2]) { st.detail = r[2]; } return { me: r[0].erreur ? null : r[0], l: r[1] }; });
+      .then(function (r) {
+        if (numero === lectureDetail && r[2]) { st.detail = r[2]; }
+        return { me: r[0].erreur ? null : r[0], l: r[1], selection: selectionDetail, detail: st.detail };
+      });
   }
   function admin(d) { return !!d.me && d.me.role === "admin"; }
   function hm(min) { return ("0" + Math.floor(min / 60)).slice(-2) + ":" + ("0" + min % 60).slice(-2); }
@@ -215,11 +222,13 @@
     if (x) { x.focus({ preventScroll: true }); x.scrollIntoView({ block: "start" }); }
   }
   function lireDetail(mp, jour) {
-    var o = CTX.outils;
+    var o = CTX.outils, numero = ++lectureDetail;
+    // La coquille doit redessiner un rapport rouvert, même si ses mesures sont identiques.
+    selectionDetail++;
     st.base = mp; st.detail = null;
     o.rendre(); voir("#detail");
     o.api(cheminBase(mp, jour)).then(function (r) { return r; }, function (e) { return { erreur: e }; }).then(function (r) {
-      if (st.base === mp) { st.detail = r; o.rendre(); }
+      if (numero === lectureDetail) { st.detail = r; o.rendre(); }
     });
   }
   function brancher(main, d, outils) {
@@ -240,7 +249,7 @@
     chaque("[data-filtre]", function (b) { st.filtre = b.getAttribute("data-filtre"); st.limite = PAS; outils.rendre(); });
     chaque("[data-plus]", function () { st.limite += PAS; outils.rendre(); });
     chaque("[data-base]", function (b) { lireDetail(b.getAttribute("data-base"), d.l.day); });
-    chaque("[data-fermer]", function () { st.base = null; st.detail = null; outils.rendre(); });
+    chaque("[data-fermer]", function () { lectureDetail++; st.base = null; st.detail = null; outils.rendre(); });
     chaque("[data-histo]", function (b) { st.jour = b.getAttribute("data-histo"); outils.rafraichir(); });
     var s = main.querySelector("#bq-jour");
     if (s) { s.addEventListener("change", function () { st.jour = s.value; st.limite = PAS; outils.rafraichir(); }); }
