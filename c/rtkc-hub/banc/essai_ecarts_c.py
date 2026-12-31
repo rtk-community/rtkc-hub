@@ -793,6 +793,36 @@ def serde(v):
     return json.dumps(v, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
 
 
+class CorpsDepot(unittest.TestCase):
+    """« corps_depot » : le C sert le fichier du dépôt, octet pour octet, rien d'autre."""
+
+    def setUp(self):
+        self.entrees = [e for e in json.loads((Path(__file__).parent / 'ecarts_c.json').read_text(encoding='utf-8'))
+                        ['requetes'] if 'corps_depot' in e]
+
+    def test_une_seule_requete_nommee(self):
+        self.assertEqual([(e['scenarios'], e['requetes'], e['corps_depot']) for e in self.entrees],
+                         [(['pages_statiques'], ['script des rovers'], 'crates/hub/static/rover-app.js')])
+
+    def test_le_fichier_du_depot_et_lui_seul(self):
+        e = self.entrees[0]
+        fichier = (banc.ICI.parent.parent.parent / e['corps_depot']).read_bytes().decode('utf-8')
+        rust = {'statut': 200, 'entetes': {}, 'corps': 'ancien script\n'}
+        a, fautes = banc.ecart_c_corps_depot(e, rust)
+        self.assertEqual(fautes, [])
+        self.assertEqual(banc.ecarts(a, dict(rust, corps=fichier)), [])
+        for autre in ('ancien script\n', fichier + ' ', fichier[:-1], '', 'autre corps'):
+            self.assertTrue(banc.ecarts(a, dict(rust, corps=autre)), repr(autre[-20:]))
+        self.assertTrue(banc.ecarts(a, {'statut': 404, 'entetes': {}, 'corps': fichier}))
+        # la référence du Rust n'est pas modifiée (copie)
+        self.assertEqual(rust['corps'], 'ancien script\n')
+
+    def test_declaration_perimee(self):
+        e = self.entrees[0]
+        fichier = (banc.ICI.parent.parent.parent / e['corps_depot']).read_bytes().decode('utf-8')
+        self.assertEqual(len(banc.ecart_c_corps_depot(e, {'statut': 200, 'corps': fichier})[1]), 1)
+
+
 class Scores(unittest.TestCase):
     MON = {'methode': 'GET', 'chemin': '/api/v1/monitoring'}
 
