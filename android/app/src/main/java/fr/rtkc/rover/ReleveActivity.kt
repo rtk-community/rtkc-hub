@@ -3,6 +3,7 @@ package fr.rtkc.rover
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -60,6 +61,8 @@ class ReleveActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
 
     private var layers: List<JSONObject> = emptyList()
+    private data class ObjetAffiche(val couche: JSONObject, val objet: JSONObject)
+    private val objetsCarte = mutableMapOf<TileMap.Objet, ObjetAffiche>()
     private var mode = Mode.IDLE
     /** Époques du point ou du sommet en cours de mesure. */
     private var epochs = JSONArray()
@@ -145,6 +148,7 @@ class ReleveActivity : Activity() {
                 ?: TileMap.Source.PLAN
             cadastre = prefs.releveCadastre
             onLongPress = { la, lo -> askStakeoutAt(la, lo) }
+            onSelection = { afficherSelectionCarte(it) }
         }
         fondBtn = button(map.base.label) { cycleBase() }
         val cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
@@ -265,6 +269,7 @@ class ReleveActivity : Activity() {
             Color.rgb(0, 140, 120), Color.rgb(200, 90, 20),
         )
         val shapes = ArrayList<TileMap.Shape>()
+        objetsCarte.clear()
         for ((i, l) in layers.withIndex()) {
             val objs = try {
                 Releve.op("objets", "couche" to l.optString("nom")).optJSONArray("objets") ?: JSONArray()
@@ -278,7 +283,9 @@ class ReleveActivity : Activity() {
                 val pts = (0 until c.length()).map { k -> c.getJSONArray(k).let { doubleArrayOf(it.getDouble(1), it.getDouble(0)) } }
                 val p = o.optJSONObject("proprietes")
                 val label = firstText?.let { p?.optString(it) }?.takeIf { it.isNotEmpty() && it != "null" } ?: ""
-                shapes += TileMap.Shape(o.optString("geometrie"), pts, label, palette[i % palette.size])
+                val ref = TileMap.Objet(l.getString("nom"), o.getLong("fid"))
+                objetsCarte[ref] = ObjetAffiche(l, o)
+                shapes += TileMap.Shape(ref, o.optString("geometrie"), pts, label, palette[i % palette.size])
             }
         }
         map.setShapes(shapes)
@@ -816,19 +823,132 @@ class ReleveActivity : Activity() {
         val titres = Array(objets.length()) { FicheObjet.titre(couche, objets.getJSONObject(it)) }
         AlertDialog.Builder(this)
             .setTitle("Objets de la couche « ${couche.getString("nom")} »")
-            .setItems(titres) { _, i ->
-                val objet = objets.getJSONObject(i)
-                val fiche = AlertDialog.Builder(this)
-                    .setTitle(titres[i])
-                    .setMessage(FicheObjet.texte(couche, objet))
-                    .setNegativeButton("Fermer", null)
-                FicheObjet.position(objet)?.let { (lat, lon) ->
-                    val action = if (objet.optString("geometrie") == "point") "Voir le point" else "Voir le premier sommet"
-                    fiche.setPositiveButton(action) { _, _ -> map.centerOn(lat, lon) }
-                }
-                fiche.show()
-            }
+            .setItems(titres) { _, i -> afficherFiche(couche, objets.getJSONObject(i)) }
             .show()
+    }
+
+    private fun afficherSelectionCarte(selection: List<TileMap.Objet>) {
+        if (mode != Mode.IDLE) return
+        val objets = selection.mapNotNull(objetsCarte::get)
+        if (objets.size == 1) {
+            val (couche, objet) = objets.first()
+            afficherFiche(couche, objet)
+        } else if (objets.isNotEmpty()) {
+            val titres = objets.map { (couche, objet) ->
+                val titre = if (couche.isNull("titre")) couche.getString("nom") else couche.getString("titre")
+                "$titre · ${FicheObjet.titre(couche, objet)}"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Choisir un objet")
+                .setItems(titres) { _, i ->
+                    val (couche, objet) = objets[i]
+                    afficherFiche(couche, objet)
+                }
+                .show()
+        }
+    }
+
+    private fun afficherFiche(couche: JSONObject, objet: JSONObject) {
+        val fiche = AlertDialog.Builder(this)
+            .setTitle(FicheObjet.titre(couche, objet))
+            .setMessage(FicheObjet.texte(couche, objet))
+            .setNegativeButton("Fermer", null)
+        FicheObjet.position(objet)?.let { (lat, lon) ->
+            val action = if (objet.optString("geometrie") == "point") "Voir le point" else "Voir le premier sommet"
+            fiche.setPositiveButton(action) { _, _ -> map.centerOn(lat, lon) }
+        }
+        if (mode == Mode.IDLE && Releve.fields(couche).any { it.optString("type") in EditionAttributs.types }) {
+            fiche.setNeutralButton("Modifier") { _, _ -> modifierAttributs(couche, objet) }
+        }
+        fiche.show()
+    }
+
+    private fun modifierAttributs(couche: JSONObject, objet: JSONObject) {
+        val propr = objet.getJSONObject("proprietes")
+        val nom = couche.getString("nom")
+        val fid = objet.getLong("fid")
+        val fichier = Releve.projectFile(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val erreur = TextView(this).apply {
+            setTextColor(Color.rgb(160, 30, 30))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+        }
+        box.addView(erreur)
+        val lecteurs = mutableListOf<Pair<String, () -> String?>>()
+        for (champ in Releve.fields(couche)) {
+            val type = champ.optString("type")
+            if (type !in EditionAttributs.types) continue
+            val cle = champ.getString("nom")
+            val titre = if (champ.isNull("titre")) cle else champ.getString("titre")
+            val initiale = EditionAttributs.initiale(champ, propr)
+            val libelle = TextView(this).apply {
+                text = titre + if (champ.optBoolean("obligatoire")) " *" else ""
+                id = View.generateViewId()
+                setPadding(0, dp(8), 0, 0)
+            }
+            box.addView(libelle)
+            if (type == "liste" || type == "case") {
+                val valeurs = if (type == "case") listOf("oui", "non") else EditionAttributs.valeursListe(champ)
+                val choix = listOf(null) + (valeurs + listOfNotNull(initiale)).distinct()
+                val selecteur = Spinner(this).apply {
+                    id = View.generateViewId()
+                    adapter = ArrayAdapter(this@ReleveActivity, android.R.layout.simple_spinner_dropdown_item, choix.map { it ?: "—" })
+                    setSelection(choix.indexOf(initiale))
+                }
+                libelle.labelFor = selecteur.id
+                box.addView(selecteur)
+                lecteurs += cle to { choix.getOrNull(selecteur.selectedItemPosition) }
+            } else {
+                val zone = EditText(this).apply {
+                    id = View.generateViewId()
+                    inputType = when (type) {
+                        "nombre" -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        "entier" -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+                        "date" -> InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
+                        else -> InputType.TYPE_CLASS_TEXT
+                    }
+                    if (type == "date") hint = "AAAA-MM-JJ"
+                    setText(initiale)
+                }
+                libelle.labelFor = zone.id
+                box.addView(zone)
+                lecteurs += cle to { zone.text.toString().ifEmpty { null } }
+            }
+        }
+        val defilement = ScrollView(this).apply { addView(box) }
+        fun signaler(message: String) {
+            erreur.text = message
+            erreur.visibility = View.VISIBLE
+            defilement.post { defilement.smoothScrollTo(0, 0) }
+        }
+        val dialogue = AlertDialog.Builder(this)
+            .setTitle(FicheObjet.titre(couche, objet))
+            .setView(defilement)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton("Annuler", null)
+            .show()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                check(fichier == Releve.projectFile(this)) { "Le projet actif a changé" }
+                val changements = EditionAttributs.changements(couche, propr, lecteurs.associate { (cle, lire) -> cle to lire() })
+                EditionAttributs.enregistrer(fichier, nom, fid, changements)
+                if (changements.isNotEmpty()) {
+                    refreshShapes()
+                    toast("Attributs enregistrés")
+                }
+                dialogue.dismiss()
+            } catch (e: IllegalArgumentException) {
+                signaler(e.message ?: "Valeur invalide")
+            } catch (e: IllegalStateException) {
+                signaler(e.message ?: "Objet indisponible")
+            } catch (_: SQLiteException) {
+                signaler("Écriture impossible dans le projet")
+            }
+        }
     }
 
     private fun moreMenu() {
