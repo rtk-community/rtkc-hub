@@ -960,15 +960,15 @@
   // ---- actions
   var MP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
   function lg() { return document.documentElement.lang === "en" ? "en" : "fr"; }
-  function relier(main, outils) {
+  function relier(main, outils, distante) {
     var t = T[lg()];
     outils.api("/api/v1/benches").catch(function () { return []; }).then(function (bancs) {
       var noms = (Array.isArray(bancs) ? bancs : []).map(function (b) { return [b.name, esc(b.name)]; });
       var dlg = VB.dialogue(main, t.nvTitre, "<p>" + t.nvIntro + "</p>" + '<div id="nv-msg"></div>' +
-        '<div class="fg fg2" style="margin-top:14px">' + VB.champ("nv-mp", t.mp, { aide: t.mpAide, auto: "off" }) + VB.champ("nv-or", t.nvOrigine, { options: t.nvOrigines, valeur: "local" }) +
+        '<div class="fg fg2" style="margin-top:14px">' + VB.champ("nv-mp", t.mp, { aide: t.mpAide, auto: "off" }) + VB.champ("nv-or", t.nvOrigine, { options: t.nvOrigines, valeur: distante ? "remote" : "local" }) +
         VB.champ("nv-id", t.ident, { aide: t.identAide, auto: "off" }) + VB.champ("nv-banc", t.banc, { options: [["", t.bancAucun]].concat(noms), valeur: "" }) +
         VB.champ("nv-lat", t.lat, { mode: "decimal", auto: "off" }) + VB.champ("nv-lon", t.lon, { mode: "decimal", auto: "off" }) + "</div>" +
-        '<div class="fg fg2" id="nv-distant" style="margin-top:12px" hidden>' + VB.champ("nv-hote", t.hote, { auto: "off" }) + VB.champ("nv-port", t.port, { mode: "numeric", valeur: "2101", auto: "off" }) +
+        '<div class="fg fg2" id="nv-distant" style="margin-top:12px"' + (distante ? "" : " hidden") + '>' + VB.champ("nv-hote", t.hote, { auto: "off" }) + VB.champ("nv-port", t.port, { mode: "numeric", valeur: "2101", auto: "off" }) +
         VB.champ("nv-user", t.user, { auto: "off" }) + VB.champ("nv-mdp", t.mdp, { type: "password", auto: "new-password" }) + "</div>",
         VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.creer, "plus", true, " data-creer"));
       var v = function (id) { return dlg.querySelector("#" + id).value.trim(); };
@@ -1112,7 +1112,9 @@
     // affiché ; rendu partiel : seul ce qui a changé est remplacé, rien si rien n'a changé.
     onglet: "bases.html", sous: "bases.html", titre: { fr: "Bases", en: "Bases" }, intervalle: 60000, partiel: true,
     destination: function (id, main, d, outils) {
-      if (id === "relier" && d.me && (d.me.role === "admin" || d.me.role === "operator")) { relier(main, outils); }
+      if ((id === "relier" || id === "relayer") && d.me && (d.me.role === "admin" || d.me.role === "operator")) {
+        relier(main, outils, id === "relayer");
+      }
     },
     charger: charger, contenu: contenu, brancher: brancher
   });

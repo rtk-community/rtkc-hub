@@ -440,6 +440,21 @@ function decroissant(l) {
   ok(await bandeau(p).locator('button[data-demo-eteindre]').count() === 1, 'Accueil : « Éteindre » pour l\'administrateur');
   await p.close();
 
+  // L'équipe peut ajouter une vraie base sans éteindre la démonstration.
+  for (const [ancre, origine] of [['relier', 'local'], ['relayer', 'remote']]) {
+    p = await ouvrir(ctx, 'accueil.html');
+    const choix = vis(p).locator('[data-premiere-base] a[href="bases.html#' + ancre + '"]');
+    ok(await vis(p).locator('[data-premiere-base] a[href="appairages.html"]').count() > 0, 'accès aux demandes des Stations');
+    await choix.click();
+    const champ = p.locator('[role="dialog"] #nv-or');
+    await champ.waitFor();
+    ok(await champ.inputValue() === origine, 'formulaire prérempli : ' + origine);
+    ok(await p.locator('[role="dialog"] #nv-hote').isVisible() === (origine === 'remote'), 'champs du caster distant : ' + origine);
+    await champ.selectOption(origine === 'remote' ? 'local' : 'remote');
+    ok(await p.locator('[role="dialog"] #nv-hote').isVisible() === (origine === 'local'), 'origine modifiable : ' + origine);
+    await p.close();
+  }
+
   // ---- Bases : bases fictives listées, marquées, sans écriture possible.
   p = await ouvrir(ctx, 'bases.html');
   await main(p).locator('text=DEMO05').first().waitFor();
@@ -591,6 +606,10 @@ function decroissant(l) {
   await bandeau(p).waitFor();
   ok(await bandeau(p).locator('button').count() === 0, 'Lecteur : bandeau sans « Éteindre »');
   ok((await api(ctxL, 'PUT', '/api/v1/demo/settings', { enabled: false })).s === 403, 'Lecteur : éteindre refusé par le hub (403)');
+  await p.close();
+  p = await ouvrir(ctxL, 'accueil.html');
+  await bandeau(p).waitFor();
+  ok(await vis(p).locator('[data-premiere-base]').count() === 0, 'lecteur : aucune création de base proposée');
   await p.close();
   await ctxL.close();
 

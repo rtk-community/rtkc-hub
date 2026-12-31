@@ -63,6 +63,7 @@ var Vigie = (function () {
       lu: function (s) { return "mis à jour " + (s < 5 ? "à l’instant" : "il y a " + (s < 60 ? s + " s" : Math.floor(s / 60) + " min")); },
       luAide: function (n) { return "Données de la page relues toutes les " + n + " (seulement quand l’onglet est affiché) ; seules les parties qui ont changé sont redessinées (graphiques et cartes au plus une fois par minute)."; },
       monCompte: "Mon compte", sortir: "Se déconnecter", fermer: "Fermer",
+      premiereBase: "Ajouter une base réelle", pairer: "Appairer une RTKC Station", source: "Ajouter une source NTRIP", relayer: "Relayer une base distante",
       demo: "Mode démonstration : bases et rovers fictifs. Il s’éteint tout seul à la première vraie base.", eteindre: "Éteindre", fictif: "fictif",
       fictifAide: "Objet fictif du mode démonstration : il n’existe pas et ne se modifie pas.",
       annonce: { normale: function (v) { return "Nouvelle version du hub : " + v + "."; }, securite: function (v) { return "Mise à jour de sécurité du hub : " + v + ", à installer sans attendre."; },
@@ -101,6 +102,7 @@ var Vigie = (function () {
       lu: function (s) { return "updated " + (s < 5 ? "just now" : (s < 60 ? s + " s" : Math.floor(s / 60) + " min") + " ago"); },
       luAide: function (n) { return "Page data re-read every " + n + " (only while the tab is shown); only the parts that changed are redrawn (charts and maps at most once a minute)."; },
       monCompte: "My account", sortir: "Sign out", fermer: "Close",
+      premiereBase: "Add a real base", pairer: "Pair an RTKC Station", source: "Add an NTRIP source", relayer: "Relay a remote base",
       demo: "Demo mode: made-up bases and rovers. It turns itself off at the first real base.", eteindre: "Turn off", fictif: "demo",
       fictifAide: "Made-up object of the demo mode: it does not exist and cannot be changed.",
       annonce: { normale: function (v) { return "New hub version: " + v + "."; }, securite: function (v) { return "Hub security update: " + v + ", to install without waiting."; },
@@ -474,9 +476,17 @@ var Vigie = (function () {
   function bandeauDemo(lg) {
     if (!etat.demo || etat.demo.active !== true) { return ""; }
     var x = TXT[lg], admin = etat.me && etat.me.role === "admin";
+    var debut = "";
+    if (etat.def.sous === "accueil.html" && (admin || (etat.me && etat.me.role === "operator"))) {
+      var choix = [["appairages.html", x.pairer], ["bases.html#relier", x.source], ["bases.html#relayer", x.relayer]];
+      debut = '<div data-premiere-base style="display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;font-size:14px"><strong>' + esc(x.premiereBase) + "</strong>" +
+        choix.map(function (c) {
+          return '<a href="' + c[0] + '" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(c[1]) + "</a>";
+        }).join("") + "</div>";
+    }
     return '<div class="main wrap" style="padding-bottom:0"><div data-demo-bandeau role="status" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
       'font-size:13.5px;line-height:1.4;color:var(--ink2);border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)">' +
-      "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div></div>";
+      "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div>" + debut + "</div>";
   }
   // Annonce d'une version publiée du hub (GET /api/v1/host/release, propre au hub C) : administrateur
   // seulement, jaune, ou rouge pour une faille de sécurité ou un défaut grave ; la gravité est aussi écrite
