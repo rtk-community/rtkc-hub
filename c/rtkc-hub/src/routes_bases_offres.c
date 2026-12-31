@@ -46,6 +46,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "routes_upd.h"
+#include "publication.h"
 
 #include "mh_common.h"
 
@@ -228,10 +229,9 @@ void mh_h_c_seul_bases_offres_proposer(mh_ctx *c)
 	 * base locale, active ou dégradée, même édition et architecture si elles sont connues). */
 	PGresult *r = mh_qt(db,
 			    "SELECT b.owner_id, b.origin = 'local' AND b.state IN ('active', 'degraded'),"
-			    " (SELECT r.version FROM update_releases r WHERE r.id = $2),"
-			    " (SELECT (v.edition IS NULL OR v.edition = r.edition) AND (v.arch IS NULL OR v.arch = r.arch)"
-			    "    FROM update_releases r LEFT JOIN station_versions v ON v.mountpoint = $1 WHERE r.id = $2)"
-			    " FROM bases b WHERE b.mountpoint = $1",
+			    " r.version,r.edition,r.arch,r.size,r.sha256,r.manifest,v.edition,v.arch,v.version"
+			    " FROM bases b LEFT JOIN update_releases r ON r.id=$2"
+			    " LEFT JOIN station_versions v ON v.mountpoint=b.mountpoint WHERE b.mountpoint=$1",
 			    2, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
@@ -244,7 +244,10 @@ void mh_h_c_seul_bases_offres_proposer(mh_ctx *c)
 		goto done;
 	}
 	bool sans_proprio = PQgetisnull(r, 0, 0), recevable = !strcmp(PQgetvalue(r, 0, 1), "t"),
-	     sans_version = PQgetisnull(r, 0, 2), compatible = !strcmp(PQgetvalue(r, 0, 3), "t");
+	     sans_version = PQgetisnull(r, 0, 2), officielle = !sans_version && mh_publication_row(r, 0, 7, 2);
+	bool compatible = officielle && mh_publication_possible(mp, PQgetvalue(r, 0, 8), PQgetvalue(r, 0, 9),
+							     PQgetvalue(r, 0, 10), PQgetvalue(r, 0, 2),
+							     PQgetvalue(r, 0, 4), nullptr);
 	char *version = sans_version ? nullptr : strdup(PQgetvalue(r, 0, 2));
 	PQclear(r);
 	if (sans_version) {
@@ -257,7 +260,8 @@ void mh_h_c_seul_bases_offres_proposer(mh_ctx *c)
 	}
 	const char *refus = sans_proprio ? "cette base n'a pas de propriétaire"
 			    : !recevable ? "la Station de cette base ne peut pas recevoir de mise à jour (base distante, en quarantaine, archivée ou à valider)"
-			    : !compatible ? "cette version n'est pas pour la Station de cette base (édition ou architecture)"
+			    : !officielle ? "signature officielle absente ou invalide"
+			    : !compatible ? "Station non admissible. Vérifiez la liaison, le tunnel, l'édition, la version et l'architecture."
 					  : nullptr;
 	if (refus) {
 		free(version);

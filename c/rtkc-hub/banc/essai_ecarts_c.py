@@ -80,6 +80,52 @@ class OrdreIndifferent(unittest.TestCase):
         self.assertEqual(banc.ordre_declare(rg, 'rovers', 'carte des rovers', {}), {})
 
 
+class VersionsStation(unittest.TestCase):
+    def test_preuve_http_exacte_et_a_sa_place(self):
+        v = banc.versions_station
+        piece = {'signature': 'essai'}
+        manifeste = {'arch': 'aarch64-musl', 'project': piece}
+        attendu = {'1.2.3': piece}
+
+        def relire(**corps):
+            reponse = {'statut': 200, 'corps': json.dumps(corps, separators=(',', ':')).encode()}
+            return json.loads(v.controle_http(21, reponse, attendu)['corps'])
+
+        self.assertEqual(relire(manifest=manifeste), {'manifest': {'arch': 'aarch64-musl'}})
+        with self.assertRaises(ValueError):
+            relire(manifest={'arch': 'aarch64-musl'}, project=piece)
+        with self.assertRaises(ValueError):
+            relire(manifest={'arch': 'aarch64-musl'})
+        with self.assertRaises(ValueError):
+            relire(manifest={**manifeste, 'project': {'signature': 'différente'}})
+        with self.assertRaises(ValueError):
+            relire(manifest=manifeste, project=piece)
+
+    def test_preuve_sql_de_la_bonne_version(self):
+        v = banc.versions_station
+        piece = {'signature': 'essai'}
+        attendu = {'1.2.3': piece}
+        ligne = {'version': '1.2.3', 'manifest': {'arch': 'aarch64-musl', 'project': piece}}
+        with self.assertRaises(ValueError):
+            v.controle_sql([dict(ligne, version='1.2.4')], attendu)
+        with self.assertRaises(ValueError):
+            v.controle_sql([dict(ligne, manifest={'project': {'signature': 'autre'}})], attendu)
+        v.controle_sql([ligne], attendu)
+        self.assertEqual(ligne['manifest'], {'arch': 'aarch64-musl'})
+        with self.assertRaises(ValueError):
+            v.controle_sql([ligne], attendu)
+
+    def test_traduction_sans_modifier_la_reference(self):
+        v = banc.versions_station
+        ancien = rep(releases=[{'edition': 'master', 'arch': 'x86_64-musl', 'notes': 'master'}])
+        neuf = v.reference(25, ancien)
+        self.assertEqual(ancien['corps']['releases'][0]['edition'], 'master')
+        self.assertEqual(neuf, rep(receiver_firmware=False, releases=[
+            {'edition': 'station', 'arch': 'x86_64-musl', 'official': True, 'notes': 'master'}]))
+        self.assertEqual(v.reference(15, ancien), ancien)
+        self.assertNotIn('preuves_versions', banc.regles_scenario(banc.regles(), {'nom': 'autre'}))
+
+
 class EcartsC(unittest.TestCase):
     def setUp(self):
         self.rg = banc.regles()
@@ -242,6 +288,10 @@ class EcartsC(unittest.TestCase):
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]
         for e in tables + ec['champs'] + ec['reponses'] + banc.entrees_journaux_c(ec['journaux']):
             self.assertTrue(e.get('raison') and e.get('commit'), e)
+        versions = ec['versions_station']
+        self.assertEqual(versions['scenarios'], ['mises_a_jour'])
+        for cle in ('raison', 'commit', 'decision'):
+            self.assertTrue(versions[cle].strip(), cle)
         duree = ec['duree_surveillance']
         for cle in ('raison', 'commit', 'decision'):
             self.assertIsInstance(duree.get(cle), str)

@@ -167,10 +167,13 @@ def rejouer(args):
                 finally:
                     e.terminer()
                 cotes[cote] = e
-            if args.reference:
-                ecarts = comparer(cotes['rust'], cadre.CoteRelu(cotes['c']), banc)
-            else:
-                ecarts = comparer(cotes['rust'], cotes['c'], banc)
+            temoin = cotes['rust']
+            if nom == 'complement::version_de_la_station_de_plus_de_16_mio' and hasattr(cotes['c'], 'preuve_publication'):
+                try:
+                    temoin = essais.avec_preuve_publication(temoin, cotes['c'].preuve_publication)
+                except (KeyError, TypeError, ValueError):
+                    cotes['c'].defauts.append('témoin de la version de plus de 16 Mio incomplet')
+            ecarts = comparer(temoin, cadre.CoteRelu(cotes['c']) if args.reference else cotes['c'], banc)
             vert = not ecarts and not any(not v[1] for e in cotes.values() for v in e.verifs) \
                 and not any(e.defauts for e in cotes.values())
             if args.figer:

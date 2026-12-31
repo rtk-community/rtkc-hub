@@ -72,6 +72,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import essai_publication as publication  # noqa: E402
 import essai_premier_mdp as socle  # noqa: E402  (Hub, psql, base jetable)
 from essai_journaux_d4 import requete, login  # noqa: E402
 
@@ -674,10 +675,15 @@ def partie_offres(h, q, admin, lecteur, proprio, ia, id_proprio):
     q("UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'admin') WHERE mountpoint = 'OFRD'")
     q("INSERT INTO station_versions (mountpoint, edition, arch, version) VALUES"
       " ('OFRA', 'station', 'aarch64-musl', '2.8.3'), ('OFRB', 'master', 'aarch64-musl', '2.8.3')")
-    rel = q("INSERT INTO update_releases (version, edition, arch, size, sha256, notes, manifest, signature)"
-            " VALUES ('2.9.0', 'station', 'aarch64-musl', 1, repeat('0', 64),"
-            " E'Reprise plus rapide après une coupure Internet.\\nCorrectif de sécurité.', '{}', 'ed25519:x') RETURNING id")
-    rel = int(rel.split()[0]) if rel else 0
+    for mp in ('OFRA', 'OFRB'):
+        st, j = requete(h.port, 'POST', f'/api/v1/bases/{mp}/station-tokens', {'scopes': ['status:read']}, jeton=admin)
+        verifier(st == 200 and 'token' in j, 'liaison de ' + mp)
+        st, _ = requete(h.port, 'GET', '/api/v1/station/update', jeton=j['token'])
+        verifier(st == 204, 'lecture des mises à jour de ' + mp)
+    st, j = publication.deposer(h.port, admin, publication.preuve())
+    verifier(st == 200 and j['manifest']['project'], 'fichier officiel chargé')
+    rel = j['id']
+    q(f"UPDATE update_releases SET notes=E'Reprise plus rapide après une coupure Internet.\\nCorrectif de sécurité.' WHERE id={rel}")
     servi = lambda: q("SELECT count(*) FROM station_updates WHERE mountpoint = 'OFRA'")  # noqa: E731
     url = '/api/v1/bases/OFRA/update-offers'
     corps = {'release_id': rel, 'note': 'Correctif de sécurité.'}
@@ -920,7 +926,7 @@ def jouer(binaire, base_url, racine):
     fc = FauxCaster()
     smtp = FauxSmtp()
     h = socle.Hub(binaire, base_url, 'essai_vigie', racine / 'a',
-                  {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(fc.port),
+                  {'ADMIN_PASSWORD': ADMIN, 'ESSAI_PUBLICATION': publication.PUBLIQUE, 'CASTER_ADM_PORT': str(fc.port),
                    'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>'})
     try:
         verifier(h.attendre(), 'le hub démarre')

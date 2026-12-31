@@ -640,3 +640,14 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
   .app .programmes td:is(:nth-child(3),:last-child):before{content:attr(data-libelle) " · ";font:13px Verdana,Geneva,'DejaVu Sans',sans-serif;color:var(--mut)}
   .app .programmes a{padding:6px 0}
 }
+
+/* Livraison du programme et état du micrologiciel. */
+.app .mj-livraison{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.app .mj-livraison h3{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:16px}
+.app .mj-livraison p{margin:8px 0;color:var(--ink2)}
+.app .mj-livraison ul{list-style:none;padding:0;max-height:42rem;overflow:auto;margin:8px 0}
+.app .mj-livraison li{padding:10px 0;border-top:1px solid var(--line);display:grid;grid-template-columns: minmax(0,2fr) minmax(0,3fr);gap:10px}
+.app .mj-livraison code{font-size:13px}
+@media(max-width:600px){
+  .app .mj-livraison li{grid-template-columns:1fr;gap:4px}
+}

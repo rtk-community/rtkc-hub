@@ -713,6 +713,7 @@ def main():
     import verif_cadre as cadre
     import verif_hub_complet as vhc
     import verif_station as vs
+    import essai_publication as pub
     cadre.entrer_espace(__file__)
 
     class RecepteurRover(vs.Ecoute):
@@ -975,7 +976,8 @@ def main():
         # Adresse NTRIP publique du hub : le relais, devant son caster (voir Relais).
         relais = Relais()
         piles.append(vhc.Pile(pil, cadre, banc, 'c', args, tls='127.0.0.1', nom='station_rover',
-                              env={'HUB_TLS_SANS': '127.0.0.1', 'HUB_PUBLIC_CASTER_PORT': str(relais.port)}))
+                              env={'HUB_TLS_SANS': '127.0.0.1', 'HUB_PUBLIC_CASTER_PORT': str(relais.port),
+                                   'ESSAI_PUBLICATION': pub.PUBLIQUE}))
         relais.amont = piles[0].ntrip
         piles[0].relais = relais
         # Contrôle qualité et relais du hub, comme en service : la Station lit l'état de son flux au
@@ -992,6 +994,9 @@ def main():
             (d / 'station.toml').write_text(TOML_STATION.format(**p.ports))
             p.rx = RecepteurStation(p.ports['rx'])
             p.station = Programme('station', [programme_station, '--config', d / 'station.toml'], d)
+            # Seule la cible de banc de la Station lit cette clé publique d'essai.
+            if programme_station.name == 'rtkc-station-publication':
+                p.station.env['ESSAI_PUBLICATION'] = pub.PUBLIQUE
             progs.append(p.station)
             p.station.lancer()
             verifier(p, attendre_http(p.ports['api']), 'la Station démarre', p.station.texte()[-300:])
@@ -1530,14 +1535,20 @@ def main():
             r = e.http(h, 'POST', '/api/v1/bases/BASE/state', jeton=p.jwt, json={'state': 'active'},
                        masques=('created_at', 'updated_at', 'last_qc', 'last_seen_at', 'last_qc_at', 'clients_now'))
             verifier(p, r.statut == 200, 'la base est mise en service par l\'opérateur', (r.statut, r.j))
+            doc = pub.preuve(version_proposee, p.arch, fichier=binaire)
             r = e.http(h, 'POST', '/api/v1/updates/releases/upload', jeton=p.jwt, corps=binaire, delai=180,
-                       entetes={'X-Version': version_proposee, 'X-Edition': 'station', 'X-Arch': p.arch, 'X-Notes': 'essai de la chaine'},
+                       entetes={'X-Version': version_proposee, 'X-Edition': 'station', 'X-Arch': p.arch,
+                                'X-Notes': 'essai de la chaine', 'X-Project-Manifest': pub.b64(json.dumps(doc).encode())},
                        masques=('size', 'sha256', 'signature', 'signing_key', 'published_at_utc', 'hub_instance_id'))
             p.version = r.g('id')
             toml = (d / 'station.toml').read_text()
+            verifier(p, r.g('manifest', 'project') == doc, 'preuve du projet reprise dans le manifeste du hub', r.statut)
             verifier(p, r.statut == 200 and r.g('sha256') == p.sha and isinstance(r.g('signing_key'), str)
                      and f'update_signing_key = "{r.g("signing_key")}"' in toml,
                      'version publiée et signée par le hub, avec la clé remise à la Station à l\'appairage', (r.statut, str(r.j)[:300]))
+            fichier = re.search(r'token_file = "([^"]+)"', toml).group(1)
+            contact = e.http(h, 'GET', '/api/v1/station/update', jeton=(d / fichier).read_text().strip(), relever=False)
+            verifier(p, contact.statut == 204, 'premier contact sans plan pour la Station', contact.statut)
             maintenant = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 5))
             r = e.http(h, 'POST', '/api/v1/updates/rollouts', jeton=p.jwt,
                        json={'release_id': p.version, 'name': 'essai de la chaine', 'select': {'mountpoints': ['BASE']},

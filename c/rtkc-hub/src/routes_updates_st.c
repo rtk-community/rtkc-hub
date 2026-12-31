@@ -17,6 +17,7 @@
 #include "outils_routes.h"
 #include "routes.h"
 #include "routes_upd.h"
+#include "publication.h"
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
@@ -76,7 +77,7 @@ void mh_h_updates_rotate_key(mh_ctx *c)
 		goto done;
 	if (!(f[1].present && f[1].b)) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr,
-			     "les stations ne suivent pas encore un changement de clé : chacune devra recevoir la nouvelle clé à la main ({\"force\": true} pour confirmer)",
+			     "depuis la version 1.0.0-rc.1, les Stations qui connaissent la clé actuelle suivent le changement après vérification ({\"force\": true} pour confirmer)",
 			     0);
 		goto done;
 	}
@@ -281,7 +282,7 @@ void mh_h_updates_station_update(mh_ctx *c)
 	mh_db *db = open_station(c, &s);
 	if (!db)
 		return;
-	if (!mh_station_require(c, &s, "status:read") || !mh_station_require_vpn(c))
+	if (!mh_station_require(c, &s, "status:read") || (!mh_publication_transport(c, s.mountpoint) && !mh_station_require_vpn(c)))
 		goto out;
 	const char *v[1] = {s.mountpoint};
 	static const unsigned t[1] = {MH_OID_TEXT};
@@ -293,6 +294,11 @@ void mh_h_updates_station_update(mh_ctx *c)
 	if (PQntuples(e) == 0) {
 		PQclear(e);
 		mh_resp_text(c, 204, nullptr, "", 0);
+		goto out;
+	}
+	if (!mh_publication_row(e, 0, 13, 7)) {
+		PQclear(e);
+		mh_station_error(c, 409, "project_signature", "signature officielle absente ou invalide", -1);
 		goto out;
 	}
 	int64_t id = mh_db_i64(e, 0, 0), ro = mh_db_i64(e, 0, 1);
@@ -342,13 +348,15 @@ void mh_h_updates_station_binary(mh_ctx *c)
 	if (!db)
 		return;
 	int64_t id;
-	if (mh_path_id(c, "id", &id) != 0 || !mh_station_require(c, &s, "status:read") || !mh_station_require_vpn(c))
+	if (mh_path_id(c, "id", &id) != 0 || !mh_station_require(c, &s, "status:read") || (!mh_publication_transport(c, s.mountpoint) && !mh_station_require_vpn(c)))
 		goto out;
 	char ids[32];
 	mh_i64s(id, ids);
 	const char *v[2] = {ids, s.mountpoint};
 	static const unsigned t[2] = {MH_OID_INT8, MH_OID_TEXT};
-	PGresult *e = mh_qt(db, SQL_UPD_ST_BINARY, 2, v, nullptr, t);
+	PGresult *e = mh_qt(db, "SELECT r.version,r.edition,r.arch,r.size,r.sha256,r.manifest"
+				 " FROM station_updates s JOIN update_releases r ON r.id=s.release_id"
+				 " WHERE s.id=$1 AND s.mountpoint=$2 AND s.state <> 'cancelled'", 2, v, nullptr, t);
 	if (!mh_db_ok(e)) {
 		mh_station_unavailable(c, e);
 		goto out;
@@ -358,6 +366,14 @@ void mh_h_updates_station_binary(mh_ctx *c)
 		mh_station_error(c, 404, "not_found", "mise à jour inconnue pour cette station", -1);
 		goto out;
 	}
+	if (!mh_publication_row(e, 0, 5, 0)) {
+		PQclear(e);
+		mh_station_error(c, 409, "project_signature", "signature officielle absente ou invalide", -1);
+		goto out;
+	}
+	char attendu[65];
+	snprintf(attendu, sizeof attendu, "%s", PQgetvalue(e, 0, 4));
+	int64_t taille = mh_db_i64(e, 0, 3);
 	char path[1024], etag[32];
 	snprintf(path, sizeof path, "%s/%s/%s/%s/rtkc-station", c->app->cfg.updates_dir, PQgetvalue(e, 0, 1),
 		 PQgetvalue(e, 0, 0), PQgetvalue(e, 0, 2));
@@ -371,6 +387,13 @@ void mh_h_updates_station_binary(mh_ctx *c)
 		goto out;
 	}
 	static const unsigned t1[1] = {MH_OID_INT8};
+	char sha[65];
+	mh_upd_sha256_hex(b.data, b.len, sha);
+	if ((int64_t)b.len != taille || strcmp(attendu, sha)) {
+		mh_buf_free(&b);
+		mh_station_error(c, 409, "binary_mismatch", "le fichier diffère de la version officielle", -1);
+		goto out;
+	}
 	PGresult *r = mh_qt(db, SQL_UPD_ST_DOWNLOADING, 1, v, nullptr, t1);
 	if (!mh_db_ok(r)) {
 		mh_buf_free(&b);
@@ -428,7 +451,7 @@ void mh_h_updates_station_report(mh_ctx *c)
 	if (mh_path_id(c, "id", &id) != 0 || mh_body_axum(c, "Report", f, 5) != 0)
 		goto out;
 	parsed = true;
-	if (!compte_rendu_permis(c, &s) || !mh_station_require_vpn(c))
+	if (!compte_rendu_permis(c, &s) || (!mh_publication_transport(c, s.mountpoint) && !mh_station_require_vpn(c)))
 		goto out;
 	static const char *const STATES[6] = {"downloading", "applied", "confirmed", "failed", "rolled_back", "skipped"};
 	bool known = false;

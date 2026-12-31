@@ -34,6 +34,8 @@
 
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
+- Mises à jour des Stations. Le Hub vérifie la signature officielle avant de signer le programme. La page indique les Stations joignables, les motifs d’exclusion et le réglage du micrologiciel des récepteurs.
+
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
 - Suivi. La présence des bases est actualisée avant les écritures groupées des connexions et des volumes. Une ligne refusée reste signalée sans interrompre les suivantes.
 

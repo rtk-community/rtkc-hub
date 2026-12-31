@@ -308,14 +308,14 @@ function ok(cond, quoi) {
 
     // ---- « Proposer au propriétaire » une mise à jour de la Station (base OFFR créée par l'API du hub
     // dans tools/essai_vigie_ui.py, version de sa Station 2.8.3). Version publiée par l'API.
-    const up = await p.evaluate(async () => {
+    const up = await p.evaluate(async (preuve) => {
       const r = await fetch('/api/v1/updates/releases/upload', { method: 'POST', credentials: 'same-origin',
-        headers: { 'content-type': 'application/octet-stream', 'x-version': '2.9.0', 'x-edition': 'station', 'x-arch': 'aarch64-musl',
+        headers: { 'content-type': 'application/octet-stream', 'x-version': '2.9.0', 'x-project-manifest': preuve, 'x-edition': 'station', 'x-arch': 'aarch64-musl',
           'x-notes': 'Reprise plus rapide apres une coupure Internet.' }, body: new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]) });
       let j = null;
       try { j = await r.json(); } catch (e) { j = null; }
       return { s: r.status, j };
-    });
+    }, a.preuve);
     ok(up.s === 200 && up.j && typeof up.j.id === 'number', `proposer : version 2.9.0 publiée par l'API (${up.s})`);
     const cpt = await api('POST', '/api/v1/users', { username: 'proprio-offre', password: 'MotDePasseFactice-0007', role: 'owner' });
     ok(cpt.s === 200, `proposer : compte propriétaire créé par l'API (${cpt.s})`);

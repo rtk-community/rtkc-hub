@@ -101,8 +101,21 @@ vigie-check: $(addprefix $(B)/,$(addsuffix -san,$(VIGIE_TESTS)))
 vigie-valgrind: $(addprefix $(B)/,$(addsuffix -vg,$(VIGIE_TESTS)))
 	@for t in $(VIGIE_TESTS); do $(VG) $(B)/$$t-vg $(VIGIE_MIGR) $(VIGIE_GEO) || exit 1; done
 
+# Le choix des destinataires se vérifie sans ouvrir de connexion.
+.PHONY: publication-check
+publication-check: $(B)/test-publication-san
+	$<
+
+$(B)/test-publication-san: tests/test_publication.c src/publication.c src/comptes.c src/updates.c src/garde.c \
+		src/routes_updates.c src/http.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(filter %.c,$^) \
+	  -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+check: publication-check
+
 # De bout en bout : le hub C (assainisseurs) sur une base jetable, un faux caster local.
 essai-bases-vigie: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_publication.py $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_bases_vigie.py --c $(B)/mh-backoffice-san
 
 # Pays et régions gardés en mémoire (bases_lieux.c) : même résultat que l'ancienne recherche,
