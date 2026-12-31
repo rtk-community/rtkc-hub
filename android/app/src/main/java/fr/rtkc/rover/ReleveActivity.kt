@@ -175,7 +175,12 @@ class ReleveActivity : Activity() {
         val layerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@ReleveActivity).apply { text = "Couche " })
+            layerSpin.contentDescription = "Couche active"
+            addView(button("Objets") { consulterCouche() }.apply {
+                contentDescription = "Consulter les objets de la couche active"
+                minimumWidth = 0
+                minWidth = 0
+            })
             addView(layerSpin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(button("Nouvelle") { createLayerDialog() })
             addView(button("⋯") { moreMenu() })
@@ -673,6 +678,32 @@ class ReleveActivity : Activity() {
     private class FieldRow(val name: EditText, val type: Spinner, val values: EditText, val required: CheckBox)
 
     // ------------------------------------------------------------------ autres actions
+
+    private fun consulterCouche() {
+        val couche = currentLayer() ?: return toast("aucune couche")
+        val objets = try {
+            Releve.op("objets", "couche" to couche.getString("nom")).getJSONArray("objets")
+        } catch (e: Releve.Erreur) {
+            return toast(e.message ?: "lecture impossible")
+        }
+        if (objets.length() == 0) return toast("aucun objet dans cette couche")
+        val titres = Array(objets.length()) { FicheObjet.titre(couche, objets.getJSONObject(it)) }
+        AlertDialog.Builder(this)
+            .setTitle("Objets de la couche « ${couche.getString("nom")} »")
+            .setItems(titres) { _, i ->
+                val objet = objets.getJSONObject(i)
+                val fiche = AlertDialog.Builder(this)
+                    .setTitle(titres[i])
+                    .setMessage(FicheObjet.texte(couche, objet))
+                    .setNegativeButton("Fermer", null)
+                FicheObjet.position(objet)?.let { (lat, lon) ->
+                    val action = if (objet.optString("geometrie") == "point") "Voir le point" else "Voir le premier sommet"
+                    fiche.setPositiveButton(action) { _, _ -> map.centerOn(lat, lon) }
+                }
+                fiche.show()
+            }
+            .show()
+    }
 
     private fun moreMenu() {
         val items = arrayOf("Exporter la couche (GeoJSON)", "Exporter la couche (CSV)", "Copier le projet (GeoPackage)", "Règles de mesure et hauteur d'instrument")
