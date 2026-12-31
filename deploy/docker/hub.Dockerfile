@@ -47,11 +47,12 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
  && cp mh-hubctl /out/hubctl && cp mh-sauvegarde mh-sauvegarde-sql /out/ \
  && cp mh-host /out/hub-host \
- && cp mh-mcp /out/rtkc-mcp \
- && cd /out && sha256sum * > .programmes.sha256
+ && cp mh-mcp /out/rtkc-mcp
 
 COPY deploy/docker/symboles-hub.sh /src/symboles-hub.sh
 RUN sh /src/symboles-hub.sh /out /diagnostic "$(cat /src/c/rtkc-hub/VERSION)"
+# Empreintes relues par deploy/update.sh : après la séparation des symboles, qui change les programmes.
+RUN cd /out && sha256sum * > .programmes.sha256
 
 FROM scratch AS diagnostic
 COPY --from=construction /diagnostic/ /

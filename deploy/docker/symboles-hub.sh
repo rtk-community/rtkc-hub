@@ -16,7 +16,7 @@ dest=$(realpath "$2") || erreur 'dossier de diagnostic inaccessible'
 version=$3
 arch=${DEB_HOST_ARCH:-$(dpkg --print-architecture)}
 case "$arch" in ""|*[!a-z0-9-]*) erreur 'architecture incorrecte' ;; esac
-case "$version" in ""|*[!0-9.]*) erreur 'version incorrecte' ;; esac
+case "$version" in ""|[!0-9]*|*[!0-9A-Za-z.-]*) erreur 'version incorrecte' ;; esac
 work=$(mktemp -d) || erreur 'création du dossier de travail impossible'
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin/.debug" || erreur 'création de bin/.debug impossible'
