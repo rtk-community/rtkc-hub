@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Caster, NEAR. Option `near-bands=L1+L2+…` : préférer une base dont ces bandes ont été vues depuis moins de 30 secondes. Éteinte par défaut.
 - Caster et hub, NEAR. Option `near-frame=ETRF2000` ou `ITRF2020` : écarte les bases d'un autre repère connu ; le hub publie alors le repère de ses bases. Éteinte par défaut.
 - Caster, NEAR. Option `near-km=N` : aucune base à plus de N kilomètres. Éteinte par défaut.
 - Caster, NEAR. Option `near-qualify` sur un point virtuel : préférer une base qui a donné sa position et des mesures en progression. Éteinte par défaut.
