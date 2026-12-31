@@ -83,6 +83,7 @@ sys.path.insert(0, str(ICI))
 sys.path.insert(1, str(ICI.parent / 'tools'))
 import donnees_hub  # noqa: E402  (migrations et fichiers servis : crates/hub, puis c/rtkc-hub)
 import d4  # noqa: E402  (écart voulu D4 : identifiants dans les alertes, réécriture stricte du côté Rust)
+import versions_station  # noqa: E402  (contrat 17, scénario mises_a_jour)
 import conservation  # noqa: E402  (écart voulu : purge à 182 jours du hub C, côté Rust seulement)
 import copie_publique  # noqa: E402  (référence figée publiée sous le nouveau nom : copie_publique.json)
 
@@ -1740,6 +1741,7 @@ def regles():
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
     # Commandes hubctl nommées dont le code de sortie est voulu autre côté C (ecart_c_commande).
     rg['ecarts_c_commandes_tous'] = ec.get('commandes', [])
+    rg['ecart_versions_station'] = ec.get('versions_station', {})
     rg['ecart_duree_surveillance'] = ec.get('duree_surveillance', {})
     # Champs ajoutés au corps JSON d'une requête nommée, pour le hub C seulement (ecart_c_corps).
     rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
@@ -2088,6 +2090,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_date_ppk_tous', ())) + list(rg.get('ecarts_c_environnement_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
         + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ())) \
         + list(rg.get('ecarts_c_notifications_tous', ()))
+    entrees.append(rg.get('ecart_versions_station', {}))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     entrees += [{'scenarios': [e['scenario']]} for e in rg.get('ecarts_c_cadre_vbs', ())]
@@ -3342,6 +3345,8 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
     donnees = lire_tables(st, db, rg, noms, rust)
     for t in noms:
         n, retires, bruts = donnees[t]
+        if not rust and t == 'update_releases' and 'preuves_versions' in rg:
+            versions_station.controle_sql(bruts, rg['preuves_versions'])
         journaux = {} if rust else rg.get('ecarts_c_journaux', {})
         if t in journaux and 'nombre' in journaux[t] and len(retires) != journaux[t]['nombre']:
             raise ValueError(f'{t} : {len(retires)} ligne(s) supplémentaire(s), attendu {journaux[t]["nombre"]}')
@@ -4158,6 +4163,9 @@ def lancer_paire(st, args, n, scen, rg=None):
             # « {racine} » : dossier de CE hub (fichiers d'état de l'hôte propres à chaque hub).
             extra = {k: str(v).replace('{racine}', str(rc)).replace('{port_ferme}', str(st['port_ferme'])) for k, v in (scen.get('env') or {}).items()}
             extra.update(ecart_c_environnement(rg, cote))
+            if cote == 'c' and 'preuves_versions' in rg:
+                extra.update(versions_station.environnement())
+                print('  contrat 17 (versions_station de ecarts_c.json) : édition unique, contacts et double signature')
             controles = {}
             for role, var in (('maintenance', 'HOST_MAINTENANCE_SOCKET'), ('bascule', 'FAILOVER_CONTROL_SOCKET')):
                 if role in (scen.get('controle') or {}):
@@ -4320,6 +4328,8 @@ def regles_scenario(rg, scen):
     `lignes_comparees`, `masques_regex`, `colonnes_masquees`, `colonnes_fond`,
     `cles_json_masquees` (par table : {colonne jsonb: [clés dont la valeur est masquée]})."""
     rg = ecarts_c_du_scenario(json.loads(json.dumps(rg)), scen.get('nom', ''))
+    if scen.get('nom') == 'mises_a_jour' and 'mises_a_jour' in rg.get('ecart_versions_station', {}).get('scenarios', ()):
+        rg['preuves_versions'] = {}
     rg['duree_surveillance'] = scen.get('nom') in rg.get('ecart_duree_surveillance', {}).get('scenarios', ())
     for cle in ('lignes_comparees', 'lignes_cumulees', 'masques_regex', 'colonnes_masquees', 'colonnes_fond',
                 'cles_json_masquees'):
@@ -5136,7 +5146,10 @@ def un_scenario(st, args, n, f, rg):
                 # ${...} est remplacé par les valeurs tirées pour ce passage).
                 for h, db in zip(hubs, dbs):
                     propres = {'WEBHOOK_PROPRIO': h.crochet.url('/proprio')} if getattr(h, 'crochet', None) else {}
-                    psql(st, db, substituer(req['sql'], {**communs, **totp_vars(communs), **propres}))
+                    sql = req['sql']
+                    if not h.rust and 'preuves_versions' in rg:
+                        sql = versions_station.preparation(sql)
+                    psql(st, db, substituer(sql, {**communs, **totp_vars(communs), **propres}))
                 continue
             if req_utilise_totp(req):
                 # Code TOTP : les deux hubs reçoivent leur requête dans le même pas de 30 s
@@ -5198,6 +5211,13 @@ def un_scenario(st, args, n, f, rg):
                                           req.get('delai', 10), h.ca_tls)
                     else:
                         octets = construire(req_h, variables[k], h.port)
+                        if (not h.rust and 'preuves_versions' in rg and req_h.get('chemin') == versions_station.DEPOT
+                                and req_h.get('statut') in (200, 409)):
+                            def envoyer(d):
+                                return requete_brute(h.port, construire(d, variables[k], h.port), req.get('delai', 10))
+                            signee = versions_station.depot(req_h, i, octets.partition(b'\r\n\r\n')[2],
+                                                           rg['preuves_versions'], envoyer)
+                            octets = construire(signee, variables[k], h.port)
                         if J.seul:
                             # empreinte du corps envoyé (rendue ou gardée par le hub : body_sha256…)
                             import hashlib
@@ -5227,6 +5247,8 @@ def un_scenario(st, args, n, f, rg):
                     rapport['ecarts'] += [f'requête {i + 1} : {e}' for e in e_qr]
                     rapport['qr_verifies'] = rapport.get('qr_verifies', 0) + 1
                     formes_qr.append(forme)
+                if not h.rust and 'preuves_versions' in rg:
+                    r = versions_station.controle_http(i, r, rg['preuves_versions'])
                 reps.append(normaliser_reponse(r, scen, req, rg))
                 if not h.rust:
                     for d in ecart_c_champs(reps[-1], req, rg):
@@ -5319,6 +5341,8 @@ def un_scenario(st, args, n, f, rg):
             rapport['requetes'] += 1
             nom = req.get('nom', f"{req.get('methode', 'GET')} {req.get('chemin', '(brut)')}")
             a, b = J.paire(cle, reps)
+            if not hubs[-1].rust and 'preuves_versions' in rg and J.mode != 'enregistrer':
+                a = versions_station.reference(i, a)
             if req.get('chemin') in ('/api/v1/vbs', '/api/v1/vbs/coverage'):
                 a, b = couverture.ajuster(cle, a, b)
             ref_brute = a
@@ -5563,7 +5587,8 @@ def un_scenario(st, args, n, f, rg):
             for h in hubs:
                 d = {}
                 for nom in scen['fichiers_compares']:
-                    f = h.racine / nom
+                    chemin = versions_station.fichier(nom) if not h.rust and 'preuves_versions' in rg else nom
+                    f = h.racine / chemin
                     t = f.read_text(errors='replace') if f.is_file() else None
                     for motif, rempl in scen.get('masques_fichiers', []):
                         if t is not None:
@@ -5583,6 +5608,8 @@ def un_scenario(st, args, n, f, rg):
         aj_ref, aj = bases_rejouees(rg, scen)
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
         if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
+            if 'preuves_versions' in rg:
+                ref_apres = versions_station.reference_sql(ref_apres)
             ref_apres, erreurs_recu = comparer_fin_recu(rg.get('ecart_fin_recu', {}), scen['nom'],
                                                          ref_apres, c_apres)
             rapport['ecarts'] += erreurs_recu
