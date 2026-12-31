@@ -318,23 +318,68 @@ diff --git a/c_port/include/gnss_engine/ge_ssr.h b/c_port/include/gnss_engine/ge
 diff --git a/c_port/src/gc_rtcm_full.c b/c_port/src/gc_rtcm_full.c
 --- a/c_port/src/gc_rtcm_full.c
 +++ b/c_port/src/gc_rtcm_full.c
-@@ -726,10 +726,10 @@ static json_t *igs_header(const uint8_t *pl, size_t n, bool *ok)
+@@ -709,8 +708,7 @@
+     gc_par p = {.data = pl, .len = n};
+     uint64_t t, version, subtype, epoch, ui, mm, rc = 0, iod, prov, sol, dbc = 0, mw = 0, nsat = 0;
+     *ok = false;
+-    if (!par_bits(&p, 12, &t) || t != GC_IGS_SSR_MSG || !par_bits(&p, 3, &version) ||
+-        version == GC_IGS_SSR_VERSION_EXTENSION || !par_bits(&p, 8, &subtype))
++    if (!par_bits(&p, 12, &t) || t != 4076 || !par_bits(&p, 3, &version) || !par_bits(&p, 8, &subtype))
+         return nullptr;
+     const char *con = nullptr, *kind;
+     bool vtec = false;
+@@ -726,12 +724,11 @@
+     }
+     bool orbit = !strcmp(kind, "orbit") || !strcmp(kind, "orbit_clock");
      bool phase = !strcmp(kind, "phase_bias");
-     if (!par_bits(&p, 20, &epoch) || !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
-         return nullptr;
--    if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
--        return nullptr;
-     if (orbit && !par_bits(&p, 1, &rc))
-         return nullptr;
-+    if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
+-    if (!par_bits(&p, 20, &epoch) || epoch > GC_IGS_SSR_MAX_EPOCH_S ||
+-        !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
++    if (!par_bits(&p, 20, &epoch) || !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
 +        return nullptr;
++    if (orbit && !par_bits(&p, 1, &rc))
+         return nullptr;
+     if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
+-        return nullptr;
+-    if (orbit && !par_bits(&p, 1, &rc))
+         return nullptr;
      if (phase && (!par_bits(&p, 1, &dbc) || !par_bits(&p, 1, &mw)))
          return nullptr;
-     if (!vtec && !par_bits(&p, 6, &nsat))
+@@ -754,6 +751,17 @@
+ {
+     if (notes)
+         *notes = 0;
++    if (n > 6) {
++        const uint8_t *pl = frame + 3;
++        size_t pn = n - 6;
++        if (pn >= 2 && (((unsigned)pl[0] << 4) | ((unsigned)pl[1] >> 4)) == 4076) {
++            bool ok;
++            json_t *h = igs_header(pl, pn, &ok);
++            if (ok)
++                return wrap("IgsSsr", h);
++            return wrap("Unsupported", json_integer(4076));
++        }
++    }
+     /* MessageFrame::new */
+     const char *err = nullptr;
+     size_t length = 0;
+@@ -777,13 +785,6 @@
+     if (n < 8)
+         return json_string("Empty");
+     uint16_t number = (uint16_t)(((unsigned)frame[3] << 4) | ((unsigned)frame[4] >> 4));
+-    if (number == GC_IGS_SSR_MSG) {
+-        bool ok;
+-        json_t *h = igs_header(frame + 3, length, &ok);
+-        if (ok)
+-            return wrap("IgsSsr", h);
+-        return wrap("Unsupported", json_integer(GC_IGS_SSR_MSG));
+-    }
+     const gc_rr_msg *m = nullptr;
+     for (size_t i = 0; i < sizeof GC_RR_MSGS / sizeof GC_RR_MSGS[0]; i++)
+         if (GC_RR_MSGS[i].number == number)
 diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
 --- a/c_port/src/gc_ssr.c
 +++ b/c_port/src/gc_ssr.c
-@@ -190,20 +190,6 @@ uint8_t gc_update_interval_index(double secs)
+@@ -190,20 +190,6 @@
      return best;
  }
  
@@ -355,7 +400,7 @@ diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
  double gc_ssr_ura_m(uint8_t raw)
  {
      unsigned cls = (raw >> 3) & 7u, value = raw & 7u;
-@@ -235,17 +221,20 @@ static const char *const RTCM_QZS[] = {"1C", "1S", "1L", "2S", "2L", "2X", "5I",
+@@ -235,17 +221,20 @@
  static const char *const RTCM_SBS[] = {"1C", "5I", "5Q", "5X"};
  static const char *const RTCM_BDS[] = {"2I", "2Q", "2X", "6I", "6Q", "6X", "7I", "7Q", "7X"};
  
@@ -387,7 +432,7 @@ diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
  
  #define TAB(a) a, sizeof(a) / sizeof(a[0])
  
-@@ -784,8 +773,6 @@ static int read_body(gc_bitreader *r, gc_ssr_body *b, size_t n_sat, size_t id_bi
+@@ -784,8 +773,6 @@
  }
  
  /* En-tête commun après le numéro (RTCM) ou le sous-type (IGS). */
@@ -396,7 +441,7 @@ diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
  static int read_header_tail(gc_bitreader *r, gc_ssr_header *h, size_t epoch_bits)
  {
      uint64_t v;
-@@ -794,15 +781,16 @@ static int read_header_tail(gc_bitreader *r, gc_ssr_header *h, size_t epoch_bits
+@@ -794,15 +781,16 @@
      RU(4, v);
      h->update_interval = (uint8_t)v;
      if (!gc_br_bool(r, &h->multiple_message)) return GC_NONE;
@@ -416,7 +461,24 @@ diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
      if (h->kind == GC_SSR_PHASE_BIAS) {
          if (!gc_br_bool(r, &h->dispersive_bias_consistency)) return GC_NONE;
          if (!gc_br_bool(r, &h->mw_consistency)) return GC_NONE;
-@@ -1160,12 +1148,11 @@ static int write_header_tail(enc_t *e, const gc_ssr_header *h, bool more, gc_ssr
+@@ -822,15 +810,13 @@
+         uint64_t version, subtype;
+         RU(3, version);
+         RU(8, subtype);
+-        if (version == GC_IGS_SSR_VERSION_EXTENSION ||
+-            gc_igs_ssr_kind((uint8_t)subtype, &h->constellation, &h->kind) != GC_OK)
++        if (gc_igs_ssr_kind((uint8_t)subtype, &h->constellation, &h->kind) != GC_OK)
+             return GC_NONE;
+         h->format.igs = true;
+         h->format.version = (uint8_t)version;
+         h->epoch_is_tod = false;
+         int rc = read_header_tail(r, h, 20);
+         if (rc != GC_OK) return rc;
+-        if (h->epoch_s > GC_IGS_SSR_MAX_EPOCH_S) return GC_NONE;
+     } else {
+         if (gc_rtcm_ssr_kind((uint16_t)t, &h->constellation, &h->kind) != GC_OK) return GC_NONE;
+         h->epoch_is_tod = h->constellation == GC_GLONASS;
+@@ -1162,12 +1148,11 @@
      TRY(header_u(e, h->epoch_s, epoch_bits, "époque"));
      TRY(header_u(e, h->update_interval, 4, "intervalle de mise à jour"));
      gc_bw_bool(&e->w, more);
@@ -431,7 +493,27 @@ diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
      if (kind == GC_SSR_PHASE_BIAS) {
          gc_bw_bool(&e->w, h->has_dispersive_bias_consistency && h->dispersive_bias_consistency);
          gc_bw_bool(&e->w, h->has_mw_consistency && h->mw_consistency);
-@@ -1551,16 +1538,16 @@ int gc_decode_igs_ssr_header(const uint8_t *payload, size_t len, gc_igs_ssr_head
+@@ -1227,8 +1212,6 @@
+     uint8_t subtype;
+     if (gc_igs_ssr_subtype(h->constellation, kind, &subtype) != GC_OK) return unsupported(e);
+     uint8_t version = h->format.igs ? h->format.version : 1;
+-    if (version == GC_IGS_SSR_VERSION_EXTENSION) return fail_hdr(e, "version IGS SSR", version);
+-    if (h->epoch_s > GC_IGS_SSR_MAX_EPOCH_S) return fail_hdr(e, "époque", h->epoch_s);
+     gc_bw_u(&e->w, GC_IGS_SSR_MSG, 12);
+     TRY(header_u(e, version, 3, "version IGS SSR"));
+     gc_bw_u(&e->w, subtype, 8);
+@@ -1546,27 +1529,25 @@
+     RU(12, t);
+     if ((uint16_t)t != GC_IGS_SSR_MSG) return GC_NONE;
+     RU(3, v);
+-    if (v == GC_IGS_SSR_VERSION_EXTENSION) return GC_NONE;
+     h.version = (uint8_t)v;
+     RU(8, v);
+     h.subtype = (uint8_t)v;
+     if (gc_igs_ssr_kind(h.subtype, &h.constellation, &h.kind) != GC_OK) return GC_NONE;
+     RU(20, v);
+-    if (v > GC_IGS_SSR_MAX_EPOCH_S) return GC_NONE;
+     h.epoch_s = (uint32_t)v;
      RU(4, v);
      h.update_interval = (uint8_t)v;
      if (!gc_br_bool(r, &h.multiple_message)) return GC_NONE;

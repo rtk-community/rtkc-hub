@@ -17,6 +17,7 @@
  * de récursion est bornée par les tables (quatre niveaux au plus), jamais par la donnée.
  */
 #include "gnss_codec/gc_rtcm_full.h"
+#include "gnss_codec/gc_ssr.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -708,7 +709,8 @@ static json_t *igs_header(const uint8_t *pl, size_t n, bool *ok)
     gc_par p = {.data = pl, .len = n};
     uint64_t t, version, subtype, epoch, ui, mm, rc = 0, iod, prov, sol, dbc = 0, mw = 0, nsat = 0;
     *ok = false;
-    if (!par_bits(&p, 12, &t) || t != 4076 || !par_bits(&p, 3, &version) || !par_bits(&p, 8, &subtype))
+    if (!par_bits(&p, 12, &t) || t != GC_IGS_SSR_MSG || !par_bits(&p, 3, &version) ||
+        version == GC_IGS_SSR_VERSION_EXTENSION || !par_bits(&p, 8, &subtype))
         return nullptr;
     const char *con = nullptr, *kind;
     bool vtec = false;
@@ -724,7 +726,8 @@ static json_t *igs_header(const uint8_t *pl, size_t n, bool *ok)
     }
     bool orbit = !strcmp(kind, "orbit") || !strcmp(kind, "orbit_clock");
     bool phase = !strcmp(kind, "phase_bias");
-    if (!par_bits(&p, 20, &epoch) || !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
+    if (!par_bits(&p, 20, &epoch) || epoch > GC_IGS_SSR_MAX_EPOCH_S ||
+        !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
         return nullptr;
     if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
         return nullptr;
@@ -751,17 +754,6 @@ json_t *gc_decode_full_json(const uint8_t *frame, size_t n, int *notes)
 {
     if (notes)
         *notes = 0;
-    if (n > 6) {
-        const uint8_t *pl = frame + 3;
-        size_t pn = n - 6;
-        if (pn >= 2 && (((unsigned)pl[0] << 4) | ((unsigned)pl[1] >> 4)) == 4076) {
-            bool ok;
-            json_t *h = igs_header(pl, pn, &ok);
-            if (ok)
-                return wrap("IgsSsr", h);
-            return wrap("Unsupported", json_integer(4076));
-        }
-    }
     /* MessageFrame::new */
     const char *err = nullptr;
     size_t length = 0;
@@ -785,6 +777,13 @@ json_t *gc_decode_full_json(const uint8_t *frame, size_t n, int *notes)
     if (n < 8)
         return json_string("Empty");
     uint16_t number = (uint16_t)(((unsigned)frame[3] << 4) | ((unsigned)frame[4] >> 4));
+    if (number == GC_IGS_SSR_MSG) {
+        bool ok;
+        json_t *h = igs_header(frame + 3, length, &ok);
+        if (ok)
+            return wrap("IgsSsr", h);
+        return wrap("Unsupported", json_integer(GC_IGS_SSR_MSG));
+    }
     const gc_rr_msg *m = nullptr;
     for (size_t i = 0; i < sizeof GC_RR_MSGS / sizeof GC_RR_MSGS[0]; i++)
         if (GC_RR_MSGS[i].number == number)
