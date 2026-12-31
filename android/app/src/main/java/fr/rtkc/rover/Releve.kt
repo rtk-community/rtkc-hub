@@ -213,9 +213,20 @@ object Releve {
         return if (n.isNotEmpty() && n[0].isDigit()) "c_$n".take(40) else n
     }
 
+    val formatsExport = listOf(
+        "geojson" to "GeoJSON · géométrie et attributs",
+        "csv" to "CSV · tableau",
+        "kml" to "KML · visualisation",
+        "dxf" to "DXF · Lambert-93 en mètres",
+    )
+
     /** Type MIME du fichier proposé à l'enregistrement. */
-    fun mimeExport(format: String): String =
-        if (format == "csv") "text/csv" else "application/geo+json"
+    fun mimeExport(format: String): String = when (format) {
+        "csv" -> "text/csv"
+        "kml" -> "application/vnd.google-earth.kml+xml"
+        "dxf" -> "image/vnd.dxf"
+        else -> "application/geo+json"
+    }
 
     fun nomGeoPackage(horodatage: Date): String {
         val f = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT)

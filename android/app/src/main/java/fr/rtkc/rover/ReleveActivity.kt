@@ -735,15 +735,35 @@ class ReleveActivity : Activity() {
     }
 
     private fun moreMenu() {
-        val items = arrayOf("Exporter la couche (GeoJSON)", "Exporter la couche (CSV)", "Copier le projet (GeoPackage)", "Règles de mesure et hauteur d'instrument")
+        val items = arrayOf("Exporter la couche…", "Copier le projet (GeoPackage)", "Règles de mesure et hauteur d'instrument")
         AlertDialog.Builder(this)
             .setItems(items) { _, i ->
                 when (i) {
-                    0 -> exportLayer("geojson")
-                    1 -> exportLayer("csv")
-                    2 -> exportProject()
-                    3 -> rulesDialog()
-                    else -> {}
+                    0 -> choisirExport()
+                    1 -> exportProject()
+                    2 -> rulesDialog()
+                }
+            }
+            .show()
+    }
+
+    private fun choisirExport() {
+        val couche = currentLayer() ?: return toast("aucune couche")
+        val formats = Releve.formatsExport
+        AlertDialog.Builder(this)
+            .setTitle("Exporter « ${couche.getString("nom")} »")
+            .setItems(formats.map { it.second }.toTypedArray()) { _, i ->
+                val format = formats[i].first
+                if (format == "kml" || format == "dxf") {
+                    AlertDialog.Builder(this)
+                        .setTitle("Géométrie uniquement")
+                        .setMessage("Les attributs et photos restent dans le projet. " +
+                            "Le fichier utilise l’altitude du premier sommet pour tout l’objet, ou zéro si elle manque.")
+                        .setPositiveButton("Exporter") { _, _ -> exportLayer(format) }
+                        .setNegativeButton("Annuler", null)
+                        .show()
+                } else {
+                    exportLayer(format)
                 }
             }
             .show()
@@ -773,6 +793,7 @@ class ReleveActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(i, EXPORT)
         } catch (e: Exception) {
+            pendingExport = null
             toast("aucune application pour enregistrer le fichier")
         }
     }
@@ -781,11 +802,14 @@ class ReleveActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        val uri: Uri = data?.data ?: return
-        if (requestCode != EXPORT || resultCode != RESULT_OK) return
+        if (requestCode != EXPORT) return
         val what = pendingExport?.second ?: return
+        pendingExport = null
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return toast("destination indisponible")
         try {
-            contentResolver.openOutputStream(uri)?.use { out ->
+            val stream = contentResolver.openOutputStream(uri) ?: return toast("écriture impossible")
+            stream.use { out ->
                 when (what) {
                     is String -> out.write(what.toByteArray())
                     is java.io.File -> what.inputStream().use { it.copyTo(out) }
@@ -796,7 +820,6 @@ class ReleveActivity : Activity() {
         } catch (e: Exception) {
             toast("export impossible : ${e.message}")
         }
-        pendingExport = null
     }
 
     private fun rulesDialog() {
