@@ -564,11 +564,16 @@
   function resume(t, d, l) {
     var f = d.liste.filter(frais), geo = f.filter(function (b) { return num(b.n_geo) > 0; });
     var cad = f.map(function (b) { return num(b.cadence_s); }).filter(function (v) { return v !== null; }).sort(function (a, b) { return a - b; });
+    var milieu = Math.floor(cad.length / 2), mediane = "—";
+    if (cad.length) {
+      var secondes = cad.length % 2 ? cad[milieu] : (cad[milieu - 1] + cad[milieu]) / 2;
+      mediane = VB.nb(secondes, 2, l) + " s · " + t.basesN(cad.length, VB.nb(cad.length, 0, l));
+    }
     var demo = enDemo(d), non = d.liste.filter(function (b) { return !b.followed; }).length;
     return '<section class="p c12">' + tete("check", t.resume, "") +
       VB.kv(t.recentes, demo ? "—" : VB.nb(f.length, 0, l)) + VB.kv(t.cielDispo, demo ? "—" : VB.nb(geo.length, 0, l)) +
       VB.kv(t.ephAutres, demo ? "—" : VB.nb(sansEph(d.liste), 0, l) + " · " + t.sansEphFlux) +
-      VB.kv(t.cadMed, cad.length ? VB.nb(cad[cad.length >> 1], 2, l) + " s" : "—") +
+      VB.kv(t.cadMed, mediane) +
       VB.kv(t.aRegarder, demo ? "—" : VB.nb(d.liste.filter(aRegarder).length, 0, l)) +
       (non ? note(t.nonSuivies(VB.nb(non, 0, l), operateur(d.me))) : "") + "</section>";
   }
