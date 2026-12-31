@@ -12,6 +12,7 @@
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
 - Vigie, Signal. Le tableau RTCM donne la part des bases observées pour chaque type de message.
+- Vigie, Signal. Pour la base choisie, une ligne compare les 3 dernières minutes aux 9 précédentes : bande qui n’est plus reçue, beaucoup moins de mesures, position annoncée à vérifier, messages abîmés. Sans relevé complet et récent, elle le dit.
 - Clients Python et JavaScript. Le type RTCM n’est lu que sur une trame complète ; le CRC est calculé par table. En Python, l’attente d’un fichier RINEX respecte le délai demandé. En JavaScript, les trames reçues en morceaux ne sont plus recopiées à chaque fragment.
 - Rovers. La dispersion d’une piste qui franchit la longitude 180° est juste.
 - Vigie, Rapports de qualité. Filtre des bases par critère en échec ou sans conclusion.
@@ -150,7 +151,6 @@
 - Courriel du Hub. Avec un mot de passe dans `SMTP_URL`, l’envoi vers un serveur distant exige maintenant le chiffrement. Vérifiez `SMTP_URL` dans `.env` : écrivez `?tls=required` à la fin, ou employez `smtps://…:465`. **Si vos courriels ne partent plus**, la raison est dans `docker compose logs backoffice` et la marche à suivre dans `docs/exploitation/securite-par-defaut.md`, § 5. Un serveur de votre réseau qui ne sait pas chiffrer : `?tls=none`.
 - Page Serveur. Pour un service qui répond mal ou redémarre trop souvent, la commande proposée est `docker compose restart`.
 - Hub. L’image sépare les symboles de débogage et permet de conserver une archive privée par construction et par architecture pour relire un arrêt.
-
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Bases. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
