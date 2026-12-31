@@ -194,7 +194,9 @@ internal class PhotosReleve(private val activite: Activity) {
     }
 
     private fun <T> base(projet: File, lire: (SQLiteDatabase) -> T): T =
-        SQLiteDatabase.openDatabase(projet.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use(lire)
+        synchronized(Releve.verrou) {
+            SQLiteDatabase.openDatabase(projet.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use(lire)
+        }
 
     private fun afficher(titre: String, photo: Bitmap) {
         val image = ImageView(activite).apply {

@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Application Android (en développement). Un relevé interrompu se reprend. Les objets se choisissent sur la carte et leurs attributs se corrigent. S’ajoutent des photos par objet, des projets séparés, des modèles de couches, un fond de carte MBTiles hors ligne et des sommets relevés par distance ou par intervalle.
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).

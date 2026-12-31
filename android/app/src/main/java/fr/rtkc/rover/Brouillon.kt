@@ -28,6 +28,8 @@ data class Brouillon(val conditions: Conditions, val mesures: JSONArray, private
 
     fun ecrire(fichier: File, couche: JSONObject) {
         val contenu = texte(couche).toByteArray()
+        // Les anciens Android ne créent qu’un seul niveau de dossier.
+        fichier.parentFile?.mkdirs()
         val f = AtomicFile(fichier)
         val out = f.startWrite()
         try {

@@ -105,28 +105,30 @@ object EditionAttributs {
     fun enregistrer(fichier: File, couche: String, fid: Long, valeurs: List<Changement>) {
         val modification = requete(couche, fid, valeurs) ?: return
         val options = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
-        SQLiteDatabase.openDatabase(fichier.path, null, options).use { db ->
-            db.beginTransactionNonExclusive()
-            try {
-                val reconnue = db.rawQuery(
-                    "SELECT 1 FROM gpkg_contents JOIN releve_couches ON nom = table_name " +
-                        "WHERE table_name = ? AND data_type = 'features'",
-                    arrayOf(couche),
-                ).use { it.moveToFirst() }
-                check(reconnue) { "Cette couche n’est plus disponible" }
-                db.compileStatement(modification.sql).use { requete ->
-                    modification.parametres.forEachIndexed { i, valeur -> requete.lier(i + 1, valeur) }
-                    check(requete.executeUpdateDelete() == 1) {
-                        "L’objet a changé ou a été supprimé. Rouvrez sa fiche."
+        synchronized(Releve.verrou) {
+            SQLiteDatabase.openDatabase(fichier.path, null, options).use { db ->
+                db.beginTransactionNonExclusive()
+                try {
+                    val reconnue = db.rawQuery(
+                        "SELECT 1 FROM gpkg_contents JOIN releve_couches ON nom = table_name " +
+                            "WHERE table_name = ? AND data_type = 'features'",
+                        arrayOf(couche),
+                    ).use { it.moveToFirst() }
+                    check(reconnue) { "Cette couche n’est plus disponible" }
+                    db.compileStatement(modification.sql).use { requete ->
+                        modification.parametres.forEachIndexed { i, valeur -> requete.lier(i + 1, valeur) }
+                        check(requete.executeUpdateDelete() == 1) {
+                            "L’objet a changé ou a été supprimé. Rouvrez sa fiche."
+                        }
                     }
+                    db.execSQL(
+                        "UPDATE gpkg_contents SET last_change = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE table_name = ?",
+                        arrayOf(couche),
+                    )
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
                 }
-                db.execSQL(
-                    "UPDATE gpkg_contents SET last_change = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE table_name = ?",
-                    arrayOf(couche),
-                )
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
         }
     }
