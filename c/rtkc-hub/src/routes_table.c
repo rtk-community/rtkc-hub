@@ -250,6 +250,8 @@ void mh_h_c_seul_rover_self_password(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_service_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_service_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_sw(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_import(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_export(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_usage_csv(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_usage_daily_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_usage_daily_put(mh_ctx *c) __attribute__((weak));
@@ -1083,6 +1085,8 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/rover-accounts/{id}/connections", mh_h_c_seul_rover_accounts_connections, 0, "c_seul::rover_accounts_connections"},
 	{"GET", "/api/v1/rover-access/journal", mh_h_c_seul_rover_journal_get, 0, "c_seul::rover_journal_get"},
 	{"PUT", "/api/v1/rover-access/journal", mh_h_c_seul_rover_journal_put, 0, "c_seul::rover_journal_put"},
+	{"POST", "/api/v1/rover-access/import", mh_h_c_seul_rover_import, 0, "c_seul::rover_import"},
+	{"GET", "/api/v1/rover-access/accounts.csv", mh_h_c_seul_rover_export, 0, "c_seul::rover_export"},
 	{"GET", "/api/v1/rover-access/usage.csv", mh_h_c_seul_rover_usage_csv, 0, "c_seul::rover_usage_csv"},
 	{"GET", "/api/v1/rover-access/usage-daily", mh_h_c_seul_rover_usage_daily_get, 0, "c_seul::rover_usage_daily_get"},
 	{"PUT", "/api/v1/rover-access/usage-daily", mh_h_c_seul_rover_usage_daily_put, 0, "c_seul::rover_usage_daily_put"},

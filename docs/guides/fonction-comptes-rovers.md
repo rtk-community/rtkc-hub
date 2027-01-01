@@ -21,6 +21,34 @@ servent à le reconnaître (sa session, ses événements), pas à refuser les au
 Source : `c/rtkc-hub/src/rovers_comptes.h`, `c/rtkc-hub/src/routes_rovers_comptes.c`,
 `docs/manuel/fr/manuel.md`.
 
+## Reprendre une liste de comptes
+
+Dans **Rovers → Comptes NTRIP**, un administrateur peut exporter les comptes ou
+choisir **Importer un CSV**. L'export ne contient ni mot de passe ni empreinte.
+Il comprend aussi les comptes suspendus et expirés. Gardez-le en lieu sûr.
+
+Téléchargez le modèle. Le fichier est du texte UTF-8 séparé par des virgules.
+Gardez cet en-tête et une ligne par compte, de 1 à 500 lignes par fichier.
+
+```csv
+username,max_sessions,mounts,expires_at,suspended
+rover01,1,BASE1|BASE2,,false
+```
+
+- L'identifiant doit être nouveau. Les comptes existants ne sont jamais remplacés.
+- Indiquez de 1 à 1 000 connexions simultanées, ou −1 sans limite (écrire `-1`).
+- Séparez les points de montage par `|`. L'astérisque `*` donne accès à toutes les bases.
+- La date de fin est une date future en UTC, par exemple `2030-10-12T18:00:00Z`,
+  ou une case vide si le compte n'a pas de fin. Revoyez les comptes déjà expirés
+  avant de les inclure dans un import.
+- Écrivez `true` pour garder le compte suspendu ou `false` pour l'activer.
+
+L'aperçu affiche les numéros de ligne à corriger. Une seule ligne refusée bloque
+le lot. Si un nom est pris entre l'aperçu et la confirmation, l'import est annulé.
+Après confirmation, téléchargez les nouveaux accès une seule fois. Remettez à
+chaque titulaire ses propres accès par un moyen sûr. Si le téléchargement n'a
+pas abouti, vérifiez les comptes présents avant de renouveler leurs mots de passe.
+
 ## 2. Mettre en place des comptes
 
 1. **Nouveau compte** : un identifiant (1 à 64 lettres, chiffres ou `. _ @ + -`), un mot de passe

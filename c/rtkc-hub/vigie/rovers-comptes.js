@@ -219,7 +219,9 @@
       [["", L(lg, "tous", "all")], ["active", L(lg, "actifs", "active")], ["suspended", L(lg, "suspendus", "suspended")], ["expired", L(lg, "expirés", "expired")]].map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === st.etat ? " selected" : "") + ">" + o[1] + "</option>";
       }).join("") + "</select>") + "</div></div>";
-    corps.push(VR.card("user", L(lg, "Comptes", "Accounts"), null, totaux + filtres + '<div id="rc-liste">' + liste(lg, li) + "</div>" +
+    var transferts = ad ? rangee(VR.btn(L(lg, "Importer un CSV", "Import CSV"), null, false, ' data-rc="import"') +
+      VR.btn(L(lg, "Exporter les comptes", "Export accounts"), "down", false, ' data-rc="export"')) : "";
+    corps.push(VR.card("user", L(lg, "Comptes", "Accounts"), null, totaux + transferts + filtres + '<div id="rc-liste">' + liste(lg, li) + "</div>" +
       note(L(lg, "Données gardées : l’identifiant, l’empreinte du mot de passe (jamais le mot de passe), les droits, le plafond de connexions et les dates. Aucune position. Le service reste gratuit : un compte ne sert qu’à l’accès.",
         "Data kept: the login, the password hash (never the password), the rights, the connection cap and the dates. No position. The service stays free: an account is only for access.")), "c12"));
     // Journal des connexions.
@@ -646,6 +648,128 @@
       });
     }
   }
+  function telechargerTableau(blob, nom) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nom;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+  }
+  var enteteCsv = "username,max_sessions,mounts,expires_at,suspended";
+  function tableau(texte) { return new Blob([texte], { type: "text/csv;charset=utf-8" }); }
+  function causeCsv(code, lg) {
+    var mots = {
+      username: ["identifiant incorrect ou réservé", "invalid or reserved login"],
+      sessions: ["indiquez de 1 à 1 000 connexions ou −1", "enter 1 to 1,000 sessions or −1"],
+      mounts: ["vérifiez les points de montage", "check the mountpoints"],
+      expires: ["indiquez une date future en UTC ou laissez vide", "enter a future UTC date or leave blank"],
+      suspended: ["indiquez true ou false", "enter true or false"],
+      exists: ["compte déjà présent", "account already exists"],
+      duplicate: ["identifiant en double", "duplicate login"]
+    };
+    var ligne = mots[code] || ["cinq colonnes attendues", "expected five columns"];
+    return L(lg, ligne[0], ligne[1]);
+  }
+  function retraitCsv(o, lg, r) {
+    var comptes = r.accounts;
+    var avertir = L(lg, "Les mots de passe sont disponibles une seule fois. Gardez le fichier en lieu sûr et remettez à chacun ses seuls accès.",
+      "Passwords are available once. Keep the file safe and give each person only their own sign-in details.");
+    st.message = applique(r, L(lg, "Comptes créés.", "Accounts created."), lg);
+    VR.ouvrir('<h2 id="dlgT">' + L(lg, "Remettre les accès", "Hand out logins") + "</h2>" +
+      st.message + "<p>" + avertir + '</p><div class="pied">' + VR.btn(L(lg, "Fermer", "Close"), null, false, " data-fermer") +
+      VR.btn(L(lg, "Télécharger les accès", "Download logins"), "down", true, " data-retrait-csv data-ok") + "</div>", function (d) {
+      d.querySelector("[data-retrait-csv]").addEventListener("click", function () {
+        if (!comptes.length) return;
+        var texte = comptes.map(function (x) {
+          return '"' + (/^[=+@-]/.test(x.username) ? "'" : "") + x.username + '","' + x.password + '"';
+        }).join("\r\n");
+        telechargerTableau(tableau("username,password\r\n" + texte + "\r\n"), "acces-rovers.csv");
+        comptes.length = 0;
+        this.disabled = true;
+        this.textContent = L(lg, "Téléchargement demandé", "Download requested");
+      });
+    });
+    o.rafraichir();
+  }
+  function importerCsv(o, lg) {
+    var titre = L(lg, "Importer des comptes", "Import accounts");
+    var aide = L(lg, "Choisissez un CSV de 1 à 500 comptes. Le Hub vérifie toutes les lignes avant la création et garde les comptes existants.",
+      "Choose a CSV with 1 to 500 accounts. The Hub checks every row before creating accounts and keeps existing ones.");
+    var exemple = enteteCsv + "\r\nrover01,1,BASE1|BASE2,,false\r\n";
+    VR.ouvrir('<h2 id="dlgT">' + titre + '</h2><p>' + aide + '</p>' +
+      rangee(VR.btn(L(lg, "Télécharger un modèle", "Download template"), "down", false, " data-modele-csv")) +
+      '<label class="rc-fichier">' + L(lg, "Fichier CSV", "CSV file") + '<input type="file" accept=".csv,text/csv"></label>' +
+      '<div class="rc-apercu" role="status" aria-live="polite"></div><div class="pied">' +
+      VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") +
+      VR.btn(L(lg, "Créer les comptes", "Create accounts"), null, true, " disabled data-creer-csv") + "</div>",
+      function (d) {
+        var f = d.querySelector("input"), creer = d.querySelector("[data-creer-csv]"), annuler = d.querySelector("[data-fermer]");
+        var sortie = d.querySelector(".rc-apercu"), lot = null, numero = 0, enCours = false;
+        function dire(texte) { sortie.textContent = texte; }
+        function envoyer(rows, apply) {
+          return o.api("/api/v1/rover-access/import", { methode:"POST", corps:{ rows:rows, apply:apply } });
+        }
+        d.querySelector("[data-modele-csv]").onclick = function () { telechargerTableau(tableau(exemple), "modele-rovers.csv"); };
+        f.onchange = async function () {
+          var lecture = ++numero, fichier = f.files[0];
+          lot = null;
+          creer.disabled = true;
+          dire("");
+          if (!fichier) return;
+          var refus = L(lg, "Vérifiez le modèle, le format UTF-8 et la limite de 500 lignes et 240 Kio.",
+            "Check the template, UTF-8 format and the limit of 500 rows and 240 KiB.");
+          if (fichier.size > 240 * 1024) { dire(refus); return; }
+          dire(L(lg, "Vérification du fichier…", "Checking file…"));
+          try {
+            var texte = new TextDecoder("utf-8", {fatal:true}).decode(await fichier.arrayBuffer());
+            if (lecture !== numero) return;
+            var lignes = texte.replace(/\r?\n$/, "").split(/\r?\n/);
+            if (lignes.shift() !== enteteCsv || !lignes.length || lignes.length > 500) { dire(refus); return; }
+            var apercu = await envoyer(lignes, false);
+            if (lecture !== numero || !d.isConnected) return;
+            if (!apercu || !Array.isArray(apercu.errors) || apercu.valid + apercu.errors.length !== lignes.length) { dire(refus); return; }
+            var bilan = '<strong>' + apercu.valid + ' / ' + lignes.length + ' ' + L(lg, "lignes valides", "valid rows") + '</strong>';
+            if (apercu.errors.length) {
+              sortie.innerHTML = bilan + '<p>' + L(lg, "Corrigez ces lignes et choisissez à nouveau le fichier. Aucun compte créé.",
+                "Correct these rows and select the file again. No accounts created.") + '</p><ul>' +
+                apercu.errors.map(function (x) {
+                  return '<li data-erreur-csv>' + L(lg, "Ligne ", "Row ") + Number(x.line) + ' · ' + causeCsv(x.code, lg) + '</li>';
+                }).join("") + '</ul>';
+              return;
+            }
+            sortie.innerHTML = bilan + '<p>' + L(lg, "Un nouveau mot de passe par compte, à télécharger une seule fois après confirmation.",
+              "One new password per account, available for download once after confirmation.") + '</p><details><summary>' +
+              L(lg, "Relire les lignes", "Review rows") + '</summary><ul>' +
+              lignes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></details>';
+            lot = lignes;
+            creer.disabled = false;
+          } catch (e) {
+            if (lecture === numero) dire(e instanceof TypeError ? refus : VR.erreur(e, lg));
+          }
+        };
+        function attendre(ev) {
+          if (enCours && (ev.key === "Escape" || ev.target === d)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+        }
+        d.addEventListener("click", attendre, true);
+        d.addEventListener("keydown", attendre, true);
+        creer.onclick = function () {
+          if (!lot || enCours) return;
+          f.disabled = annuler.disabled = creer.disabled = enCours = true;
+          dire(L(lg, "Création en cours. Gardez la page ouverte.", "Creating accounts. Keep this page open."));
+          envoyer(lot, true).then(function (r) {
+            enCours = false;
+            retraitCsv(o, lg, r);
+          }, function () {
+            lot = null;
+            f.value = "";
+            annuler.disabled = f.disabled = enCours = false;
+            dire(L(lg, "Création non confirmée. Relisez la liste des comptes avant de recommencer.",
+              "Creation not confirmed. Check the list of accounts before retrying."));
+          });
+        };
+      });
+  }
   function csv(o, lg, jours, bt) {
     var n = Math.min(730, Math.max(1, Number(jours) || 7));
     bt.disabled = true;
@@ -666,6 +790,16 @@
 
   function agir(o, lg, main, act, id, el) {
     var champ = function (i) { return main.querySelector("#" + i); };
+    if (act === "import" && admin()) { importerCsv(o, lg); return; }
+    if (act === "export" && admin()) {
+      el.disabled = true;
+      fetch("/api/v1/rover-access/accounts.csv", { credentials:"same-origin", cache:"no-store" }).then(function (r) {
+        if (!r.ok || !(r.headers.get("content-type") || "").startsWith("text/csv")) throw new Error("HTTP " + r.status);
+        return r.blob();
+      }).then(function (f) { telechargerTableau(f, "comptes-rovers.csv"); el.disabled = false; },
+        function (e) { el.disabled = false; st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
+      return;
+    }
     if (act === "nouveau") { nouveau(o, lg); return; }
     if (act === "ouvrir" || act === "fermer") { aller(o,act === "ouvrir" ? id : ""); return; }
     if (act === "csv") { csv(o, lg, el.getAttribute("data-jours"), el); return; }
