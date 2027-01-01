@@ -268,6 +268,9 @@ void mh_h_c_seul_securite_csp_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_securite_csp_rapport(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_securite_csp_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_history(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_positions_calculees(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_position_calculee(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_position_calculee_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_station_demande_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_station_demande_moyenne_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_stats_availability(mh_ctx *c) __attribute__((weak));
@@ -1120,6 +1123,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/bases/{mp}/survey-requests", mh_h_c_seul_bases_demandes_moyenne, 0, "c_seul::bases_demandes_moyenne"},
 	{"POST", "/api/v1/survey-requests/{id}/accept", mh_h_c_seul_demandes_moyenne_accepter, 0, "c_seul::demandes_moyenne_accepter"},
 	{"POST", "/api/v1/survey-requests/{id}/refuse", mh_h_c_seul_demandes_moyenne_refuser, 0, "c_seul::demandes_moyenne_refuser"},
+	/* Position calculée par la Station (src/routes_position_calculee.c, table station_computed_positions). */
+	{"POST", "/api/v1/station/computed-position", mh_h_c_seul_station_position_calculee, 0, "c_seul::station_position_calculee"},
+	{"GET", "/api/v1/station/computed-position", mh_h_c_seul_station_position_calculee_lire, 0, "c_seul::station_position_calculee_lire"},
+	{"GET", "/api/v1/bases/{mp}/computed-positions", mh_h_c_seul_bases_positions_calculees, 0, "c_seul::bases_positions_calculees"},
 	/* Fond de carte OpenFreeMap des cartes de Vigie (src/routes_fond_carte.c, réglage « vigie:fond_carte »,
 	 * éteint par défaut) : le hub sert le style, les tuiles et les polices depuis son cache. */
 	{"GET", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_lire, 0, "c_seul::fond_carte_reglage_lire"},

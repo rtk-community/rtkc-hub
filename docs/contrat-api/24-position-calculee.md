@@ -83,6 +83,9 @@ Portée `status:read`. Le dernier `applied` de la base. **Aucune coordonnée.**
 éprouvés. La Station traite toute valeur de `check` qu'elle ne connaît pas comme « pas de verdict », sans
 erreur.
 `reason` (avec `not_checkable`) : `no_neighbour`, `neighbour_unverified`, `frame_unsupported`, `too_far`.
+Le contrôle a lieu 10 minutes après l'envoi au plus tôt. La réponse porte aussi l'enveloppe des stations
+(document 4). Le fichier de seuils est donné au hub par `MH_SEUILS_SURVEILLANCE` (chemin absolu).
+
 `reference_mismatch` : 10 minutes après l'envoi, la 1005 reçue diffère de plus de 1 cm de la position
 envoyée. Rien reçu : `{"check": null}`.
 
