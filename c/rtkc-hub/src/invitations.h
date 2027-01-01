@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Invitations de comptes, PROPRES AU HUB C (décision du propriétaire du 16/12) : cœur pur, sans
+ * Invitations de comptes, PROPRES AU HUB C : cœur pur, sans
  * base ni réseau (routes : routes_systeme_c.c).
  *
  * Un administrateur invite un identifiant avec un rôle ; le hub tire un jeton (40 caractères,

@@ -404,7 +404,7 @@
    "selecteur": "main > div.g > section.p:nth-child(2) > div.fg.fg2 > div.fd:nth-child(5)",
    "critere": "C1",
    "raison": "case « Adresse de contact » : le hub donne une aide pour cette case (« Une adresse de courriel lue par l’organisation. », GET /api/v1/legal, fields[contact].help, src/legal.c), la page l’affiche comme pour les autres cases ; la maquette n’en montre pas",
-   "decision": "décision D6 du propriétaire, 16/12/2026 (textes réels du hub) ; maquette incohérente (aide montrée pour « Nom de l’organisation », pas pour celle-ci), D7"
+   "decision": "écart voulu (textes réels du hub) ; maquette incohérente (aide montrée pour « Nom de l’organisation », pas pour celle-ci), D7"
   }
  ]
 }

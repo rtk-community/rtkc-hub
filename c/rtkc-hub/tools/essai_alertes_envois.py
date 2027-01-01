@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-"""Historique des envois des notifications d'alerte (hub C seulement ; décision du propriétaire du
-16/12/2026 : « oui garde l'historique avec purge auto au bout d'un certain moment configurable »).
+"""Historique des envois des notifications d'alerte (hub C seulement).
 
 Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1, avec son mh-poller et un
 faux webhook local (ALERT_WEBHOOK_URL) qui répond 200 puis 500 à la demande. Rien ne sort de la

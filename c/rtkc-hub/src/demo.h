@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Mode démonstration du hub, PROPRE AU HUB C (décision du propriétaire du 21/12/2026) : tant qu'un
+ * Mode démonstration du hub, PROPRE AU HUB C : tant qu'un
  * hub n'a aucune vraie base ni aucun caster public, Vigie montre des bases et des rovers FICTIFS,
  * pour faire voir à quoi ressemble un vrai réseau (carte des bases, carte des rovers, tri par
  * altitude et par vitesse, statistiques).

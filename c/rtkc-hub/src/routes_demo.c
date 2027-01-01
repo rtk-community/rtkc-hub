@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Mode démonstration du hub, PROPRE AU HUB C (décision du propriétaire du 21/12/2026 ; données
+ * Mode démonstration du hub, PROPRE AU HUB C (données
  * fictives : demo.h). Le hub Rust ne le connaît pas.
  *
  *   GET /api/v1/demo/settings   tout compte connecté : réglage, et si le mode montre quelque chose

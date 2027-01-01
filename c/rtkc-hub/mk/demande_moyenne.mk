@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Demande de nouvelle moyenne par la Station (décision du propriétaire du 17/12/2026, contrat
+# Demande de nouvelle moyenne par la Station (contrat
 # docs/contrat-api/23-demande-moyenne.md), PROPRE AU HUB C : la Station demande, l'opérateur
 # accepte (lance le levé de 24 h) ou refuse. Table base_survey_requests (migration 0162).
 DM_PUR = src/demande_moyenne.c

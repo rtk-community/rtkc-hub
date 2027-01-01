@@ -6,7 +6,7 @@
  * gardé, et aucune phase sans longueur d'onde connue. Puis la veille lit
  * quelques époques ainsi abîmées. La base centrale porte un Doppler cohérent avec sa phase (le simulateur n'en donne
  * pas), que l'entrée peut aussi abîmer ou retirer : le contrôle Doppler de la veille, qui retire le tremblement commun
- * d'une base à horloge libre (08/12/2026), est ainsi fuzzé. */
+ * d'une base à horloge libre, est ainsi fuzzé. */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -15,7 +15,7 @@ import os
 import sys
 import time
 
-# Aucun écart toléré : tout refus du client fait échouer l'essai (revue du 1/11). Seul cas
+# Aucun écart toléré : tout refus du client fait échouer l'essai. Seul cas
 # rejoué : `hub_position_generation` quand l'état et le contrôle de position ont été lus de part et
 # d'autre d'un changement de génération ; on relit alors un état frais puis le contrôle, avec un
 # client neuf (le client respecte ses cadences), et un second refus est un échec.

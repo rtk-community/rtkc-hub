@@ -1,5 +1,4 @@
-// RTKC Rover, application web : liaisons avec le récepteur GNSS. Mêmes choix que GNSS Master
-// (USB, Bluetooth classique, Bluetooth basse consommation), dans le navigateur :
+// RTKC Rover, application web : liaisons avec le récepteur GNSS. (USB, Bluetooth classique, Bluetooth basse consommation), dans le navigateur :
 //
 // - USB par câble OTG sur Android : WebUSB, avec les pilotes des adaptateurs courants des récepteurs
 //   (CDC-ACM : u-blox F9P en USB natif, WCH CH343 et CH9102, ESP32-S3 ; Silicon Labs CP210x ;
@@ -537,7 +536,7 @@
     };
   }
 
-  /** Liaisons proposées, comme dans GNSS Master, avec la raison quand l'une est impossible ici. */
+  /** Liaisons proposées, avec la raison quand l'une est impossible ici. */
   function linkKinds(pf) {
     const k = [];
     if (pf.android) {
