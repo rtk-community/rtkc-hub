@@ -559,5 +559,19 @@ class Installation(unittest.TestCase):
             self.assertRegex(texte, r'systemctl enable --now [^\n]*rtkc-hub-veille\.timer', script)
 
 
+class PortDuCourriel(unittest.TestCase):
+    """Sans port dans SMTP_URL, la veille vise le même que le hub (c/rtkc-hub/src/mail.c)."""
+
+    def test_ports(self):
+        for url, attendu, classe in (('smtp://relais.invalid?tls=required', 587, 'SMTP'),
+                                     ('smtp://relais.invalid?tls=opportunistic', 587, 'SMTP'),
+                                     ('smtp://relais.invalid', 25, 'SMTP'), ('smtps://relais.invalid', 465, 'SMTP_SSL'),
+                                     ('smtp://relais.invalid:2525?tls=required', 2525, 'SMTP')):
+            with mock.patch.object(veille.smtplib, classe) as relais:
+                relais.return_value.send_message.return_value = {}
+                veille.courriel({'SMTP_URL': url, 'SMTP_FROM': 'hub@reseau.invalid',
+                                 'ALERT_WATCH_EMAIL': 'veille@reseau.invalid'}, 'essai')
+                self.assertEqual(relais.call_args.args[:2], ('relais.invalid', attendu), url)
+
 if __name__ == '__main__':
     unittest.main()

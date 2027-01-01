@@ -228,7 +228,9 @@ def courriel(env, texte):
     else:
         if tls == ['none'] and not local:
             return False
-        serveur = smtplib.SMTP(url.hostname, url.port or 25, timeout=DELAI_ENVOI_S)
+        # Mêmes ports par défaut que le hub quand l'adresse n'en donne pas.
+        port = url.port or (25 if options.get('tls') in (None, ['none']) else 587)
+        serveur = smtplib.SMTP(url.hostname, port, timeout=DELAI_ENVOI_S)
     try:
         # En dehors de la boucle locale, exiger un transport chiffré même si le relais
         # n'annonce pas STARTTLS. Ne pas réessayer en clair.
