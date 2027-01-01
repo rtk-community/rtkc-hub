@@ -60,7 +60,7 @@ static void sb_uint(sbuf *b, unsigned long long v, int width)
     sb_put(b, tmp, (size_t)n);
 }
 
-int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out_len)
+static int build_gga(const gc_gga_fields *g, const gc_gga_observed *obs, char *out, size_t cap, size_t *out_len)
 {
     if (!g || (!out && cap)) return GC_ERR_NULL;
     double lat_deg, lat_min, lon_deg, lon_min;
@@ -71,9 +71,11 @@ int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out
     char body[4096];
     sbuf b = {body, sizeof body, 0};
     sb_str(&b, "GPGGA,");
-    sb_uint(&b, g->utc_h, 2);
-    sb_uint(&b, g->utc_m, 2);
-    sb_fixed(&b, g->utc_s, 2, 5, true);
+    if (!obs || obs->has_utc) {
+        sb_uint(&b, g->utc_h, 2);
+        sb_uint(&b, g->utc_m, 2);
+        sb_fixed(&b, g->utc_s, 2, 5, true);
+    }
     sb_str(&b, ",");
     sb_uint(&b, gc_f64_as_u32(lat_deg), 2);
     sb_fixed(&b, lat_min, 7, 10, true);
@@ -83,18 +85,22 @@ int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out
     sb_str(&b, g->lon >= 0.0 ? ",E," : ",W,");
     sb_uint(&b, g->quality, 0);
     sb_str(&b, ",");
-    sb_uint(&b, g->nsats, 2);
+    if (!obs || obs->has_nsats) sb_uint(&b, g->nsats, 2);
     sb_str(&b, ",");
-    sb_fixed(&b, g->hdop, 1, 0, false);
+    if (!obs || obs->has_hdop) sb_fixed(&b, g->hdop, obs ? 2 : 1, 0, false);
     sb_str(&b, ",");
-    sb_fixed(&b, g->alt_m, 3, 0, false);
-    sb_str(&b, ",M,0.0,M,");
-    if (g->has_diff_age) {
-        sb_fixed(&b, g->diff_age_s, 1, 0, false);
-        sb_str(&b, ",0000");
+    if (!obs || obs->has_alt) sb_fixed(&b, g->alt_m, 3, 0, false);
+    if (!obs) {
+        sb_str(&b, ",M,0.0,M,");
     } else {
-        sb_str(&b, ",");
+        sb_str(&b, obs->has_alt ? ",M," : ",,");
+        if (obs->has_geoid_sep) sb_fixed(&b, obs->geoid_sep_m, 3, 0, false);
+        sb_str(&b, obs->has_geoid_sep ? ",M," : ",,");
     }
+    if (g->has_diff_age) sb_fixed(&b, g->diff_age_s, obs ? 2 : 1, 0, false);
+    sb_str(&b, ",");
+    if (obs && obs->has_station) sb_uint(&b, obs->station, 4);
+    if (!obs && g->has_diff_age) sb_str(&b, "0000");
     size_t blen = b.n < sizeof body ? b.n : sizeof body;
     char tail[8];
     snprintf(tail, sizeof tail, "*%02X\r\n", gc_nmea_checksum(body, blen));
@@ -111,6 +117,20 @@ int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out
     memcpy(out + 1 + blen, tail, strlen(tail));
     out[total] = 0;
     return GC_OK;
+}
+
+int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out_len)
+{
+    return build_gga(g, nullptr, out, cap, out_len);
+}
+
+int gc_build_gga_observed(const gc_gga_observed *g, char *out, size_t cap, size_t *out_len)
+{
+    if (!g) return GC_ERR_NULL;
+    if (!isfinite(g->champs.lat) || fabs(g->champs.lat) > 90.0 ||
+        !isfinite(g->champs.lon) || fabs(g->champs.lon) > 180.0)
+        return GC_ERR_DOMAIN;
+    return build_gga(&g->champs, g, out, cap, out_len);
 }
 
 static bool is_hex(char c)

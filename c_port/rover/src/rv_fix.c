@@ -258,8 +258,7 @@ static void apply_gga(rv_fix_tracker *t, const rv_gga *g, int64_t now)
     }
     f->has_updated_ms = true;
     f->updated_ms = now;
-    t->has_gga_used = g->has_satellites;
-    t->gga_used = g->satellites;
+    t->gga = *g;
 }
 
 /* Rang d'insertion de (c, prn) dans la série GSV en cours. */
@@ -292,6 +291,9 @@ bool rv_fix_push(rv_fix_tracker *t, const rv_sentence *s, int64_t now)
         rv_gga g;
         if (!rv_gga_from(s, &g)) return false;
         apply_gga(t, &g, now);
+        /* Le format réseau annonce des mètres. Une unité absente ou inattendue ne les établit pas. */
+        t->gga.has_alt_msl_m &= s->n_fields > 9 && s->fields[9].n == 1 && s->fields[9].p[0] == 'M';
+        t->gga.has_geoid_sep_m &= s->n_fields > 11 && s->fields[11].n == 1 && s->fields[11].p[0] == 'M';
         return true;
     }
     if (kind_is(s, "GST")) {
@@ -431,8 +433,8 @@ rv_fix rv_fix_snapshot(const rv_fix_tracker *t, int64_t now)
         f.has_satellites_used = true;
         f.satellites_used = sum;
     } else {
-        f.has_satellites_used = t->has_gga_used;
-        f.satellites_used = t->gga_used;
+        f.has_satellites_used = t->gga.has_satellites;
+        f.satellites_used = t->gga.satellites;
         f.has_pdop = f.has_vdop = false;
     }
     if (fresh(t->has_gsv_ms, t->gsv_ms, now, RV_GSV_STALE_MS)) {
@@ -473,4 +475,45 @@ bool rv_fix_tracker_caster_gga(const rv_fix_tracker *t, int64_t now, ge_ds *d)
     bool r = rv_fix_caster_gga(&f, now, d);
     rv_fix_free(&f);
     return r;
+}
+
+/* Limite des champs décimaux pour respecter la taille de phrase acceptée par le hub.
+ * Une valeur hors domaine reste absente sans empêcher l'envoi de la position. */
+static bool gga_valeur(double v) { return isfinite(v) && fabs(v) < 1000000.0; }
+
+bool rv_fix_tracker_ntrip_gga(const rv_fix_tracker *t, int64_t now, ge_ds *d)
+{
+    if (!t->fix.valid || t->fix.quality == RV_Q_DEAD_RECKONING || !t->fix.has_updated_ms ||
+        t->fix.updated_ms > now || (uint64_t)now - (uint64_t)t->fix.updated_ms > RV_POSITION_FRESH_MS)
+        return false;
+    const rv_gga *g = &t->gga;
+    gc_gga_observed o = {
+        .champs = {
+            .lat = g->lat,
+            .lon = g->lon,
+            .alt_m = g->alt_msl_m,
+            .utc_h = g->time.hour,
+            .utc_m = g->time.minute,
+            .utc_s = fmin(g->time.second, 59.99),
+            .quality = g->quality,
+            .nsats = g->satellites,
+            .hdop = g->hdop,
+            .has_diff_age = g->has_diff_age_s && gga_valeur(g->diff_age_s),
+            .diff_age_s = g->diff_age_s,
+        },
+        .has_utc = g->has_time,
+        .has_nsats = g->has_satellites,
+        .has_hdop = g->has_hdop && gga_valeur(g->hdop),
+        .has_alt = g->has_alt_msl_m && gga_valeur(g->alt_msl_m),
+        .has_geoid_sep = g->has_geoid_sep_m && gga_valeur(g->geoid_sep_m),
+        .geoid_sep_m = g->geoid_sep_m,
+        .has_station = g->has_diff_station,
+        .station = g->diff_station,
+    };
+    /* 120 octets de phrase, plus CR LF et NUL. */
+    char buf[123];
+    size_t n;
+    if (gc_build_gga_observed(&o, buf, sizeof buf, &n) != GC_OK) return false;
+    ge_ds_catn(d, buf, n);
+    return true;
 }

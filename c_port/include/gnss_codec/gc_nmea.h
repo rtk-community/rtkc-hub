@@ -21,6 +21,22 @@ typedef struct {
  * d'un NUL ; rend GC_ERR_BUF si la phrase (longueur dans *out_len, sans le NUL) ne tient pas. */
 [[nodiscard]] int gc_build_gga_full(const gc_gga_fields *g, char *out, size_t cap, size_t *out_len);
 
+/* Champs observés, pour transmettre la mesure du récepteur au caster. Les champs absents
+ * restent vides. altitude et séparation du géoïde sont transmises chacune en mètres. */
+typedef struct {
+    gc_gga_fields champs;
+    bool has_utc;
+    bool has_nsats;
+    bool has_hdop;
+    bool has_alt;
+    bool has_geoid_sep;
+    double geoid_sep_m;
+    bool has_station;
+    uint16_t station;
+} gc_gga_observed;
+
+[[nodiscard]] int gc_build_gga_observed(const gc_gga_observed *g, char *out, size_t cap, size_t *out_len);
+
 /* `build_gga(lat, lon, alt_m, (h, m, s))` : qualité 1, 12 satellites, HDOP 1,0, sans âge. */
 [[nodiscard]] int gc_build_gga(double lat, double lon, double alt_m, uint32_t h, uint32_t m, double s,
                  char *out, size_t cap, size_t *out_len);
