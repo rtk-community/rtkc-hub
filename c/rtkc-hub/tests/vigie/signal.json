@@ -3105,19 +3105,19 @@
    "selecteur": "main > .g > section.p.c12:nth-child(1) tbody > tr:nth-child(6)",
    "critere": "C1",
    "raison": "maquette incohérente, D7 : la maquette liste sous le filtre « À regarder » (actif) sept bases dont deux au verdict « bon » (QVNT, MOUL). La page garde la règle de l'ancienne interface (monIssue de crates/hub/static/index.html) : sous « À regarder » ne restent que les bases suivies muettes, sans géométrie, avec pertes ou à cadence irrégulière. Avec les données de la maquette (MOUL : 1 perte par minute), MOUL y reste et QVNT n'y est pas : six lignes au lieu de sept. Ligne en moins (ordinateur).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; route GET /api/v1/monitoring"
+   "decision": "écart voulu : la page suit les vraies données ; route GET /api/v1/monitoring"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(1) tbody > tr:nth-child(5) > td",
    "critere": "C2",
    "raison": "maquette incohérente, D7 : la maquette liste sous le filtre « À regarder » (actif) sept bases dont deux au verdict « bon » (QVNT, MOUL). La page garde la règle de l'ancienne interface (monIssue de crates/hub/static/index.html) : sous « À regarder » ne restent que les bases suivies muettes, sans géométrie, avec pertes ou à cadence irrégulière. Avec les données de la maquette (MOUL : 1 perte par minute), MOUL y reste et QVNT n'y est pas : six lignes au lieu de sept. La cinquième ligne devient la dernière : pas de trait sous ses cellules (règle .tbl tr:last-child de hub.css).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; route GET /api/v1/monitoring"
+   "decision": "écart voulu : la page suit les vraies données ; route GET /api/v1/monitoring"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(1) > div:nth-child(7)",
    "critere": "C1",
    "raison": "maquette incohérente, D7 : la maquette liste sous le filtre « À regarder » (actif) sept bases dont deux au verdict « bon » (QVNT, MOUL). La page garde la règle de l'ancienne interface (monIssue de crates/hub/static/index.html) : sous « À regarder » ne restent que les bases suivies muettes, sans géométrie, avec pertes ou à cadence irrégulière. Avec les données de la maquette (MOUL : 1 perte par minute), MOUL y reste et QVNT n'y est pas : six lignes au lieu de sept. Ligne en moins (téléphone).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; route GET /api/v1/monitoring"
+   "decision": "écart voulu : la page suit les vraies données ; route GET /api/v1/monitoring"
   }
  ]
 }

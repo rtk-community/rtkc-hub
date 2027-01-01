@@ -12,7 +12,7 @@ On vérifie :
      hub Rust) ; le réglage dit « éteint, valeur par défaut » ;
   2. droits : personnel pour lire le réglage, administrateur pour le changer ; corps refusés ;
      rien n'est écrit par un refus ;
-  3. accord des propriétaires (décision du 15/12/2026) : éteint par défaut ; donné par le
+  3. accord des propriétaires : éteint par défaut ; donné par le
      propriétaire de la base seul (ni l'administrateur à sa place, ni un autre compte), retiré par
      le propriétaire ou un administrateur ; journalisé ; refus sans écriture ;
      allumée (journal de modération) : SEULEMENT les bases de la table des sources (origine locale,

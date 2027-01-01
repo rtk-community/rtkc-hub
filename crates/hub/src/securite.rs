@@ -1,4 +1,4 @@
-//! Connexions et alertes de sécurité (audit extérieur F-05, demande du propriétaire du 12/11/2026).
+//! Connexions et alertes de sécurité (audit extérieur F-05).
 //!
 //! - **Verrouillage progressif** par adresse et par compte : après [`FREE_FAILURES`] échecs, chaque
 //!   nouvel échec double l'attente (30 s, 1 min, 2 min… jusqu'à 15 min). Compté avant tout accès à

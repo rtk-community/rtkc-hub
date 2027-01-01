@@ -1,5 +1,4 @@
-//! Agent réseau du hub (6/11 ; « IA interne avec plusieurs agents pour le contrôle et le suivi,
-//! sans IA externe payante, en corrélation avec le hub »).
+//! Agent réseau du hub, sans IA externe.
 //!
 //! Chaque Station de RTK Community fait tourner ses propres agents (signal, flux, matériel, position,
 //! enregistrements, coordinateur) et rend leurs diagnostics dans la télémétrie (champ `agents` :

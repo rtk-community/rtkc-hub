@@ -45,7 +45,7 @@
 //     4c657be39) : bloc d'un catalogue d'états contre le même bloc rangé autrement dans la page : conforme ;
 //     icône d'état différente, cible absente : échec en C1 ; page qui montre un refus quand le jeu donne
 //     401 : conforme, échec si la réponse est 200 ; champ mal écrit : refusé (code 2).
-//   - huitième amendement de la Station (17/12/2026) : panneau de trois lignes d'interrupteur identiques (textes
+//   - huitième amendement de la Station : panneau de trois lignes d'interrupteur identiques (textes
 //     différents) contre deux : échec en C1, une seule différence (« lignes d'interrupteur répétées »),
 //     rattachée à la première ligne ; trois contre trois : conforme ; trois contre deux avec l'écart
 //     listé sur la première ligne : conforme ; trois contre deux avec role="switch" dans la page (écart

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Sources météo (socle, décision du propriétaire du 16/12/2026), PROPRE AU HUB C (ROUTES_C_SEUL de
+ * Sources météo (socle), PROPRE AU HUB C (ROUTES_C_SEUL de
  * tools/routes_rust.py ; le hub Rust répond 404). Partie pure : meteo_sources.h. Note de conception :
  * docs/conception/meteo-sources.md ; guide : docs/guides/fonction-meteo-gnss.md.
  *

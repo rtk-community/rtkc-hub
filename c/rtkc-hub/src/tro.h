@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Délais troposphériques au format SINEX-TRO 2.00 de l'IGS (R. Pacione, J. Douša, décembre 2020),
- * PROPRE AU HUB C (décision du propriétaire du 14/12/2026). Code écrit d'après la notice publique
+ * PROPRE AU HUB C. Code écrit d'après la notice publique
  * du format seulement.
  *
  * Ce que le hub sait déjà : le PPP temps réel des bases (gnss-ppp) estime le retard zénithal humide

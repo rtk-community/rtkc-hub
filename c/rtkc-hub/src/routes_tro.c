@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Export SINEX-TRO des délais troposphériques des bases, PROPRE AU HUB C (ROUTES_C_SEUL de
- * tools/routes_rust.py ; le hub Rust répond 404). Décision du propriétaire du 14/12/2026 ; format
+ * tools/routes_rust.py ; le hub Rust répond 404). Format
  * et calcul : tro.h. ÉTEINT PAR DÉFAUT : réglage de l'administrateur (table `settings`, clé
  * « meteo:sinex_tro », {"enabled": bool, "agency": "AAA"}), chaque changement noté dans
  * moderation_log (meteo_sinex_tro).

@@ -3,7 +3,7 @@
 /*
  * « Proposer au propriétaire » une mise à jour de la Station d'une base, PROPRE AU HUB C
  * (ROUTES_C_SEUL de tools/routes_rust.py ; le hub Rust répond 404). Fiche d'une base des pages
- * Vigie, décision D7 du propriétaire du 16/12/2026 (« coder le manque »).
+ * Vigie.
  *
  *   GET  /api/v1/bases/{mp}/update-offers      équipe, ou propriétaire de la base : {"offers": […]}
  *   POST /api/v1/bases/{mp}/update-offers      équipe : {"release_id": n, "note": "…"?} → 200 offre

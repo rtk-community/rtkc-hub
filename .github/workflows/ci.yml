@@ -54,7 +54,7 @@ jobs:
   rust:
     name: Rust (fmt, clippy, tests)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # Machines de GitHub depuis le dépôt de l'organisation (25/11) : aucun runner auto-hébergé n'y est
+    # Machines de GitHub depuis le dépôt de l'organisation : aucun runner auto-hébergé n'y est
     # enregistré, et un runner local exécuterait le code de toute PR.
     runs-on: ubuntu-24.04
     # Garde-fou des minutes d'Actions : sans limite, une tâche bloquée tourne 6 h.
@@ -186,7 +186,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U hub" --health-interval 5s --health-timeout 5s --health-retries 20
     needs: [rust, caster]
-    # Le flux entier dure environ une heure (9/11) : limite large, loin des 6 h par défaut.
+    # Le flux entier dure environ une heure : limite large, loin des 6 h par défaut.
     timeout-minutes: 120
     steps:
       # Place disque : outils préinstallés inutiles ici (.NET, Android, Haskell, CodeQL), environ 25 Go.

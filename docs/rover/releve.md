@@ -1,10 +1,7 @@
 # Relevé de terrain dans Rover de RTK Community — plan
 
-Demande du propriétaire (5/11, 14 h 14 à 14 h 18) : une application de relevé **libre**, façon
-SW Maps, « qui corrige plein de trucs », **dans Rover de RTK Community** (pas QField, « une usine à
-gaz »). Premier lot : carte avec fonds IGN et OSM, couches avec attributs, Lambert-93 et
-altitudes NGF, implantation de points. Ce que SW Maps fait et ne fait pas :
-[`audit-sw-maps.md`](audit-sw-maps.md). un agent commence ; **Fable relit et poursuit le 11/11**.
+Le module de relevé de Rover de RTK Community, libre comme le reste du dépôt : carte avec fonds IGN
+et OSM, couches avec attributs, Lambert-93 et altitudes NGF, implantation de points.
 
 ## Principes
 
@@ -29,8 +26,8 @@ altitudes NGF, implantation de points. Ce que SW Maps fait et ne fait pas :
 
 | Lot | Contenu | État |
 | --- | --- | --- |
-| R1 | `releve` : Lambert-93, CC42–CC50 (conformes à PROJ 9.8.1 à 0,1 mm), RAF20 et RAC23 (identiques à PROJ `vgridshift`), implantation point et ligne, API JSON ; bloc `fr` dans la position du rover (Lambert-93, CC conseillée, altitude NGF avec grille et système) ; pont JNI `nativeReleve` | **fait le 5/11** |
-| R2 | Couches : modèle (points, lignes, surfaces ; champs texte, nombre, entier, liste, case, date, photo), stockage GeoPackage (lisible par QGIS, vérifié avec GDAL 3.12), point moyenné avec règles dites (`moyenne.rs`), qualité et base de chaque objet, longueurs et surfaces, exports GeoJSON et CSV (Lambert + NGF) ; API `moyenne`, `projet_ouvrir`, `couches`, `couche_creer`, `objet_ajouter`, `objets`, `objet_supprimer`, `exporter` | **fait le 5/11** |
+| R1 | `releve` : Lambert-93, CC42–CC50 (conformes à PROJ 9.8.1 à 0,1 mm), RAF20 et RAC23 (identiques à PROJ `vgridshift`), implantation point et ligne, API JSON ; bloc `fr` dans la position du rover (Lambert-93, CC conseillée, altitude NGF avec grille et système) ; pont JNI `nativeReleve` | **fait** |
+| R2 | Couches : modèle (points, lignes, surfaces ; champs texte, nombre, entier, liste, case, date, photo), stockage GeoPackage (lisible par QGIS, vérifié avec GDAL 3.12), point moyenné avec règles dites (`moyenne.rs`), qualité et base de chaque objet, longueurs et surfaces, exports GeoJSON et CSV (Lambert + NGF) ; API `moyenne`, `projet_ouvrir`, `couches`, `couche_creer`, `objet_ajouter`, `objets`, `objet_supprimer`, `exporter` | **fait** |
 | R3 | Écran `ReleveActivity` (bouton « Relevé et carte » de l'écran principal) : carte `TileMap` (Géoplateforme : plan IGN, photographies aériennes, cadastre ; OSM ; cache disque), position, précision et qualité en couleur, Lambert-93 et altitude NGF en tête, objets des couches ; implantation (saisie E/N, point d'une couche, appui long sur la carte) : distance, gisement, écarts nord/est, déblai ou remblai | **compilé et testé sur JVM** (texte d'implantation), **pas encore sur le terrain** |
 | R4 | Couches (création avec champs), formulaire d'attributs, mesure d'un point avec aperçu des règles chaque seconde, refus expliqué et « enregistrer quand même », lignes et surfaces sommet par sommet, exports GeoJSON, CSV et GeoPackage, réglage des règles et de la hauteur d'instrument | **compilé et testé sur JVM** (règles, nom de couche, exports), **pas encore sur le terrain** |
 | R5 | Repère de la base fourni par le hub (contrat R3 : `reference_frame` dans l'API du rover ; la colonne en base s'appelle `ref_frame`), transformation ITRF2020 → RGF93 v2b ; centre de phase de l'antenne du rover (ARP + PCO) ; contrôle sur point connu ; rapport de qualité par point | **calcul testé** (PROJ 9.8.1 à 0,1 mm, ANTEX, point connu), **pas branché à l'écran, pas encore sur le terrain** |
@@ -55,12 +52,8 @@ OpenStreetMap ».
 ## Vérification
 
 - Rust : `cargo test --manifest-path espace-rover/Cargo.toml -p releve -p rover-core -p rover-android` (références PROJ dans les essais).
-- Kotlin : pas de SDK Android dans la session. Contrôle de syntaxe (tree-sitter,
-  `/home/user/ktcheck/check.py`) ; la compilation réelle se fait en CI (flux Android, une fois
-  par jour avec l'envoi groupé). Le compilateur Kotlin officiel (JetBrains) avec un `android.jar`
-  permettrait de vérifier les types sur place : son exécution a été refusée par le garde-fou de
-  la session le 5/11 ; à autoriser par le propriétaire si utile.
-- Essai sur le terrain par le propriétaire (OnePlus 12, SmartAnt) après chaque APK.
+- Kotlin : compilé et essayé par la CI (flux Android).
+- Sur le terrain : à essayer avec un téléphone et un récepteur réels après chaque APK.
 
 ## Dans le navigateur
 
@@ -72,8 +65,8 @@ point, à partir de la latitude et de la longitude, pas le Lambert-93 de l'appli
 Les photos jointes se téléchargent en JSON. Aucun fond de carte nouveau : les tuiles déjà prévues
 (Géoplateforme, OpenStreetMap) ne sont pas chargées par cet écran de calcul.
 
-Les fonctions pures sont essayées par `node scripts/rover-pwa-check.mjs`. Cette relecture n'a pas
-refait un parcours du navigateur sur la route `/rover` du hub. À essayer sur le terrain : un relevé
+Les fonctions pures sont essayées par `node scripts/rover-pwa-check.mjs`. Le parcours
+du navigateur sur la route `/rover` du hub n'y est pas compris. À essayer sur le terrain : un relevé
 réel exporté en KML, et le DXF de plan local ouvert dans un dessin.
 
 ## Questions ouvertes

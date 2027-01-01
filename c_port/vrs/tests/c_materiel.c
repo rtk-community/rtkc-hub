@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* Essais de la voie réseau : la 1005 servie est bien à la position demandée, et la 1033 annoncée
  * correspond à la neutralisation d'antenne appliquée aux observations (écart voulu avec le Rust,
- * décision du 16/12/2026 : ADVNULLANTENNA, comme la voie tuile et le VBS+) ; les observations servies valent celles
+ * ADVNULLANTENNA, comme la voie tuile et le VBS+) ; les observations servies valent celles
  * d'un vrai récepteur au même endroit, et une époque entière est comparée à ses valeurs enregistrées.
  *
  * Scène : trois bases simulées (gv-jeux n'est pas nécessaire), dont les observations portent la

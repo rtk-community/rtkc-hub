@@ -126,7 +126,7 @@ La configuration peut être préparée maintenant, mais ne doit pas être prése
 comme une bascule distante prête à activer.
 
 EN: Hub and Ginan use separate two-site configurations and are disabled by default.
-The Hub's shared DNS name is an owner decision; clients may retain cached DNS and
+The Hub's shared DNS name is chosen by the operator; clients may retain cached DNS and
 existing connections, so a fixed WAN recovery time is not promised. Ginan handover
 requires active Hub authority, verified old-worker stop, a new generation and cold
 start. Outputs remain denied pending independent fresh-product qualification.

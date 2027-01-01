@@ -180,7 +180,7 @@ void mh_pub_rover_ajouts(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 {
 	mh_buf_puts(b, "<div class=\"g\">");
 
-	/* Liaison avec le récepteur (choix de l'ancien écran, comme GNSS Master) et commandes générales */
+	/* Liaison avec le récepteur (choix de l'ancien écran) et commandes générales */
 	mh_buf_putf(b, "<section class=\"p c6\" aria-labelledby=\"rv-h-liaison\">" TITRE "<span id=\"rv-h-liaison\">%s</span></h2>",
 		    L(l, "Liaison avec le récepteur", "Link with the receiver"));
 	mh_buf_puts(b, "<div style=\"display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end\">");

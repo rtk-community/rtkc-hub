@@ -20,7 +20,7 @@ en en-tête Authorization (la page n'a pas de session par cookie) ; une page ren
 connexion est un échec. Les boutons de danger de Vigie sont ceux des fenêtres de confirmation
 (systeme-commun.js) : au repos, aucun bouton visible ne doit être peint du rouge de Vigie (--err).
 
-Règle commune (11/11) : aucun bouton de danger en rouge au repos. Un petit script ajouté à la
+Règle commune : aucun bouton de danger en rouge au repos. Un petit script ajouté à la
 page par le mandataire relève, après le rendu, les boutons visibles hors fenêtre de
 confirmation dont la couleur calculée est le rouge de la charte ; il doit n'y en avoir aucun.
 """

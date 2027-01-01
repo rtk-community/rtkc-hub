@@ -36,7 +36,7 @@ pub struct Config {
     #[serde(default)]
     pub hub: Option<crate::hub::HubConfig>,
     /// Envoi vers un caster de ce que produit le récepteur (facultatif) : récepteur et appareil
-    /// servent alors de base, comme la sortie « NTRIP Server » de GNSS Master.
+    /// servent alors de base.
     #[serde(default)]
     pub ntrip_server: Option<NtripServerConfig>,
     /// Redistribution, sur le réseau local, des corrections déjà reçues. Absent : rien n'écoute.
@@ -314,8 +314,7 @@ pub enum NmeaOutput {
         #[serde(default = "default_max_clients")]
         max_clients: usize,
     },
-    /// Client TCP : le NMEA est envoyé à un serveur distant (`hôte:port`), reconnexion de 2 à 30 s
-    /// (sortie « TCP Client » de GNSS Master).
+    /// Client TCP : le NMEA est envoyé à un serveur distant (`hôte:port`), reconnexion de 2 à 30 s.
     TcpClient { address: String },
     /// Envoi UDP vers une adresse (une phrase par datagramme).
     Udp {
