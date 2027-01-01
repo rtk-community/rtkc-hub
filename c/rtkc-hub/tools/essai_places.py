@@ -48,7 +48,7 @@ import verif_cadre  # noqa: E402
 
 PART = 20      # HUB_MAX_CONNECTIONS_PER_IP de l'essai
 DELAI = 5      # HUB_REQUEST_TIMEOUT_S de l'essai
-PLACES = 4096  # MAX_CONNS de src/server.c
+PLACES = 4096  # valeur de HUB_MAX_CONNECTIONS par défaut
 FRONTAL = '127.0.0.9'
 PASSERELLE = '172.17.0.1'
 SANTE = b'GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'

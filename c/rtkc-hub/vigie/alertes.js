@@ -115,6 +115,7 @@
     ["watch:moved:", "Antenne déplacée", "Antenna moved"], ["caster:down", "Caster arrêté", "Caster down"],
     ["hub:poller", "Tâches de fond arrêtées", "Background tasks stopped"],
     ["hub:archives", "Dossier des archives fermé en écriture", "Archive folder cannot be written"],
+    ["hub:connexions", "Peu de places de connexion disponibles", "Few connection slots available"],
     ["caster:fichier_refuse", "Fichier refusé par le caster", "File refused by the caster"],
     ["frontal:down", "Frontal arrêté", "Front end down"], ["dns-repartition:", "DNS dynamique", "Dynamic DNS"],
     ["survey-request:", "Nouvelle moyenne demandée par la Station", "New average requested by the Station"]

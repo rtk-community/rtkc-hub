@@ -7,6 +7,41 @@
 
 #include "garde.h"
 
+size_t mh_places_capacite(size_t demande, uint64_t fichiers)
+{
+	uint64_t disponibles = fichiers > 2 * MH_FICHIERS_AUTRES ? fichiers - MH_FICHIERS_AUTRES : fichiers / 2;
+	return disponibles < demande ? (size_t)disponibles : demande;
+}
+
+size_t mh_places_stations(size_t total)
+{
+	return total / 4 * 3;
+}
+
+size_t mh_places_https_stations(size_t total)
+{
+	/* La première tête distingue les appels de Station des pages. Laisser
+	 * aussi de la place pour ouvrir une page sur ce même port HTTPS. */
+	size_t marge = total / 8;
+	return mh_places_stations(total) - (marge < 8 ? marge : 8);
+}
+
+const char *mh_places_signal(const mh_occupation *p, size_t *prises, size_t *limite)
+{
+	const size_t compte[] = {p->ouvertes, p->stations, p->https_stations};
+	const size_t max[] = {p->total, mh_places_stations(p->total), mh_places_https_stations(p->total)};
+	static const char *const usage[] = {"back-office", "Stations", "Stations en HTTPS public"};
+	for (size_t i = 0; i < sizeof compte / sizeof compte[0]; i++) {
+		/* Plafond entier de 4/5. La réserve locale ne gonfle pas le dénominateur. */
+		if (max[i] && compte[i] >= max[i] - max[i] / 5) {
+			*prises = compte[i];
+			*limite = max[i];
+			return usage[i];
+		}
+	}
+	return nullptr;
+}
+
 struct mh_place {
 	unsigned char cle[8]; /* IPv4 (suivie de zéros) ou réseau IPv6 /64 */
 	bool v6;

@@ -115,6 +115,7 @@ serveur | hub:qc_stalled | critical | hub
 serveur | hub:transform_stalled | warning | hub
 serveur | hub:poller | critical | hub
 serveur | hub:archives | critical | hub
+serveur | hub:connexions | warning | hub
 serveur | host:agent | warning | serveur
 serveur | host:disk | warning | serveur
 serveur | host:reserve:* | critical | serveur

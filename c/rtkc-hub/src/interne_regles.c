@@ -64,6 +64,7 @@ static const mh_interne_regle REGLES[] = {
 	RX("hub:transform_stalled", SERVEUR, SERVICE, RISQUE, .demarrage = true),
 	R("hub:poller", SERVEUR, SEULE, RISQUE),
 	R("hub:archives", SERVEUR, SEULE, RISQUE),
+	R("hub:connexions", SERVEUR, SEULE, RISQUE),
 	R("host:agent", SERVEUR, SEULE, RISQUE),
 	RX("host:disk", SERVEUR, SEULE, RISQUE, .jumelle = "host:storage:fill"),
 	R("host:reserve:*", SERVEUR, SEULE, RISQUE),

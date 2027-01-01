@@ -245,6 +245,7 @@ services:
       HUB_MFA: ${HUB_MFA:-optional}
       # Connexions ouvertes par adresse (0 : sans limite) et secondes laissées à un client pour chaque
       # requête (docs/exploitation/securite-par-defaut.md, « Le back-office reste joignable »).
+      HUB_MAX_CONNECTIONS: ${HUB_MAX_CONNECTIONS:-4096}
       HUB_MAX_CONNECTIONS_PER_IP: ${HUB_MAX_CONNECTIONS_PER_IP:-128}
       HUB_REQUEST_TIMEOUT_S: ${HUB_REQUEST_TIMEOUT_S:-60}
       # Frontal public (profil « public ») : certificat servi sur 443 surveillé (alertes frontal:*).

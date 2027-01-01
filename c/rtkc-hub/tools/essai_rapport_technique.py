@@ -96,6 +96,7 @@ def semer(q):
       INSERT INTO service_probe_results(probe_id,ok,state,public_path,endpoint,error,served_by,connect_ms)
       SELECT id,true,'ok',false,'{trace}','{trace}','ZXQHV',50 FROM service_probes CROSS JOIN generate_series(1,20);
       INSERT INTO alerts(key,level,source,message,data) VALUES ('near:ZXQHV','warning','QJZWT','{trace}','{{}}');
+      INSERT INTO alerts(key,level,source,message,data) VALUES ('hub:connexions','warning','hub','{trace}','{{}}');
       INSERT INTO alerts(key,level,source,message,data,opened_at,resolved_at) VALUES
         ('caster:down','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',NULL),
         ('host:disk','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',now());
@@ -221,6 +222,7 @@ def jouer(racine):
             else:
                 raise AssertionError('contre-épreuve ignorée')
         avant7, encours = rapport.split("alertes encore ouvertes\n")
+        cas("Occupation des connexions / 1" in encours, "places du back-office")
         cas("Diffusion interrompue / 1" in encours and "Diffusion interrompue" not in avant7 and
             "Occupation du disque" not in encours and "caster:down" not in rapport, "alerte ouverte depuis huit jours")
         q("UPDATE sessions SET started_at=now()-interval '8 days' WHERE kind='source'")
