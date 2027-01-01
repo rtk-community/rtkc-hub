@@ -199,7 +199,7 @@ void rv_shared_free(rv_shared *s)
     bus_free(&s->relay);
 }
 
-bool rv_shared_caster_gga(rv_shared *s, ge_ds *out) { return rv_fix_tracker_caster_gga(&s->fix, rv_now_ms(), out); }
+bool rv_shared_caster_gga(rv_shared *s, ge_ds *out) { return rv_fix_tracker_ntrip_gga(&s->fix, rv_now_ms(), out); }
 
 static rj oi(rv_oi v) { return v.has ? rj_i64(v.v) : rj_null(); }
 static rj os(const char *s) { return s ? rj_str(s) : rj_null(); }

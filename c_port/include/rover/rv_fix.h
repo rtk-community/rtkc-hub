@@ -91,7 +91,7 @@ typedef struct {
 
 typedef struct {
     rv_fix fix;
-    RV_OPT(uint32_t, gga_used);
+    rv_gga gga; /* Dernière mesure GGA avant agrégation avec GSA/GSV. */
     RV_OPT(int64_t, gst_ms);
     bool gsa_building_on;
     rv_prnset gsa_building[RV_NCONST];
@@ -120,6 +120,8 @@ rv_fix rv_fix_snapshot(const rv_fix_tracker *t, int64_t now_ms);
 /* `fresh_position` : faux si aucune position récente. */
 [[nodiscard]] bool rv_fix_fresh_position(const rv_fix_tracker *t, int64_t now_ms, rv_fix *out);
 [[nodiscard]] bool rv_fix_tracker_caster_gga(const rv_fix_tracker *t, int64_t now_ms, ge_ds *d);
+/* Émission réseau : dernière position GGA récente et champs effectivement observés. */
+[[nodiscard]] bool rv_fix_tracker_ntrip_gga(const rv_fix_tracker *t, int64_t now_ms, ge_ds *d);
 static inline bool rv_fix_has_epoch(const rv_fix_tracker *t) { return t->epochs > 0; }
 
 #endif
