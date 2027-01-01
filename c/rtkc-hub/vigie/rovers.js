@@ -415,8 +415,8 @@
       }
       html += "</p>";
       if (!c.account) {
-        html += "<p>" + L(lg, "Par défaut, toute personne qui atteint le caster peut se connecter. À la maison, le port 2101 reste fermé à Internet tant que vous ne l’ouvrez pas.",
-          "By default anyone who can reach the caster can connect. At home, port 2101 stays closed to the Internet until you open it.") + "</p>";
+        html += "<p>" + L(lg, "Par défaut, toute personne qui atteint le caster peut se connecter. À la maison, le port NTRIP (2101 par défaut) reste fermé à Internet tant que vous ne l’ouvrez pas.",
+          "By default anyone who can reach the caster can connect. At home, the NTRIP port (2101 by default) stays closed to the Internet until you open it.") + "</p>";
       }
     }
     html += '<a href="rovers-comptes.html">' + L(lg, "Comptes NTRIP", "NTRIP accounts") + "</a> · " +

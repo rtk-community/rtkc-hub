@@ -44,6 +44,7 @@ verifier('premier-rover', 'rovers.html',
     } else {
       assert.match(texte, /Aucun identifiant|No credentials/);
       assert.match(texte, /[Ii]nternet/);
+      assert.match(texte, /2101 par défaut|2101 by default/);
     }
     await page.evaluate(bloque => {
       Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
