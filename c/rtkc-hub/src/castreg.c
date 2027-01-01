@@ -204,7 +204,7 @@ static int reglages_modifiables(const mh_castreg_entree *e, json_t *liste, json_
 			     "poller_minute", "action", coupe ? "cut" : "signal", "choices", c)))
 		return -1;
 	/* Que faire d'une source muette : signaler (défaut) ; couper, ÉTEINT sans HUB_CASTER_COUPURE_AUTO=1
-	 * (accord du propriétaire : coupe des flux réels). « stored » : choix gardé en base. */
+	 * (coupe des flux réels). « stored » : choix gardé en base. */
 	if (!(c = json_array()) || choix(c, json_string("signal"), true, nullptr) ||
 	    choix(c, json_string("cut"), e->coupure_permise, e->coupure_permise ? nullptr : "owner_consent_required"))
 		goto mauvais;

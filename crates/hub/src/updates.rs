@@ -471,7 +471,7 @@ mod tests {
         half["signature_old"] = half["signature_new"].clone();
         assert!(verify_rotation(&half).is_none());
         // Arrêt entre l'enregistrement de la déclaration et la mise en service : le démarrage
-        // suivant met en service la clé préparée qui correspond à la déclaration (audit du 8/11).
+        // suivant met en service la clé préparée qui correspond à la déclaration.
         let n4 = generate_pkcs8().unwrap();
         let p4 = public_key_string(&Ed25519KeyPair::from_pkcs8(&n4).unwrap());
         stage_rotation(&dir, &n4, "20261108T040000Z").unwrap();

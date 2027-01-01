@@ -770,7 +770,7 @@ static bool ouvrir_ecritures(void)
 
 /* ------------------------------------------------------------------ météo GNSS : ROTI */
 
-/* Propre au hub C (décision du propriétaire du 14/12/2026), ÉTEINT PAR DÉFAUT : réglage
+/* Propre au hub C, ÉTEINT PAR DÉFAUT : réglage
  * « meteo:iono » de l'administrateur, relu chaque minute. Chaque bloc de 5 min fermé est ajouté à
  * « meteo:roti:<MP> » (24 h gardées), seulement si le réglage est encore allumé. */
 #define IONO_RELIRE_MS 60000

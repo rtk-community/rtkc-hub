@@ -10,7 +10,7 @@
 // plus de groupes sur 30 jours que sur la période montrée (sinon les périodes 24 heures et 30 jours
 // et l'export d'une autre période seraient hors d'atteinte ; GET /api/v1/reports?since_h=720).
 // Les filtres sont au-dessus de la liste, dans la grille de base (bloc <!-- vigie:ajouts-haut -->,
-// décision du propriétaire du 16/12/2026, quatrième amendement du protocole de comparaison v2).
+// quatrième amendement du protocole de comparaison v2).
 /* global Vigie, VA */
 (function () {
   "use strict";

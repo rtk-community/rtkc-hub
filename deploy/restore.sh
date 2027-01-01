@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restauration d'une sauvegarde : ./deploy/restore.sh backups/hub-AAAAMMJJ-HHMM.sql.gz
 #
-# Audit du 8/11 : le fichier est vérifié avant toute suppression, la base actuelle est d'abord
+# Le fichier est vérifié avant toute suppression, la base actuelle est d'abord
 # copiée, tous les services qui tiennent des connexions sont arrêtés (sinon DROP DATABASE est
 # refusé et le hub restait arrêté) et relancés quoi qu'il arrive, et la moindre erreur SQL arrête
 # la restauration (une copie corrompue donnait une base partielle « restaurée »).

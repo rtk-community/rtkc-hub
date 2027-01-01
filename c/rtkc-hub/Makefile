@@ -32,7 +32,7 @@
 # libargon2-dev, clang pour le fuzzing, postgresql (initdb, pg_ctl) pour le banc.
 
 SHELL   := /bin/bash
-# Norme unique C23 (décision du 20/11/2026) : gcc 14 (gcc 13 ne connaît que c2x) et clang 18.
+# Norme unique C23 : gcc 14 (gcc 13 ne connaît que c2x) et clang 18.
 ifeq ($(origin CC),default)
 CC      = gcc-14
 endif
@@ -59,7 +59,7 @@ HUB_MIGRATIONS ?= $(abspath $(firstword $(wildcard migrations $(RUST_HUB_DIR)/mi
 HUB_STATIC ?= $(abspath $(firstword $(wildcard static $(RUST_HUB_DIR)/static)))
 export HUB_MIGRATIONS HUB_STATIC
 INSTANTANE = docs/hub-c/instantane-parite.md
-# Résultats du hub Rust figés avant son retrait (décision du 16/12/2026) : un jeu par preuve, chacun
+# Résultats du hub Rust figés avant son retrait : un jeu par preuve, chacun
 # avec son LISEZ-MOI (commande, commit du Rust, date, sommes SHA-256), vérifié par reference-rust-check.
 REF_RUST = tests/reference-rust
 .PHONY: reference-rust-check
@@ -1851,7 +1851,7 @@ sql-check:
 	  || { echo "mh_db_exec_script réservé aux migrations"; exit 1; }
 	@echo "sql-check : requêtes toutes littérales"
 
-# Norme (décision du 20/11/2026) : C23 seul, -std=c23, sans compatibilité C17 (src/compat.h).
+# Norme : C23 seul, -std=c23, sans compatibilité C17 (src/compat.h).
 # Chaque fichier C est compilé par gcc 14 et par clang 18 : 0 avertissement attendu.
 ALL_C = $(HUB_SRC) $(CORE_SRC) $(POLLER_SRC) $(QC_CLI_SRC) $(CPORT_SRC) src/poller.c src/poller_main.c tools/mh_auth_cli.c tools/faux_caster.c tools/getaddrinfo_lent.c tests/test_carte.c tests/test_csp.c tests/test_csp_releve.c tests/test_conservation.c tests/test_alertes_envois.c tests/test_virtuels.c tests/test_fenetres.c tests/test_bascule.c tests/test_secours_caster.c fuzz/fuzz_secours_caster.c tests/test_premier_mdp.c tests/test_maj_adresse.c src/maj_adresse.c tests/test_auth.c tests/test_socle.c tests/test_poller.c tests/test_dns.c tests/test_qc.c tests/test_sky.c tests/test_archive.c tests/test_service_probe.c tools/mh_auth_cli.c tools/mh_outil.c tools/mh_gnss.c tools/mh_qc_cli.c $(TRANSFORM_SRC) $(HUBCTL_SRC) $(QC_MAIN_SRC) tests/test_transform.c tools/mh_transform_cli.c tests/test_hubctl.c tests/test_host.c $(HOST_AGENT_SRC) tests/test_tls.c tools/mh_tls_cli.c tests/test_frontal.c tools/mh_frontal_cli.c tests/test_position_auto.c tests/test_rover_type.c tests/test_srtm.c tests/test_rover_messages.c tests/test_age_corrections.c tests/test_mail_smtp.c tests/test_qc_demarrage.c \
         tools/md_cli.c tests/test_markdown.c $(MCP_SRC) tests/test_mcp.c $(wildcard fuzz/*.c) $(VIGIE_C)

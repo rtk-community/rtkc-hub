@@ -38,8 +38,8 @@ NODISCARD bool mh_netlist_contains(const mh_netlist *l, const unsigned char *ip,
 /* Lecture d'une adresse texte (IPv4 ou IPv6) ; IPv4 vue en IPv6 ramenée à 4 octets. */
 NODISCARD bool mh_ip_parse(const char *s, size_t n, unsigned char out[16], size_t *len);
 void mh_ip_canonical(unsigned char ip[16], size_t *len);
-/* Adresse abrégée pour les journaux et les alertes (audit de conservation, décision D4 du
- * propriétaire du 08/12/2026 : jamais d'adresse IP complète dans un journal ni dans une alerte).
+/* Adresse abrégée pour les journaux et les alertes (audit de conservation, jamais d'adresse IP
+ * complète dans un journal ni dans une alerte).
  * IPv4 : « a.b.c.x » (les 24 premiers bits) ; IPv6 : « h1:h2:h3::x » (les 48 premiers bits) ; IPv4
  * projetée en IPv6 : comme une IPv4. « a.b.c.d:port », « [adresse]:port » et « adresse/masque »
  * sont acceptés, port et masque retirés. Texte illisible : « adresse illisible » (le texte reçu
