@@ -26,6 +26,8 @@
 - Vigie, Rapports de qualité. Filtre des bases par critère en échec ou sans conclusion.
 - Vigie, Sauvegarde. Comparaison locale des bilans de l’exercice de restauration.
 - Restauration. Le succès n’est annoncé qu’après le retour des services installés ; sinon l’ancienne base est gardée. L’exercice de restauration ne dépend plus de l’heure.
+- Couverture. Sur la page publique, le visiteur peut afficher un rayon indicatif de 10 à 50 km autour des bases en ligne ayant donné leur accord. Les cercles restent masqués au départ.
+
 - Sauvegardes. Les deux dernières copies complètes restent toujours, même après une longue interruption.
 - Caster. Un rover NEAR en attente repart au retour de sa base. Le passage en flux brut efface l’ancienne position. Le début d’un flux VBS n’est plus perdu. Le choix de la base reste rapide avec beaucoup de positions identiques.
 - Qualité. La part des trames rejetées se calcule sur toutes les trames reçues, et une heure trop courte ne compte plus dans la couverture du signal.

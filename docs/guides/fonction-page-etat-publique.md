@@ -7,6 +7,18 @@ marche avant de partir sur le terrain.
 **Elle est éteinte par défaut**, et une base n'y apparaît **qu'avec l'accord de son
 propriétaire**.
 
+Pour repérer les bases sur un plan, ouvrez **Pages publiques** et choisissez
+séparément **Couverture**. La page `/couverture` garde la liste et le lien
+GeoJSON. Elle applique l’accord par base et sa propre grille d’arrondi,
+de 1 km par défaut. Activer les points de montage ne publie pas la carte.
+
+Sur le plan, un rond signale une base en ligne, un carré une base hors ligne.
+Les bases sans position restent dans le tableau. Sous **Rayon autour des bases
+en ligne**, choisissez 10, 20, 30 ou 50 km. **Aucun** masque les cercles.
+Le choix se fait dans le navigateur, sans communiquer sa position. Le plan
+est schématique et les distances sont approximatives, surtout si les bases
+sont très éloignées. Un cercle ne garantit ni accès ni précision RTK.
+
 ## 1. Avant de commencer : quel hub ?
 
 La page d’état publique est fournie par le **Hub en C**. L’installation courante

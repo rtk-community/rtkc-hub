@@ -794,20 +794,51 @@ static int decimales(unsigned pas_m)
 #define PLAN_H 300.0
 #define PLAN_MARGE 34.0
 
+/* Le rayon est choisi par le visiteur. Aucun paramètre ni position du
+ * visiteur n'est transmis au serveur. Un seul tracé par station active. */
+static void distances(mh_buf *b, mh_pub_langue l)
+{
+	mh_buf_putf(b, "<fieldset class=\"distance\" data-couverture><legend>%s</legend>",
+		    LG(l, "Rayon autour des bases en ligne", "Radius around online bases"));
+	mh_buf_putf(b, "<input type=\"radio\" name=\"distance\" id=\"distance-0\" checked>"
+		    "<label for=\"distance-0\">%s</label>", LG(l, "Aucun", "None"));
+	static const unsigned km[] = {10, 20, 30, 50};
+	for (size_t i = 0; i < sizeof km / sizeof km[0]; i++)
+		mh_buf_putf(b, "<input type=\"radio\" name=\"distance\" id=\"distance-%u\">"
+			    "<label for=\"distance-%u\">%u km</label>", km[i], km[i], km[i]);
+	mh_buf_putf(b, "<p>%s</p>",
+		    LG(l, "Distance indicative depuis la position arrondie. Aucune précision garantie dans le cercle.",
+		       "Approximate distance from the rounded position. No accuracy guarantee inside the circle."));
+}
+
+/* L'intervalle le plus court évite d'écarter deux stations voisines
+ * à l'est et à l'ouest du méridien de 180 degrés. */
+static double longitude_plan(double lo, bool decaler)
+{
+	return decaler && lo < 0 ? lo + 360.0 : lo;
+}
+
 /* Plan schématique de /couverture : quadrillage, puis chaque station montrée à sa
  * position arrondie, cadrée sur l'ensemble des stations montrées (projection équirectangulaire,
  * échelle des longitudes corrigée par le cosinus de la latitude moyenne). */
 static void plan(mh_buf *b, mh_pub_langue l, const mh_pub_reglages *r, const mh_pub_donnees *d, size_t total)
 {
 	double la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
-	size_t n = 0;
+	double ouest = 360, est = 0;
+	size_t n = 0, actives = 0;
 	for (size_t i = 0; i < total; i++) {
 		double la, lo;
 		if (!d->stations[i].accord_public || !position(&d->stations[i], r, &la, &lo))
 			continue;
 		la0 = fmin(la0, la), la1 = fmax(la1, la), lo0 = fmin(lo0, lo), lo1 = fmax(lo1, lo);
+		double x = longitude_plan(lo, true);
+		ouest = fmin(ouest, x);
+		est = fmax(est, x);
+		actives += d->stations[i].en_ligne ? 1u : 0u;
 		n++;
 	}
+	if (actives)
+		distances(b, l);
 	mh_buf_putf(b, "<svg role=\"img\" aria-label=\"%s\" viewBox=\"0 0 560 300\" style=\"width:100%%;height:auto;"
 		       "border-radius:12px;background:var(--p2)\">",
 		    LG(l, "Plan schématique des stations affichées ; la liste complète est dans le tableau",
@@ -817,16 +848,28 @@ static void plan(mh_buf *b, mh_pub_langue l, const mh_pub_reglages *r, const mh_
 	for (int y = 0; y <= 300; y += 60)
 		mh_buf_putf(b, "<line x1=\"0\" y1=\"%d\" x2=\"560\" y2=\"%d\" style=\"stroke:var(--line)\"/>", y, y);
 	if (n > 0) {
+		bool decaler = est - ouest < lo1 - lo0;
+		if (decaler) {
+			lo0 = ouest;
+			lo1 = est;
+		}
 		double k = cos((la0 + la1) / 2 * (3.14159265358979323846 / 180)); /* longueur d'un degré de longitude, en degrés de latitude */
 		double dx = fmax((lo1 - lo0) * k, 0.2), dy = fmax(la1 - la0, 0.2);
-		double e = fmin((PLAN_L - 2 * PLAN_MARGE) / dx, (PLAN_H - 2 * PLAN_MARGE) / dy);
+		/* Marge en degrés de latitude pour les deux bords du cercle maximal. */
+		double rayon = actives ? 50.0 / 111.195 : 0.0;
+		double e = fmin((PLAN_L - 2 * PLAN_MARGE) / (dx + 2 * rayon),
+				(PLAN_H - 2 * PLAN_MARGE) / (dy + 2 * rayon));
 		double cx = (lo0 + lo1) / 2, cy = (la0 + la1) / 2;
 		for (size_t i = 0; i < total; i++) {
 			const mh_pub_station *s = &d->stations[i];
 			double la, lo;
 			if (!s->accord_public || !position(s, r, &la, &lo))
 				continue;
-			double x = PLAN_L / 2 + (lo - cx) * k * e, y = PLAN_H / 2 - (la - cy) * e;
+			double x = PLAN_L / 2 + (longitude_plan(lo, decaler) - cx) * k * e;
+			double y = PLAN_H / 2 - (la - cy) * e;
+			if (s->en_ligne)
+				mh_buf_putf(b, "<ellipse cx=\"%.1f\" cy=\"%.1f\" rx=\"%.3f\" ry=\"%.3f\"/>",
+					    x, y, e * rayon, e * rayon);
 			if (s->en_ligne)
 				mh_buf_putf(b, "<circle cx=\"%.1f\" cy=\"%.1f\" r=\"6\" style=\"fill:var(--ok)\"/>", x, y);
 			else
@@ -839,6 +882,8 @@ static void plan(mh_buf *b, mh_pub_langue l, const mh_pub_reglages *r, const mh_
 		}
 	}
 	mh_buf_puts(b, "</svg>");
+	if (actives)
+		mh_buf_puts(b, "</fieldset>");
 }
 
 /* /couverture : en-tête et lien GeoJSON, plan,
