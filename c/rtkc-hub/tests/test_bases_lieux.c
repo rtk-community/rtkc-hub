@@ -160,6 +160,23 @@ int main(int argc, char **argv)
 		fprintf(stderr, "fonds de carte : %s\n", err);
 		return 1;
 	}
+	char code[4];
+	mh_lieux_pays(50.85, 4.35, code);
+	CHECK(!strcmp(code, "BEL"));
+	mh_lieux_pays(48.86, 2.35, code);
+	CHECK(!strcmp(code, "FRA"));
+	mh_lieux_pays(-23.55, -46.63, code);
+	CHECK(!strcmp(code, "BRA"));
+	mh_lieux_pays(48.57, 7.8, code);
+	CHECK(code[0] == 0); /* frontière */
+	mh_lieux_pays(0, -20, code);
+	CHECK(code[0] == 0); /* océan */
+	mh_lieux_pays(43.30, 5.37, code);
+	CHECK(code[0] == 0); /* côte */
+	mh_lieux_pays(0, 180, code);
+	CHECK(code[0] == 0);
+	mh_lieux_pays(NAN, 4, code);
+	CHECK(code[0] == 0);
 	/* Lieux connus (métropole, Corse, outre-mer, frontières, mer), grille du monde, valeurs
 	 * illisibles. */
 	static const double connus[][2] = {
@@ -220,6 +237,8 @@ int main(int argc, char **argv)
 
 	/* 4. Fonds libérés : tout est oublié (plus de pays) ; rechargés : de nouveau les mêmes. */
 	mh_carte_free();
+	mh_lieux_pays(48.86, 2.35, code);
+	CHECK(code[0] == 0);
 	json_t *p, *g, *d;
 	char rid[16];
 	mh_lieux_localiser(48.8566, 2.3522, &p, &g, &d, rid);

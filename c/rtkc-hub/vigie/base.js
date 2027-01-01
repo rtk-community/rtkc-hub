@@ -134,6 +134,11 @@
       nearNom: function (mp) { return mp + " continue d’émettre : on peut encore la demander par son nom."; }, nearRetour: "Des rovers proches peuvent passer sur cette base.",
       nearFaitNon: function (mp) { return mp + " retirée de NEAR."; }, nearFaitOui: function (mp) { return mp + " servie par NEAR."; }, nearReste: "Elle resterait écartée pour l’instant : antenne jugée déplacée, ou base réservée.",
       pasApplique: "Pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
+      paysTitre: "Pays déclaré au caster", paysCode: "Code pays à trois lettres", paysRef: "Pays enregistré",
+      paysAide: "Laissez le champ vide si le pays est inconnu. Le code de la base se règle indépendamment du nom et de l’antenne.",
+      paysProposer: "Utiliser ", paysApercu: "La position suggère ce code. Vérifiez-le avant d’enregistrer.",
+      paysIncertain: "La position ne suffit pas pour proposer un pays avec certitude.",
+      paysInvalide: "Saisissez trois lettres ou laissez le champ vide.", paysEnregistrer: "Enregistrer le pays",
       active: "activé", desactive: "désactivé", nomLieu: "Nom du lieu", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
       repere: "Repère", repereDate: "Changer le repère efface la date et la vitesse de la position.", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "État", changerEtat: "Changer l’état", identifiants: "Régénérer les identifiants", archiver: "Archiver",
@@ -357,6 +362,11 @@
       nearNom: function (mp) { return mp + " keeps broadcasting: it can still be requested by name."; }, nearRetour: "Nearby rovers may move to this base.",
       nearFaitNon: function (mp) { return mp + " removed from NEAR."; }, nearFaitOui: function (mp) { return mp + " served by NEAR."; }, nearReste: "It would stay out for now: antenna considered moved, or base reserved.",
       pasApplique: "Not applied yet: the caster has not taken its table. The hub retries every minute.",
+      paysTitre: "Country reported to the caster", paysCode: "Three-letter country code", paysRef: "Saved country",
+      paysAide: "Leave blank if unknown. The country code is saved separately from the name and antenna.",
+      paysProposer: "Use ", paysApercu: "The position suggests this code. Check it before saving.",
+      paysIncertain: "The position is not conclusive enough to suggest a country.",
+      paysInvalide: "Enter three letters or leave the field blank.", paysEnregistrer: "Save country",
       active: "on", desactive: "off", nomLieu: "Place name", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
       repere: "Frame", repereDate: "Changing the frame erases the date and the velocity of the position.", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "Status", changerEtat: "Change the status", identifiants: "Regenerate the credentials", archiver: "Archive",
@@ -1262,6 +1272,32 @@
         (b.origin === "local" ? VB.on(regenerer) + VB.btn(t.identifiants, "refresh") : "") + (b.state !== "archived" ? VB.on(archiver) + VB.btn(t.archiver, "stop") : "") + "</div>" : "");
     return VB.card("sliders", t.reglages, t.reglagesDroite, (peut ? "" : VB.msg("mut", t.lectureSeule)) + cases + formAnt + formEtat + (peut ? liaisonStation(d, t) : ""), "c7");
   }
+  function cartePays(d, t) {
+    if (d.b.demo || d.b.origin !== "local") { return ""; }
+    var actuel = d.b.country || "", code = d.ext && d.ext.country_suggestion;
+    var contenu = "<p>" + esc(t.paysRef) + " <strong>" + esc(actuel || "—") + "</strong></p>";
+    if (DROITS[d.me.role] >= 2 && d.b.state !== "archived") {
+      contenu += VB.champ("rg-pays", t.paysCode, { valeur: actuel, auto: "off", aide: esc(t.paysAide) });
+      var choix = "";
+      if (code && /^[A-Z]{3}$/.test(code) && code !== actuel) {
+        contenu += "<p>" + esc(t.paysApercu) + "</p>";
+        choix = VB.on(function () {
+          var champ = CTX.main.querySelector("#rg-pays");
+          if (champ) { champ.value = code; champ.focus(); }
+        }) + VB.btn(t.paysProposer + code, "pin", false, ' id="rg-proposer-pays"');
+      } else if (code === null) {
+        contenu += "<p>" + esc(t.paysIncertain) + "</p>";
+      }
+      contenu += '<div class="rg-actions-pays">' + choix + VB.on(enregistrerPays) +
+        VB.btn(t.paysEnregistrer, "check", true, ' id="rg-pays-enregistrer"') + "</div>";
+    }
+    return VB.card("pin", t.paysTitre, "", contenu, "c7");
+  }
+  function enregistrerPays() {
+    var code = valeur("rg-pays");
+    if (code && !/^[a-zA-Z]{3}$/.test(code)) { VB.annonce("err", T[lg()].paysInvalide); return; }
+    patch({ country: code.toUpperCase() }).catch(function () {});
+  }
   function carteEcef(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
     var v = function (k) { return num(b[k]) === null ? "" : String(b[k]); };
@@ -1978,7 +2014,7 @@
     } else if (st.onglet === "recepteurs") {
       g = carteRecepteurs(d, t, "c12");
     } else if (st.onglet === "acces") {
-      g = carteArret(d, l) + carteReglages(d, t) + carteEcef(d, t) + carteProprio(d, t) + carteAutres(d, t);
+      g = carteArret(d, l) + carteReglages(d, t) + carteEcef(d, t) + cartePays(d, t) + carteProprio(d, t) + carteAutres(d, t);
     } else {
       var js = jours(d), lgn = js.filter(function (x) { return x.pct < 99.95; });
       var minutes = js.reduce(function (s, x) { return s + x.minutes; }, 0);

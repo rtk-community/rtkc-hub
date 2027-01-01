@@ -920,6 +920,38 @@ def partie_droits(h, q, admin, lecteur, proprio, id_proprio):
              'recherche NTRIP par identifiant sur tout le réseau')
 
 
+def partie_pays(h, q, admin):
+    """Pays annoncé, différent de la zone géographique affichée sur la carte."""
+    paris = dict(lat=48.86, lon=2.35)
+    centre = dict(lat=50.85, lon=4.35)
+    for mp, champs, attendu in [('PAYS1', centre, 'BEL'), ('PAYS2', dict(lat=0, lon=-20), ''),
+                                ('PAYS3', {}, ''), ('PAYS4', dict(centre, country='CAN'), 'CAN'),
+                                ('PAYS5', dict(paris, country=''), ''), ('PAYS6', dict(lat=48.57, lon=7.8), '')]:
+        st, _ = requete(h.port, 'POST', '/api/v1/bases', dict(mountpoint=mp, origin='local', **champs), jeton=admin)
+        verifier(st == 200 and q(f"SELECT '['||country||']' FROM bases WHERE mountpoint='{mp}'").strip() ==
+                 f'[{attendu}]', f'{mp} pays enregistré {attendu or "vide"} ({st})')
+    # Une base de l'ancienne version, une autre choisie à la main. Aucun changement à la lecture.
+    q("UPDATE bases SET country='FRA' WHERE mountpoint='PAYS1'")
+    for mp, attendu in [('PAYS1', 'BEL'), ('PAYS2', None), ('PAYS3', None), ('PAYS6', None)]:
+        st, doc = requete(h.port, 'GET', '/api/v1/bases-extras?mountpoints=' + mp, jeton=admin)
+        item = next((b for b in (doc or {}).get('items', []) if b.get('mountpoint') == mp), {})
+        verifier(st == 200 and 'country_suggestion' in item and item['country_suggestion'] == attendu,
+                 f'{mp} proposition ou absence explicite')
+    verifier(q("SELECT country FROM bases WHERE mountpoint='PAYS1'").strip() == 'FRA', 'lecture sans correction')
+    st, _ = requete(h.port, 'PATCH', '/api/v1/bases/PAYS4', paris, jeton=admin)
+    verifier(st == 200 and q("SELECT country FROM bases WHERE mountpoint='PAYS4'").strip() == 'CAN',
+             'un changement de position laisse le pays choisi')
+    st, _ = requete(h.port, 'PATCH', '/api/v1/bases/PAYS1', {'country': 'BEL'}, jeton=admin)
+    verifier(st == 200 and q("SELECT country FROM bases WHERE mountpoint='PAYS1'").strip() == 'BEL',
+             'correction explicite enregistrée')
+    st, _ = requete(h.port, 'PUT', '/api/v1/register/settings', {'enabled': True, 'delai_jours': 3}, jeton=admin)
+    verifier(st == 200, 'inscription activée sur la base jetable')
+    for mp, champs, attendu in [('INSCP', centre, 'BEL'), ('INSCM', dict(centre, country='CHE'), 'CHE')]:
+        st, _ = requete(h.port, 'POST', '/api/v1/register', dict(mountpoint=mp, **champs))
+        verifier(st == 200 and q(f"SELECT country FROM bases WHERE mountpoint='{mp}'").strip() == attendu,
+                 f'{mp} inscription, pays {attendu} ({st})')
+
+
 def jouer(binaire, base_url, racine):
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vigie')
     q = lambda sql: socle.psql(base_url, 'essai_vigie', sql)  # noqa: E731
@@ -962,6 +994,7 @@ def jouer(binaire, base_url, racine):
         verifier(st == 200 and js and str(js.get('token', '')).startswith('ai1.'), 'compte IA créé')
         partie_offres(h, q, admin, lecteur, proprio, (js or {}).get('token', ''), id_proprio)
         partie_droits(h, q, admin, lecteur, proprio, id_proprio)
+        partie_pays(h, q, admin)
     finally:
         code = h.arreter()
         fc.arreter()

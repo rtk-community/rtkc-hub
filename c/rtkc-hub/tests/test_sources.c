@@ -534,6 +534,11 @@ static void fiche_rendue(const char *attendu)
 /* Aucune valeur enregistrée ne rend un fichier du caster illisible. */
 static void champs_lisibles(void)
 {
+	mh_buf sans;
+	mh_buf_init(&sans, 0);
+	mh_str_line("VIDE", "Essai", "Local", "", 0, 0, &sans);
+	assert(sans.data && strstr(sans.data, ";Local;;0.0000;0.0000;"));
+	mh_buf_free(&sans);
 	static char long_nom[20001];
 	memset(long_nom, 'n', 20000);
 	memcpy(long_nom + 399, "é", 2);
