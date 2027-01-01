@@ -16,7 +16,8 @@ globaux (valeur par défaut) ; une étape précédente (« FROM construction »)
 acceptées. Une variable sans valeur, une empreinte mal formée ou une image sans version sont
 refusées.
 
-Il contrôle aussi les bases de données de docker-compose.yml (postgres, mongo) : version complète et
+Il vérifie les images externes de docker-compose.yml, y compris les valeurs par défaut.
+Les bases de données (postgres, mongo) ont aussi un contrôle de cohérence : version complète et
 empreinte, la même partout, y compris pour PostgreSQL dans la CI. Sans cela, un hub installé garderait
 l'image de son premier jour. « image » écrit cette référence, pour les essais et les outils.
 
@@ -160,7 +161,7 @@ def images_compose(texte):
         if "$" in img:
             out.append((n, img, "variable sans valeur par défaut"))
             continue
-        if "@" not in img and img.split("/")[0] in ("rtkc-hub",):
+        if img in ("rtkc-hub/hub:local", "rtkc-hub/caster:local", "rtkc-hub/frontal:local", "rtkc-hub/vbsd:local"):
             continue  # image construite sur place (build:)
         raison = epinglee(img)
         if raison:
@@ -199,6 +200,16 @@ def controler_bases(compose, ci):
                 raison = f"pas la même image qu'à la ligne {vues[0][1]} de docker-compose.yml"
             if raison:
                 refus.append(f"{f}:{n} : {ref} : {raison}")
+    return refus
+
+
+def controler_compose(compose, ci):
+    """Toutes les images externes du Compose livré, puis la cohérence des bases avec la CI."""
+    refus = controler_bases(compose, ci)
+    for ligne, image, raison in images_compose(compose):
+        message = f"docker-compose.yml:{ligne} : {image} : {raison}"
+        if message not in refus:
+            refus.append(message)
     return refus
 
 
@@ -253,6 +264,17 @@ def _essais():
     # bases de données : version complète, empreinte, la même partout
     p, q, g = f"postgres:19.0@{H}", f"postgres:19.1@{H}", f"mongo:7.0.50@{H}"
 
+    bon = f"  db:\n    image: {p}\n  doc:\n    image: {g}\n  ici:\n    image: rtkc-hub/caster:local\n"
+    for image in ("gnssanalysis/ginan:v4.1.4", "certbot/certbot:v5.12.1"):
+        for forme in ("{}", "'{}'", "${{IMAGE:-{}}}"):
+            prefixe = bon + "  outil:\n    image: "
+            verifie(not controler_compose(prefixe + forme.format(image + "@" + H), ""), forme)
+            for valeur in (image, image + "@sha256:abc"):
+                erreurs = controler_compose(prefixe + forme.format(valeur), "")
+                verifie(len(erreurs) == 1 and valeur in erreurs[0], erreurs)
+    for valeur in ("${IMAGE}", "rtkc-hub/hub:latest", "rtkc-hub/inconnu:local"):
+        verifie(len(controler_compose(bon + "  outil:\n    image: " + valeur, "")) == 1, valeur)
+
     def bases(a, b, m, ci):
         return controler_bases(f"  db:\n    image: ${{X:-{a}}}\n  backup:\n    image: {b}\n  m:\n    image: {m}\n", f"        image: {ci}\n")
     verifie(bases(p, p, g, p) == [], bases(p, p, g, p))
@@ -280,10 +302,11 @@ def main(argv):
             p = Path(f) if Path(f).is_absolute() else RACINE / f
             refus += controler(p.read_text(encoding="utf-8"), f)
         if not argv[2:]:
-            refus += controler_bases(*((RACINE / f).read_text(encoding="utf-8") for f in ("docker-compose.yml", CI)))
+            refus += controler_compose(*((RACINE / f).read_text(encoding="utf-8") for f in ("docker-compose.yml", CI)))
         for r in refus:
             print(f"NON ÉPINGLÉE : {r}", file=sys.stderr)
-        print(f"images_epinglees : {len(fichiers)} Dockerfile et les bases de données, {len(refus)} image(s) non épinglée(s)")
+        plus = "" if argv[2:] else " et les images de docker-compose.yml"
+        print(f"images_epinglees : {len(fichiers)} Dockerfile{plus}, {len(refus)} image(s) non épinglée(s)")
         return 1 if refus else 0
     if len(argv) == 3 and argv[1] == "image" and argv[2] in BASES:
         print(images_de((RACINE / "docker-compose.yml").read_text(encoding="utf-8"), argv[2])[0][1])

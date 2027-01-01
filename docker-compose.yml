@@ -457,7 +457,7 @@ services:
   # Borné pour que le hub ne manque jamais de rien (docs/deploiement-vps.md §2 et §4).
   ginan:
     security_opt: ["no-new-privileges:true"]
-    image: ${GINAN_IMAGE:-gnssanalysis/ginan:v4.1.4}
+    image: ${GINAN_IMAGE:-gnssanalysis/ginan:v4.1.4@sha256:9f4b1f3060a6e237dc338239e525f52a6088c9c5b26022fe6b6b8bb4b3596b9f}
     profiles: [ginan]
     init: true
     entrypoint: ["/bin/bash", "/opt/rtkc/lanceur.sh"]
@@ -646,7 +646,7 @@ services:
   # Certificat Let's Encrypt du frontal (défi HTTP-01 sur le port 80 du frontal, renouvellement).
   certbot:
     security_opt: ["no-new-privileges:true"]
-    image: certbot/certbot:v5.12.1
+    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
     profiles: [public]
     entrypoint: ["/bin/sh", "/opt/rtkc/certbot.sh"]
     environment:

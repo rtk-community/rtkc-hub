@@ -58,6 +58,23 @@ empreinte, ou deux images PostgreSQL différentes. Les autres outils lisent la r
 `python3 -I tools/images_epinglees.py image postgres`. **Changer de version majeure** demande une montée des données :
 [`exploitation/montee-postgresql.md`](exploitation/montee-postgresql.md).
 
+## Images externes du fichier Compose
+
+La commande `controle` vérifie aussi les autres images externes de `docker-compose.yml`, y compris les valeurs
+par défaut. Les images du Hub, du caster, du frontal et de vbsd portant la mention `:local` sont construites
+sur place. Les réglages propres à une installation ne sont pas lus.
+
+| Image | Empreinte vérifiée le 01/01/2027 | Architectures Linux de cette image |
+| --- | --- | --- |
+| `gnssanalysis/ginan:v4.1.4` | `sha256:9f4b1f3060a6e237dc338239e525f52a6088c9c5b26022fe6b6b8bb4b3596b9f` | amd64 |
+| `certbot/certbot:v5.12.1` | `sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc` | amd64, arm64, arm/v6 |
+
+Le manifeste fourni pour Ginan ne vise que amd64. Sur un serveur ARM, pour ce profil facultatif,
+préparer l’image adaptée avec `tiers/ginan/Dockerfile` et renseigner `GINAN_IMAGE`.
+Pour contrôler une mise à jour, vérifier le manifeste de chaque référence avec
+`docker buildx imagetools inspect`, puis son contenu avec `docker buildx imagetools inspect --raw`
+et `sha256sum`. Reporter l’empreinte entière, sans choisir une sous-image de l’index de Certbot.
+
 `python3 -I tools/images_epinglees.py compose` liste, pour information, les images des fichiers
 docker-compose qui ne sont pas épinglées.
 
