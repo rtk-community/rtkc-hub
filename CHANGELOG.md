@@ -2,6 +2,14 @@
 
 ## À venir
 
+- Caster. Conversion `msm7_to_msm3` pour produire du MSM3. `msm7_3` donne toujours du MSM4, sans changement.
+- Caster. Clé `history_rover_csv` : chronologie des sessions rover sans adresse, compte ni position, gardée 30 jours au plus. Retirer la clé efface ses fichiers. Éteinte par défaut.
+- Caster, NEAR. Option `near-bands=L1+L2+…` : préférer une base dont ces bandes ont été vues depuis moins de 30 secondes. Éteinte par défaut.
+- Caster et hub, NEAR. Option `near-frame=ETRF2000` ou `ITRF2020` : écarte les bases d'un autre repère connu ; le hub publie alors le repère de ses bases. Éteinte par défaut.
+- Caster, NEAR. Option `near-km=N` : aucune base à plus de N kilomètres. Éteinte par défaut.
+- Caster, NEAR. Option `near-qualify` sur un point virtuel : préférer une base qui a donné sa position et des mesures en progression. Éteinte par défaut.
+- Exercice de restauration. Il va de nouveau jusqu’au bout avec les versions récentes de Docker Compose, et ne prend plus pour une perte les cumuls de trafic et de réception que le hub relancé remplit.
+- Application Android (en développement). Un relevé interrompu se reprend. Les objets se choisissent sur la carte et leurs attributs se corrigent. S’ajoutent des photos par objet, des projets séparés, des modèles de couches, un fond de carte MBTiles hors ligne et des sommets relevés par distance ou par intervalle.
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).

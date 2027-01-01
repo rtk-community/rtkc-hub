@@ -445,8 +445,10 @@ if [ -n "$positions" ]; then
 fi
 admises=''
 [ "$ouvertes" != 0 ] || admises='rover_derniere_position|'
+# traffic_minutes, traffic_heures, vigie_reception_* : cumuls remplis avec chaque relevé de trafic et chaque
+# réception (migrations 0186 et 0197).
 # watch_hour : cache dérivé des heures de surveillance (migration 0203), refait par le hub relancé.
-inattendues=$(echo "$d" | grep -vE '^('"$admises"'watch_hour|hub_instance|sessions|rover_sessions|user_sessions|login_seen|station_state|station_generations|station_events|base_watch|stream_qc|traffic|alerts|host_state|gga_points|bases|moderation_log|error_reports|settings) ' || true)
+inattendues=$(echo "$d" | grep -vE '^('"$admises"'watch_hour|hub_instance|sessions|rover_sessions|user_sessions|login_seen|station_state|station_generations|station_events|base_watch|stream_qc|traffic|traffic_minutes|traffic_heures|vigie_reception_jour|vigie_reception_incident|alerts|host_state|gga_points|bases|moderation_log|error_reports|settings) ' || true)
 if [ -z "$inattendues" ]; then
   critere C2 oui "base restaurée ; tables qui diffèrent de la référence (hub_instance changée exprès, les autres réécrites par le hub relancé) : $(echo "$d" | tr '\n' ';')"
 else
@@ -491,9 +493,11 @@ titre "8. Cas pénibles"
 # C9 : disque plein pendant la sauvegarde (dossier backups/ trop petit, sauvegarde précédente dedans).
 octets=$(stat -c %s "$B/$SAUV"); prec=$(sha256sum "$B/$SAUV" | cut -d' ' -f1)
 docker volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt "o=size=$((octets * 3 / 2))" "$P-petit" >/dev/null
+# « config --images backup » rendrait aussi l'image de la base, dont la sauvegarde dépend.
+IMG_COPIE=$(dc config --format json | json "d['services']['backup']['image']")
 # Le conteneur garde le tmpfs monté après la sortie de hub-backup, jusqu'aux vérifications.
 docker run -d --name "$P-plein" --network "${P}_default" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris \
-  -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" "$(dc config --images backup)" \
+  -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" "$IMG_COPIE" \
   sleep infinity >/dev/null
 docker exec "$P-plein" cp "/src/$(basename "$SAUV")" /backups/hub-20200101-0230.sql.gz
 rc=0
