@@ -598,7 +598,7 @@ pas été essayé.
   jetables, sur un PC et dans GitHub.
 - **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
   où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
-  une archive publiée, ni sur un PC ni sur un Raspberry Pi.
+  une archive publiée sur un PC ou un serveur.
 - **`deploy/installer-debian.sh` n'a jamais pris une vraie version** : il a été essayé avec une
   version et une clé d'essai, jusqu'à l'appel de `deploy/install.sh`. Il ne lit pas
   `VERSION_MINIMALE` : il ne prend que la plus haute version non suspendue de la liste de `main`.

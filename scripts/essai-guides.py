@@ -15,7 +15,8 @@ def texte(nom):
 class Guides(unittest.TestCase):
     def test_machine_du_hub(self):
         for nom in ("deploy/install.sh", "docker-compose.yml", "docs/guides/installer-open-meteo.md",
-                    "docs/guides/installer-vbs.md", "docs/exploitation/mise-en-service-casters-publics.md"):
+                    "docs/guides/installer-vbs.md", "docs/exploitation/mise-en-service-casters-publics.md",
+                    "docs/exploitation/meteo-serveur-local.md", "docs/publication.md"):
             with self.subTest(fichier=nom):
                 self.assertNotRegex(texte(nom), r"(?i)\bRaspberry\b|\bPi\b")
 
