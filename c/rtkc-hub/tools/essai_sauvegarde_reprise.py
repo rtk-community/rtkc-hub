@@ -91,9 +91,10 @@ def exercice(racine, pg, binaire, phase):
         finally:
             banc.psql(pg, 'ALTER SYSTEM RESET autovacuum_naptime')
             banc.psql(pg, 'SELECT pg_reload_conf()')
-        # Échange, retour arrière, puis suppression de la base écartée.
-        banc.exiger((hub / 'autovacuum.log').read_text().splitlines() ==
-                    ['fin hub', 'fin hub', 'suppression hub_restauration'], 'Nettoyage automatique non tenu')
+        # Modèle des jours, échange, retour arrière, puis suppression de la base écartée.
+        attendu = ['modele hub_restauration', 'fin hub', 'fin hub', 'suppression hub_restauration']
+        vu = (hub / 'autovacuum.log').read_text().splitlines()
+        banc.exiger(vu == attendu, f'Nettoyage automatique non tenu, étapes observées {vu}')
     elif phase == 'caster-toujours':
         (hub / 'refuser-service').write_text('caster toujours')
         passage(hub)
