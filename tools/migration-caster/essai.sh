@@ -26,6 +26,12 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     # shellcheck disable=SC2086 # une liste de noms sans espace
     make -s -j2 build/test/caster build/test/caster-reprise $unitaires build/test/resolveur.so build/test/minuterie.so
     for u in $unitaires; do "$u"; done
+    for cc in "${CC_GCC:-gcc-14}" "${CC_CLANG:-clang-18}"; do
+        "$cc" -std=c23 -Wall -Wextra -Wpedantic -Werror -O1 -g -Isrc \
+            "$ici/essai_file.c" src/journal/journal.c src/commun/erreur.c \
+            -pthread -Wl,--wrap=write -lcrypto -o "$travail/essai-file"
+        (cd "$travail" && ./essai-file)
+    done
     sh tests/binaire.sh build/test/caster
     # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
     build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
@@ -57,6 +63,7 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
         lances="$lances $!:$1"
     }
     lances=''
+    lancer $((port + 780)) "$ici/essai_journal.py" "$travail/essais"
     lancer "$port" "$ici/essai_continuite.py" "$travail/essais" # et les ports suivants, dix par scénario
     lancer $((port + 480)) "$ici/essai_selection.py" "$travail/essais"
     lancer $((port + 490)) tests/service.py build/test/caster

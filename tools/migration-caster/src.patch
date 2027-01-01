@@ -540,7 +540,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..6b44a5e 100644
+index 9552447..b00e138 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -628,7 +628,7 @@ index 9552447..6b44a5e 100644
 @@ -300 +366 @@ struct conversion {
 -		if (++cv->echecs <= CONVERSION_LIGNES_MAX) {
 +		if (++*echecs <= CONVERSION_LIGNES_MAX) {
-@@ -310,0 +377,100 @@ struct conversion {
+@@ -310,0 +377,101 @@ struct conversion {
 +// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
 +// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
 +struct attente_msm {
@@ -652,6 +652,7 @@ index 9552447..6b44a5e 100644
 +	}
 +	r->dernier_envoi = service_secondes();
 +	r->octets += n;
++	r->service->remises++;
 +	return true;
 +}
 +
@@ -729,7 +730,7 @@ index 9552447..6b44a5e 100644
 +	return true;
 +}
 +
-@@ -333,4 +499,222 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -333,4 +500,222 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 -// Un paquet vers chaque abonné. Un rover dont la file dépasse backlog_evbuffer est coupé tout
 -// de suite (sa file est perdue) : la mémoire par rover reste bornée. Un rover filtré
 -// (`rtcm_filter`) reçoit le paquet tel quel, converti ou rien ; un paquet qu'il ne reçoit pas ne
@@ -956,7 +957,13 @@ index 9552447..6b44a5e 100644
 +	return longueur;
 +}
 +
-@@ -356,0 +741,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -353 +738,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-	if (b->nb_abonnes > 0 && (b->paquets == 1 || b->paquets % 100 == 0)) {
++	if (b->nb_abonnes > 0) {
++		s->paquets_suivis++;
++	}
++	if (b->nb_abonnes > 0 && b->paquets == 1) {
+@@ -356,0 +745,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	// L’identification de la base suit sa propre annonce, même si un module la retire.
 +	if (p->genre == RTCM_TRAME && !b->vbs && p->type == 1033) {
 +		rtcm_l2py_recepteur(&b->l2py_id, p->octets, p->longueur);
@@ -965,7 +972,7 @@ index 9552447..6b44a5e 100644
 +			b->l2py_sans_l2c = false;
 +		}
 +	}
-@@ -389,3 +781,21 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -389,3 +785,21 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -	struct conversion cv; // seuls `etat` et `echecs` sont écrits tant qu'aucun rover ne demande de conversion
 -	cv.etat = 0;
 -	cv.echecs = 0;
@@ -990,14 +997,14 @@ index 9552447..6b44a5e 100644
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -395,2 +805,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -395,2 +809,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		const unsigned char *octets = p->octets;
 -		size_t longueur = p->longueur;
 +		bool entier = taille_l2 != 0 && acces_original(s, r);
 +		const struct rtcm_paquet *trame = entier ? original : p;
 +		const unsigned char *octets = trame->octets;
 +		size_t longueur = trame->longueur;
-@@ -399,4 +811,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +815,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -1007,25 +1014,26 @@ index 9552447..6b44a5e 100644
 +			if (trame->genre != RTCM_BRUT && !filtrer(r, trame, &cv[entier ? 1 : 0], &echecs,
 +								&octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +817 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +821 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +820 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +824 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +827,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +831,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
 +				r->dernier_envoi = maintenant;
 +				r->octets += longueur;
++				s->remises++;
 +			}
-@@ -430 +846 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -430 +851 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -	if (cv.echecs > CONVERSION_LIGNES_MAX) {
 +	if (echecs > CONVERSION_LIGNES_MAX) {
-@@ -432 +848 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -432 +853 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			       cv.echecs - CONVERSION_LIGNES_MAX, b->nom);
 +			       echecs - CONVERSION_LIGNES_MAX, b->nom);
-@@ -472,0 +889,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -472,0 +894,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +			// Plus de position pour /rtcm ni pour un nouvel abonné NEAR. Seule une
 +			// nouvelle trame 1005 ou 1006 au retour en RTCM pourra les renseigner.
 +			source->base->longueur_position = 0;
@@ -1034,7 +1042,7 @@ index 9552447..6b44a5e 100644
 +			source->base->rovers_filtree = false;
 +			source->base->rovers_generation = 0;
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..75c06e4 100644
+index 023807e..e382c50 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -39,0 +40 @@
@@ -1112,42 +1120,44 @@ index 023807e..75c06e4 100644
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
 +	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
 +	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
-@@ -341,0 +403,2 @@ struct service {
+@@ -331,0 +393 @@ struct service {
++	uint64_t paquets_suivis, remises; // activité de la minute, y compris les bases déjà parties
+@@ -341,0 +404,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +429,3 @@ struct service {
+@@ -365,0 +430,3 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
 +	struct gel_note gels[GELS_CASES];
-@@ -373,0 +440,3 @@ struct service {
+@@ -373,0 +441,3 @@ struct service {
 +	struct vbs_clients vbs_clients; // connexions et tuiles de chaque compte ou adresse
 +	uint64_t vbs_refus_dits;      // refus déjà annoncés au journal
 +	time_t dernier_vbs_places;    // dernière ligne « VBS: places limited »
-@@ -407,0 +477,4 @@ void connexion_fermer(struct connexion *c);
+@@ -407,0 +478,4 @@ void connexion_fermer(struct connexion *c);
 +// Écrit la tête de ses lignes de journal : son adresse, réduite si log_private est réglée, et son numéro.
 +void connexion_prefixe(struct connexion *c);
 +// Interroge la liaison chaque seconde (`presser`), ou revient au réglage dead_peer_timeout.
 +void connexion_sonder(struct connexion *c, bool presser);
-@@ -430,0 +504,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +505,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +528,2 @@ void near_regler(struct service *s);
+@@ -451,0 +529,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +549,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +550,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -472 +552,3 @@ void vbs_lacher(struct connexion *rover);
+@@ -472 +553,3 @@ void vbs_lacher(struct connexion *rover);
 -void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n);
 +void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p);
 +// Rend la place d'une connexion sortante, si ce n'est déjà fait.
 +void vbs_rendre(struct connexion *f);
-@@ -510,0 +593,3 @@ void acces_regler(struct service *s);
+@@ -510,0 +594,3 @@ void acces_regler(struct service *s);
 +// Sélection du chemin d’authentification, même sur une base ouverte. Aucun droit par le seul nom.
 +[[nodiscard]] bool acces_original_demande(const struct service *s, const char *nom);
 +[[nodiscard]] bool acces_original(const struct service *s, const struct connexion *c);
-@@ -519,6 +604,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -519,6 +605,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -1185,7 +1195,7 @@ index 023807e..75c06e4 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +636,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +637,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -1202,10 +1212,10 @@ index 023807e..75c06e4 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +715,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +716,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +860,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +861,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -3435,10 +3445,12 @@ index 7fc119e..a6e3569 100644
 +						struct caster_fichiers *f, char **en_cause, struct erreur *err);
 +
 diff --git a/src/ntrip/service.c b/src/ntrip/service.c
-index 43d0c55..a2cd442 100644
+index 43d0c55..d8feaf4 100644
 --- a/src/ntrip/service.c
 +++ b/src/ntrip/service.c
-@@ -914,0 +915,23 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -16,0 +17 @@
++#include <pthread.h>
+@@ -914,0 +916,23 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +// Journal détaillé selon log_detail_file ; `avait` : la clé était réglée. Vrai s'il vient d'être ouvert.
 +[[nodiscard]] static bool detail_regler(struct service *s, bool avait)
 +{
@@ -3462,15 +3474,15 @@ index 43d0c55..a2cd442 100644
 +	return ouvert;
 +}
 +
-@@ -917 +940,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -917 +941,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -[[nodiscard]] static enum api_resultat recharger(struct service *s, enum api_origine origine, struct demande_hub *h)
 +// `rendu` : s'il n'est pas nul, reçoit les fichiers gardés tels qu'avant (rien si caster.yaml est refusé).
 +[[nodiscard]] static enum api_resultat recharger(struct service *s, enum api_origine origine, struct demande_hub *h,
 +						 struct bilan_rechargement *rendu)
-@@ -1018,0 +1044,2 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1018,0 +1045,2 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	bool prive = cfg.log_private != s->cfg.log_private;
 +	bool detaille = s->cfg.log_detail_file != nullptr;
-@@ -1048,0 +1076,8 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1048,0 +1077,8 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	if (detail_regler(s, detaille) || prive) {
 +		// Connexions déjà ouvertes : tête de leurs lignes suivantes, et leur adresse au journal détaillé.
 +		for (struct connexion *c = s->connexions; c != nullptr; c = c->suivante) {
@@ -3479,23 +3491,31 @@ index 43d0c55..a2cd442 100644
 +			}
 +		}
 +	}
-@@ -1088,0 +1124,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1088,0 +1125,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	if (rendu != nullptr) {
 +		*rendu = bilan;
 +	}
-@@ -1092 +1130 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1092 +1131 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -[[nodiscard]] bool service_recharger(struct service *s, bool par_api)
 +[[nodiscard]] bool service_recharger(struct service *s, struct bilan_rechargement *b)
-@@ -1094 +1132 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1094 +1133 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -	return recharger(s, par_api ? API_ORIGINE_API_JSON : API_ORIGINE_SIGNAL, nullptr) != API_RESULTAT_REFUSE;
 +	return recharger(s, b != nullptr ? API_ORIGINE_API_JSON : API_ORIGINE_SIGNAL, nullptr, b) != API_RESULTAT_REFUSE;
-@@ -1099 +1137 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1099 +1138 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -	return recharger(s, API_ORIGINE_API, h);
 +	return recharger(s, API_ORIGINE_API, h, nullptr);
-@@ -1107 +1145 @@ static void signal_cb(evutil_socket_t numero, short quoi, void *arg)
+@@ -1107 +1146 @@ static void signal_cb(evutil_socket_t numero, short quoi, void *arg)
 -		(void)service_recharger(s, false);
 +		(void)service_recharger(s, nullptr);
-@@ -1211,0 +1250,7 @@ static void journaux_cb(evutil_socket_t, short, void *arg)
+@@ -1208,0 +1248,7 @@ static void journaux_cb(evutil_socket_t, short, void *arg)
++	journal_signaler_pertes();
++	if (s->paquets_suivis != 0 || s->remises != 0) {
++		journal_ecrire(NIVEAU_INFO, "RTCM: minute, %llu packets with subscribers, %llu deliveries",
++			       (unsigned long long)s->paquets_suivis, (unsigned long long)s->remises);
++		s->paquets_suivis = 0;
++		s->remises = 0;
++	}
+@@ -1211,0 +1258,7 @@ static void journaux_cb(evutil_socket_t, short, void *arg)
 +	struct erreur err_detail;
 +	if (journal_detail_veiller(JOURNAL_DETAIL_DUREE_S, &err_detail)) {
 +		journal_ecrire(NIVEAU_INFO, "Detailed log erased, 24 h after its opening");
@@ -3503,23 +3523,37 @@ index 43d0c55..a2cd442 100644
 +	if (err_detail.texte[0] != '\0') {
 +		journal_ecrire(NIVEAU_WARNING, "Detailed log: %s", err_detail.texte);
 +	}
-@@ -1259,0 +1305,3 @@ static void liberer(struct service *s)
+@@ -1259,0 +1313,3 @@ static void liberer(struct service *s)
 +	if (s->near_groupe != nullptr) {
 +		event_free(s->near_groupe);
 +	}
-@@ -1260,0 +1309 @@ static void liberer(struct service *s)
+@@ -1260,0 +1317 @@ static void liberer(struct service *s)
 +	vbs_clients_liberer(&s->vbs_clients);
-@@ -1285,0 +1335 @@ static void liberer(struct service *s)
+@@ -1285,0 +1343,2 @@ static void liberer(struct service *s)
++	journal_terminer();
 +	journal_detail_arreter();
-@@ -1334,0 +1385 @@ static void liberer(struct service *s)
+@@ -1332,0 +1392,5 @@ static void liberer(struct service *s)
++	if (!journal_demarrer()) {
++		fprintf(stderr, "caster : démarrage du journal impossible\n");
++		liberer(s);
++		return 1;
++	}
+@@ -1334,0 +1399 @@ static void liberer(struct service *s)
 +	(void)detail_regler(s, false);
+@@ -1392 +1457 @@ static void liberer(struct service *s)
+-	if (sigprocmask(SIG_UNBLOCK, &bloques, nullptr) != 0) {
++	if (pthread_sigmask(SIG_UNBLOCK, &bloques, nullptr) != 0) {
 diff --git a/src/journal/journal.c b/src/journal/journal.c
-index ef58c2a..c8f5b6a 100644
+index ef58c2a..2d3c3a6 100644
 --- a/src/journal/journal.c
 +++ b/src/journal/journal.c
-@@ -10,0 +11 @@
+@@ -10,0 +11,5 @@
 +#include <limits.h>
-@@ -27,0 +29,12 @@ static bool a_rouvrir;
++#include <poll.h>
++#include <pthread.h>
++#include <semaphore.h>
++#include <stdatomic.h>
+@@ -27,0 +33,203 @@ static bool a_rouvrir;
 +// Heure UTC en suffixe, « 20261228T101500Z » et l'octet nul : l'ordre des textes est celui des heures.
 +enum { HEURE_TAILLE = 17, JOUR_S = 24 * 3600 };
 +// Journal détaillé (journal.h).
@@ -3532,21 +3566,275 @@ index ef58c2a..c8f5b6a 100644
 +	char heure[HEURE_TAILLE]; // gardé : suffixe du fichier ouvert
 +	bool annonce;		  // gardé : dernier passage en échec, déjà annoncé
 +} detail = {.fd = -1};
-@@ -459 +472 @@ struct date_fichier {
++
++// Une seule boucle produit les lignes. Le fil d'écriture ne touche ni aux connexions ni à la
++// configuration. Une ligne en attente garde son fichier même si une rotation intervient.
++// Pas de descripteur supplémentaire par ligne (la réserve des connexions reste disponible).
++struct cible {
++	int fd;
++	atomic_uint usages;
++	bool tube, detaille, general;
++	bool interrompue; // utilisée seulement par le fil d'écriture
++};
++
++struct ligne_differee {
++	struct cible *cible;
++	size_t n;
++	char texte[JOURNAL_LIGNE_MAX];
++};
++
++enum { CAPACITE_JOURNAL = 128 };
++static struct {
++	struct ligne_differee lignes[CAPACITE_JOURNAL];
++	atomic_uint entree, sortie;
++	atomic_ullong perdues;
++	atomic_bool fin;
++	sem_t pretes;
++	pthread_t fil;
++	bool active;
++	struct cible *general, *acces, *details;
++} file;
++
++static void rendre(struct cible *c)
++{
++	if (atomic_fetch_sub(&c->usages, 1) == 1) {
++		if (c->fd != STDERR_FILENO) {
++			close(c->fd);
++		}
++		free(c);
++	}
++}
++
++static void retirer(struct cible **c, int fd)
++{
++	if (*c != nullptr) {
++		rendre(*c);
++		*c = nullptr;
++	} else if (fd >= 0 && fd != STDERR_FILENO) {
++		close(fd);
++	}
++}
++
++[[nodiscard]] static bool transmettre(int fd, const char *texte, size_t n, bool detaille, bool *interrompue)
++{
++	if (*interrompue) {
++		return false;
++	}
++	// La sortie d'erreur héritée peut être partagée avec le lanceur. Ne pas modifier ses drapeaux.
++	if (fd == STDERR_FILENO) {
++		struct pollfd p = {.fd = fd, .events = POLLOUT};
++		if (poll(&p, 1, 0) != 1 || (p.revents & POLLOUT) == 0) {
++			return false;
++		}
++	}
++	size_t fait = 0;
++	while (fait < n) {
++		ssize_t w = write(fd, texte + fait, n - fait);
++		if (w > 0) {
++			fait += (size_t)w;
++		} else if (w == 0 || errno != EINTR) {
++			// Le fichier détaillé est privé. Retirer seulement cette ligne incomplète,
++			// jamais une ligne déposée après elle dans la file.
++			if (detaille && fait != 0) {
++				off_t fin = lseek(fd, 0, SEEK_CUR);
++				*interrompue = fin < (off_t)fait || ftruncate(fd, fin - (off_t)fait) != 0;
++			}
++			return false;
++		}
++	}
++	return true;
++}
++
++// Le bilan n'est pas lui-même compté comme une ligne perdue. Une sortie toujours pleine
++// conserve la dette, y compris les pertes survenues pendant l'écriture du bilan.
++static void signaler(int fd, const char *date)
++{
++	unsigned long long n = atomic_exchange(&file.perdues, 0);
++	if (n != 0) {
++		char texte[128];
++		int longueur = snprintf(texte, sizeof texte, "%.24sLog: %llu lines lost\n", date, n);
++		bool coupe = false;
++		if (longueur <= 0 || (size_t)longueur >= sizeof texte ||
++		    !transmettre(fd, texte, (size_t)longueur, false, &coupe)) {
++			atomic_fetch_add(&file.perdues, n);
++		}
++	}
++}
++
++static void *rediger(void *arg) // nodiscard: non, point d'entrée de pthread_create
++{
++	(void)arg;
++	for (;;) {
++		while (sem_wait(&file.pretes) != 0) {
++			if (errno != EINTR) {
++				return nullptr;
++			}
++		}
++		unsigned int s = atomic_load(&file.sortie);
++		if (s == atomic_load(&file.entree)) {
++			if (atomic_load(&file.fin)) {
++				return nullptr;
++			}
++			continue;
++		}
++		struct ligne_differee *l = &file.lignes[s % CAPACITE_JOURNAL];
++		struct cible *c = l->cible;
++		if (c->general) {
++			signaler(c->fd, l->texte);
++		}
++		if (l->n != 0 && !transmettre(c->fd, l->texte, l->n, c->detaille, &c->interrompue)) {
++			atomic_fetch_add(&file.perdues, 1);
++		}
++		rendre(c);
++		atomic_store(&file.sortie, s + 1);
++	}
++}
++
++[[nodiscard]] bool journal_demarrer(void)
++{
++	if (file.active || sem_init(&file.pretes, 0, 0) != 0) {
++		return false;
++	}
++	atomic_store(&file.fin, false);
++	if (pthread_create(&file.fil, nullptr, rediger, nullptr) != 0) {
++		sem_destroy(&file.pretes);
++		return false;
++	}
++	file.active = true;
++	return true;
++}
++
++void journal_terminer(void)
++{
++	if (file.active) {
++		atomic_store(&file.fin, true);
++		sem_post(&file.pretes);
++		pthread_join(file.fil, nullptr);
++		sem_destroy(&file.pretes);
++		file.active = false;
++	}
++}
++
++[[nodiscard]] static bool deposer(int fd, const char *texte, size_t n)
++{
++	bool coupe = false;
++	if (!file.active) {
++		return transmettre(fd, texte, n, false, &coupe);
++	}
++	struct cible **p = fd == fd_general ? &file.general : fd == fd_acces ? &file.acces : &file.details;
++	if (*p == nullptr) {
++		struct cible *c = calloc(1, sizeof *c);
++		if (c == nullptr) {
++			return false;
++		}
++		c->fd = fd;
++		atomic_store(&c->usages, 1);
++		c->general = fd == fd_general;
++		c->detaille = fd == detail.fd;
++		// Un tube ouvert par le caster est non bloquant. Une ligne tient dans PIPE_BUF
++		// sous Linux. Son refus est connu avant la remise de la correction suivante.
++		struct stat st;
++		c->tube = fd != STDERR_FILENO && !c->detaille && fstat(fd, &st) == 0 && S_ISFIFO(st.st_mode);
++		*p = c;
++	}
++	struct cible *c = *p;
++	if (c->tube) {
++		if (c->general) {
++			signaler(fd, texte);
++		}
++		return n == 0 || transmettre(fd, texte, n, false, &coupe);
++	}
++	unsigned int e = atomic_load(&file.entree);
++	if (e - atomic_load(&file.sortie) >= CAPACITE_JOURNAL) {
++		return false;
++	}
++	struct ligne_differee *l = &file.lignes[e % CAPACITE_JOURNAL];
++	atomic_fetch_add(&c->usages, 1);
++	l->cible = c;
++	l->n = n;
++	memcpy(l->texte, texte, n == 0 ? 24 : n);
++	atomic_store(&file.entree, e + 1);
++	sem_post(&file.pretes);
++	return true;
++}
+@@ -31 +239 @@ static bool a_rouvrir;
+-	int fd = open(chemin, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0640);
++	int fd = open(chemin, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NONBLOCK, 0640);
+@@ -91,6 +299,2 @@ void journal_fermer(void)
+-	if (fd_general != STDERR_FILENO && fd_general >= 0) {
+-		close(fd_general);
+-	}
+-	if (fd_acces >= 0) {
+-		close(fd_acces);
+-	}
++	retirer(&file.general, fd_general);
++	retirer(&file.acces, fd_acces);
+@@ -457,3 +661 @@ struct date_fichier {
+-// Écrit « heure message\n » d'un seul write ; le message est tronqué s'il est trop long.
+-[[gnu::format(printf, 2, 0)]]
 -static void ecrire(int fd, const char *format, va_list ap)
-+[[nodiscard]] static size_t ecrire(int fd, const char *format, va_list ap) // 0 : ligne pas écrite en entier
-@@ -462 +475 @@ static void ecrire(int fd, const char *format, va_list ap)
++[[nodiscard]] static size_t horodater(char *ligne)
+@@ -461,5 +663 @@ static void ecrire(int fd, const char *format, va_list ap)
+-	if (fd < 0) {
 -		return;
+-	}
+-	char ligne[JOURNAL_LIGNE_MAX];
+-	struct timespec ts;
++	struct timespec ts = {};
+@@ -471 +669 @@ static void ecrire(int fd, const char *format, va_list ap)
+-		n = strftime(ligne, sizeof ligne, "%Y-%m-%d %H:%M:%S", &tm);
++		n = strftime(ligne, JOURNAL_LIGNE_MAX, "%Y-%m-%d %H:%M:%S", &tm);
+@@ -473 +671 @@ static void ecrire(int fd, const char *format, va_list ap)
+-	int r = snprintf(ligne + n, sizeof ligne - n, ".%03ld ", (long)(ts.tv_nsec / 1000000));
++	int r = snprintf(ligne + n, JOURNAL_LIGNE_MAX - n, ".%03ld ", (long)(ts.tv_nsec / 1000000));
+@@ -476,0 +675,22 @@ static void ecrire(int fd, const char *format, va_list ap)
++	return n;
++}
++
++// S'il n'y a plus de ligne après la reprise, la minuterie réessaie l'annonce.
++void journal_signaler_pertes(void)
++{
++	if (file.active && atomic_load(&file.perdues) != 0) {
++		char heure[JOURNAL_LIGNE_MAX] = {};
++		(void)horodater(heure);
++		(void)deposer(fd_general, heure, 0);
++	}
++}
++
++// En service, la taille réservée tient compte des lignes du journal détaillé encore en file.
++[[gnu::format(printf, 2, 0)]]
++[[nodiscard]] static size_t ecrire(int fd, const char *format, va_list ap)
++{
++	if (fd < 0) {
 +		return 0;
-@@ -491 +504 @@ static void ecrire(int fd, const char *format, va_list ap)
++	}
++	char ligne[JOURNAL_LIGNE_MAX];
++	size_t n = horodater(ligne);
+@@ -478 +698 @@ static void ecrire(int fd, const char *format, va_list ap)
+-		r = vsnprintf(ligne + n, sizeof ligne - 1 - n, format, ap);
++		int r = vsnprintf(ligne + n, sizeof ligne - 1 - n, format, ap);
+@@ -484,10 +704,2 @@ static void ecrire(int fd, const char *format, va_list ap)
+-	size_t fait = 0;
+-	while (fait < n) {
+-		ssize_t w = write(fd, ligne + fait, n - fait);
+-		if (w < 0) {
+-			if (errno == EINTR) {
+-				continue;
+-			}
 -			return; // un journal plein ou fermé n'arrête pas le service
-+			return 0; // un journal plein ou fermé n'arrête pas le service
-@@ -494,0 +508 @@ static void ecrire(int fd, const char *format, va_list ap)
-+	return fait;
-@@ -590 +604 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
+-		}
+-		fait += (size_t)w;
++	if (deposer(fd, ligne, n)) {
++		return n;
+@@ -494,0 +707,4 @@ static void ecrire(int fd, const char *format, va_list ap)
++	if (file.active) {
++		atomic_fetch_add(&file.perdues, 1);
++	}
++	return 0;
+@@ -590 +806 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
 -	ecrire(fd_general, format, ap);
 +	(void)ecrire(fd_general, format, ap);
-@@ -598 +612,323 @@ void journal_acces(const char *format, ...)
+@@ -598 +814,323 @@ void journal_acces(const char *format, ...)
 -	ecrire(fd_acces, format, ap);
 +	(void)ecrire(fd_acces, format, ap);
 +	va_end(ap);
@@ -3562,7 +3850,7 @@ index ef58c2a..c8f5b6a 100644
 +static void detail_fermer(void)
 +{
 +	if (detail.fd >= 0) {
-+		close(detail.fd);
++		retirer(&file.details, detail.fd);
 +		detail.fd = -1;
 +	}
 +}
@@ -3871,20 +4159,27 @@ index ef58c2a..c8f5b6a 100644
 +	va_list ap;
 +	va_start(ap, format);
 +	size_t n = ecrire(detail.fd, format, ap);
-@@ -599,0 +936,6 @@ void journal_acces(const char *format, ...)
+@@ -599,0 +1138,6 @@ void journal_acces(const char *format, ...)
 +	detail.octets += n;
 +	struct stat st;
-+	if (n == 0 && fstat(detail.fd, &st) == 0 && (uint64_t)st.st_size > detail.octets &&
++	if (!file.active && n == 0 && fstat(detail.fd, &st) == 0 && (uint64_t)st.st_size > detail.octets &&
 +	    ftruncate(detail.fd, (off_t)detail.octets) != 0) {
 +		detail_fermer(); // ligne coupée par un disque plein, impossible à retirer
 +	}
 diff --git a/src/journal/journal.h b/src/journal/journal.h
-index b1d9ba3..d22ff42 100644
+index b1d9ba3..6784e82 100644
 --- a/src/journal/journal.h
 +++ b/src/journal/journal.h
 @@ -12,0 +13 @@
 +#include <time.h>
-@@ -67,0 +69,30 @@ enum journal_reouverture { JOURNAL_REOUVERTURE_RIEN, JOURNAL_REOUVERTS, JOURNAL_
+@@ -24,0 +26,6 @@ enum { JOURNAL_LIGNE_MAX = 2048 }; // octets d'une ligne écrite (au-delà : tro
++// Le fil des fichiers est lancé avant les premières annonces du service et les signaux.
++// Il ne reçoit que des lignes formatées. À l'arrêt, vider la file avant de fermer les journaux.
++[[nodiscard]] bool journal_demarrer(void);
++void journal_terminer(void);
++void journal_signaler_pertes(void);
++
+@@ -67,0 +75,30 @@ enum journal_reouverture { JOURNAL_REOUVERTURE_RIEN, JOURNAL_REOUVERTS, JOURNAL_
 +// Journal détaillé (journaux.md § 4 ter) : adresse entière des clients et position exacte des rovers, que
 +// le journal général réduit quand log_private est réglée. Deux formes :
 +// - pour un dépannage (`garder` faux) : `chemin`, vide à l'ouverture, 24 h et 16 Mio au plus ;
