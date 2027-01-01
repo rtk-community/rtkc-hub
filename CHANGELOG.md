@@ -2,7 +2,7 @@
 
 ## À venir
 
-- Essais. Le banc de comparaison du rover retrouve les versions de base64 et de rand déjà utilisées par le projet et peut de nouveau compiler avec `--locked` hors ligne.
+- Essais. Les bancs de comparaison du Hub et du rover retrouvent les versions de base64 et de rand déjà utilisées par le projet. Leur verrou Cargo est de nouveau utilisable hors ligne.
 
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
