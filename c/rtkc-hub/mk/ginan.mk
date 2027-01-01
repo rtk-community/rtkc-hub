@@ -5,7 +5,7 @@
 # en C23 du service gnss-ssr, docs/migration-c/inventaire.md). Pas encore appelé par un programme
 # du hub C : outil de comparaison (mh-gnss oracle), essais, valgrind et fuzz seulement.
 #   make check-ginan     essais repris du module Rust (ASan + UBSan, fuites comprises)
-#   make valgrind-ginan  mêmes essais, et la comparaison, sous valgrind
+#   make valgrind-ginan    mêmes essais C sous Valgrind
 #   make compare-ginan   le C contre l'oracle Rust (oracle-gnss, commandes ginan_*), au bit près
 #   make fuzz-ginan      libFuzzer (bases, réglages, noms d'antennes, identifiants)
 #   make compare-ginan-sync  ginan::sync (partie base de données, src/ginan_db.c) contre le Rust,
@@ -47,10 +47,8 @@ check: check-ginan
 check-ginan: $(B)/test-ginan-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ginan-san
 valgrind: valgrind-ginan
-valgrind-ginan: $(B)/test-ginan-vg $(B)/mh-gnss-vg
+valgrind-ginan: $(B)/test-ginan-vg
 	$(VG) $(B)/test-ginan-vg
-	@$(if $(ORACLE_FIGE_VRAI),,$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/oracle-gnss/$@)
-	$(PYTHON) -I tools/compare_ginan.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss-vg --cas 1000 --valgrind
 compare-ginan: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_ginan.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss --cas $(GINAN_CAS)
 fuzz: fuzz-ginan

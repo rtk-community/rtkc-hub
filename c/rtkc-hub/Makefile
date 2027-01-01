@@ -1623,6 +1623,17 @@ essai-fichiers-partages: $(B)/mh-backoffice
 # par verif-integration-figer, le dernier rejeu vert avec le hub Rust) ; verif-integration-rust
 # rejoue encore le hub Rust vivant, tant qu'il est dans le dépôt.
 VI_DEPS = $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/mh-gnss
+ALL_C += tests/integration_ppk.c
+$(B)/integration-ppk: tests/integration_ppk.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(GNSS_TOOL_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
+
+.PHONY: verif-integration-c contre-integration-c
+verif-integration-c: $(VI_DEPS) $(B)/integration-ppk
+	$(PYTHON) -I tools/verif_integration.py rejouer --c-seul --c $(B)/mh-backoffice-san $(ESSAIS)
+
+contre-integration-c: $(VI_DEPS) $(B)/integration-ppk
+	$(PYTHON) -I tools/contre_integration_c.py
+
 .PHONY: verif-integration-rust verif-integration-figer
 verif-integration: $(VI_DEPS)
 	@$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/verif-integration
@@ -1636,7 +1647,7 @@ verif-integration-rust:
 # essai-reference-banc : seulement les cas du banc (référence figée de make banc, cas 7 à 11).
 .PHONY: essai-reference-dynamique essai-reference-banc
 essai-reference-dynamique: $(VI_DEPS) $(BANC_DEPS)
-	$(PYTHON) -I tools/essai_reference_dynamique.py --c $(B)/mh-backoffice-san --caster $(CASTER) --reference $(REF_RUST)/verif-integration
+	$(PYTHON) -I tools/essai_reference_dynamique.py --c $(B)/mh-backoffice-san --caster $(CASTER)
 essai-reference-banc: $(BANC_DEPS)
 	$(PYTHON) -I tools/essai_reference_dynamique.py --banc-seul --c $(B)/mh-backoffice-san
 verif-integration-figer:
@@ -1717,6 +1728,11 @@ VHC_DEPS = caster-c23 $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-poller-s
 .PHONY: verif-hub-complet-rust verif-hub-complet-figer verif-hub-complet-c
 # Les contre-épreuves démarrent aussi la pile complète, y compris depuis un build vide.
 essai-reference-dynamique: $(VHC_DEPS)
+.PHONY: essai-reference-pile essai-reference-pages
+essai-reference-pile: $(VHC_DEPS)
+	$(PYTHON) -I tools/essai_reference_dynamique.py --cas 5 --caster $(CASTER)
+essai-reference-pages: $(VI_DEPS)
+	$(PYTHON) -I tools/essai_reference_dynamique.py --cas 6 --c $(B)/mh-backoffice-san
 verif-hub-complet: $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --reference $(REF_RUST)/verif-hub-complet --c-dir $(B) --caster $(CASTER)
 	$(PYTHON) -I tools/essai_contrat_hub_complet.py
@@ -2063,7 +2079,7 @@ CIBLES_VALGRIND_ORACLE =
 # exemples Rust (EX_SSR_CORPUS, EX_DIAG_AR, EX_DIAG_BN : cargo build --release --examples) doivent
 # être construits avant. Un regel se fait deux fois (RUST_FIGE_JEU=autre dossier) : fichiers identiques.
 CIBLES_GEL_EFFETS = valgrind-gnss-sim valgrind-exemples valgrind-diag valgrind-gnss-ppp valgrind-survey \
-  valgrind-ginan-sync valgrind-ppp valgrind-rtk valgrind-ssr valgrind-ppp-live valgrind-sim-flotte \
+  valgrind-ginan-sync valgrind-rtk valgrind-ssr valgrind-ppp-live valgrind-sim-flotte \
   valgrind-gnss-sim-net
 $(CIBLES_GEL_EFFETS): export RUST_FIGE_JEU = $(abspath $(REF_RUST))/oracle-effets
 .PHONY: oracle-effets-figer
@@ -2085,13 +2101,11 @@ CIBLES_COMPARE_RUST = compare compare-exemples compare-diag compare-ginan-sync c
   compare-sim-flotte compare-sim-scenarios compare-ssr compare-survey compare-ppp-live \
   compare-gnss-ppp compare-frontal-service compare-host compare-transform-service \
   compare-qc-service compare-gnss
-# Oracle GNSS figé (étape 4) : valgrind-ginan et valgrind-sim-scenarios parlent à l'oracle par
-# des échanges ligne à ligne, sans base ni réseau : ils rejouent toujours les réponses du Rust
-# enregistrées dans $(REF_RUST)/oracle-gnss/<cible> (tools/oracle_fige.py), Rust présent ou non.
+# valgrind-sim-scenarios relit les échanges publiés ligne par ligne avec tools/oracle_fige.py.
 # « make oracle-gnss-figer » (Rust présent, oracle construit) refait les enregistrements. Les autres
 # cibles qui parlent à l'oracle GNSS rejouent le gel de leurs effets (CIBLES_GEL_EFFETS).
 ORACLE_GNSS_REEL := $(ORACLE_GNSS)
-CIBLES_ORACLE_FIGE = valgrind-ginan valgrind-sim-scenarios
+CIBLES_ORACLE_FIGE = valgrind-sim-scenarios
 $(CIBLES_ORACLE_FIGE): ORACLE_GNSS = $(CURDIR)/tools/oracle_fige.py
 $(CIBLES_ORACLE_FIGE): export ORACLE_FIGE = $(abspath $(REF_RUST))/oracle-gnss/$@
 export ORACLE_FIGE_VRAI

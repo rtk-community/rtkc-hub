@@ -278,6 +278,13 @@ def hub_ppk(e):
     return h, r.g('token')
 
 
+def mesurer_journal(mode):
+    cmd = [str(cadre.BUILD / 'integration-ppk'), mode]
+    lignes = subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE, timeout=120).stdout
+    nombre, duree = lignes.split()
+    return int(nombre), float(duree)
+
+
 @essai('audit_exterieur', 'f06_journal_ppk_forge_refuse')
 def f06_forge(e):
     # L'essai Rust appelle ppk::decode_bounded sur un journal forgé (20 000 époques à 500 Hz, un
@@ -291,6 +298,10 @@ def f06_forge(e):
     e.v('#2', r.statut == 202 and etat is not None and etat.g('state') == 'failed',
         'journal à 500 Hz déposé (202) : calcul refusé', (r.statut, etat.j if etat else None))
     e.v('#3', 'cadence' in refus, 'raison du refus : la cadence', refus)
+    if getattr(e.pil.args, 'c_seul', False):
+        nombre, duree = mesurer_journal('brut')
+        e.v('#4', nombre >= 19999, 'lecture brute des 20 000 époques à un satellite', nombre)
+        e.v('#5', 0 <= duree < 60, 'moins de 60 s entre première et dernière époque', duree)
 
 
 @essai('audit_exterieur', 'f06_journal_ordinaire_accepte_et_trop_long_refuse')
@@ -304,6 +315,9 @@ def f06_ordinaire(e):
         e.v(k, r.statut == 202 and 'aucune donnée archivée de la base' in refus,
             'journal ordinaire (1 Hz pendant 10 min, 20 Hz pendant 30 s) : passe les bornes, le calcul '
             'atteint la recherche de l\'archive de la base', (r.statut, refus))
+        if getattr(e.pil.args, 'c_seul', False):
+            n, _ = mesurer_journal('1hz' if k == '#1' else '20hz')
+            e.v('#2' if k == '#1' else '#4', n >= 599, 'au moins 599 époques sur 600', n)
     r, etat = calcul_ppk(e, h, rv, journal_rover(e, '7h-30s', 7 * 3600, 30), 4)
     refus = (etat.g('error') or '') if etat else ''
     e.v('#5', r.statut == 202 and etat is not None and etat.g('state') == 'failed',
@@ -749,9 +763,13 @@ class Liaison:
     """`Banc` de l'essai : hub complet sur une base jetable où existe la base ESSAI54, HTTPS des
     stations et HTTP de l'administration (opérateur : jeton d'administrateur « essai »)."""
 
-    def __init__(self, e):
+    def __init__(self, e, *, auto=False):
         self.e = e
         self.h = hub_liaison(e, sql=["INSERT INTO bases (mountpoint, origin) VALUES ('ESSAI54', 'local')"])
+        if auto and e.hub_c():
+            # Comme banc.py, scénario appairage. La validation automatique exige
+            # le contrôle des comptes des rovers, dans le dossier du Hub jetable.
+            (self.h.racine / 'caster' / 'caster.yaml').write_text('rover_auth_file: ./rover.auth\n')
         self.jwt = e.jeton_admin()
 
     def operator(self, methode, chemin, corps=None, **kw):
@@ -1064,7 +1082,7 @@ def base_sans_flux(e):
 
 @essai('liaison_station', 'appairage_valide_automatiquement_selon_les_criteres')
 def appairage_auto(e):
-    b = Liaison(e)
+    b = Liaison(e, auto=True)
     ici = {'lat': 44.6123, 'lon': 4.4712}
     r = b.operator('GET', '/pairing/auto')
     e.v('#1', (r.statut, r.g('policy', 'enabled')) == (200, False), 'validation automatique désactivée par défaut', (r.statut, r.j))
@@ -1271,7 +1289,7 @@ def trois_recepteurs(e):
 
 @essai('liaison_station', 'plusieurs_recepteurs_validation_automatique_ou_refus')
 def plusieurs_recepteurs(e):
-    b = Liaison(e)
+    b = Liaison(e, auto=True)
     s1 = Session(e, b.h, 'Refusee', {'pipelines': ['a', 'b'], 'mountpoints': ['REF1', 'REF2']})
     ident = b.pending('Refusee')['id']
     e.v('#1', b.operator('POST', f'/pairing/{ident}/refuse', {'reason': 'essai'}).statut == 200, 'refus motivé : 200')
@@ -1331,15 +1349,25 @@ def pairs_projetes(e):
                nom=f'API des stations en HTTP depuis {pair} (écouteur [::])')
         e.http(h, 'GET', '/api/v1/station/update', pair=pair, jeton=jeton, tls=True,
                nom=f'mise à jour de la Station en HTTPS depuis {pair} (écouteur [::])')
-    for n, pair in enumerate(('10.88.0.9', '127.0.0.1', '::1')):
+    pairs = ('10.88.0.9', '127.0.0.1', '::1')
+    for n, pair in enumerate(pairs):
         st = Brute(e, h)
         st.h = h
         r = e.http(h, 'POST', '/api/v1/pairing', tls=True, pair=pair, json=st.corps_ouverture({'name': f'Projetée {n}'}),
                    masques=('station_pub', 'commit'), nom=f'demande d\'appairage depuis {pair} (écouteur [::])')
-    e.note('adresses gardées avec les demandes d\'appairage',
-           e.sql(h, "SELECT name || ' ' || peer_ip FROM pairing_requests ORDER BY name").split('\n'))
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v('#1', r.statut == 201, 'demande enregistrée sur l’écouteur double pile', r.statut)
+    gardees = e.sql(h, "SELECT name || ' ' || peer_ip FROM pairing_requests ORDER BY name").split('\n')
+    e.note('adresses gardées avec les demandes d\'appairage', gardees)
+    if getattr(e.pil.args, 'c_seul', False):
+        # Une connexion IPv4 arrivée sur [::] porte son adresse projetée en IPv6.
+        projetes = [ip if ':' in ip else '::ffff:' + ip for ip in pairs]
+        e.v('#2', gardees == [f'Projetée {i} {ip}' for i, ip in enumerate(projetes)],
+            'les adresses gardées correspondent aux pairs, dans le même ordre', gardees)
     r = e.http(h, 'POST', '/api/v1/auth/login', pair='192.168.1.50', json={'username': 'admin', 'password': e.st['admin_password']})
-    e.http(h, 'GET', '/api/v1/me/sessions', jeton=r.g('token'), pair='192.168.1.50', masques=('id',))
+    sessions = e.http(h, 'GET', '/api/v1/me/sessions', jeton=r.g('token'), pair='192.168.1.50', masques=('id',))
+    if getattr(e.pil.args, 'c_seul', False):
+        e.v('#3', sessions.statut == 200, 'la liste des sessions est disponible en double pile', sessions.statut)
     dev = hub_liaison(e, 'sans-connexion', bind='[::]', tls='[::]', auth_off=True, tls_admin='vpn', env=env, sans_base=True)
     for pair in ('127.0.0.1', '::1', '192.168.1.50', '10.88.0.7', '203.0.113.9', '2001:db8::7'):
         e.http(dev, 'GET', '/api/v1/me', pair=pair, nom=f'mode sans connexion, HTTP depuis {pair} (écouteur [::])')
@@ -1368,11 +1396,15 @@ def lectures_longues(e):
     r = e.http(h, 'POST', '/api/v1/rover/devices', jeton=r.g('token'), json={'name': 'engin'}, masques=('id', 'user', 'password'))
     rover = r.g('token')
 
+    controles = iter(('#1', '#2', '#3', '#4', '#5'))
+
     def controle(quoi, ok, detail):
         """Contrôle du pilote (aucun essai Rust ne porte là-dessus) : relevé et comparé entre les
         deux hubs comme une réponse, et compté comme un défaut du côté où il échoue."""
         e.note(quoi, bool(ok))
-        if not ok:
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v(next(controles), ok, quoi, detail)
+        elif not ok:
             e.defauts.append(f'{quoi} — {str(detail)[:600]}')
 
     def curseur(chemin, jeton):
@@ -1501,6 +1533,8 @@ def grosse_version(e):
                masques=('signature', 'signing_key', 'published_at_utc', 'hub_instance_id'))
     url = r.g('release', 'url') or '/api/v1/station/update/1/binary'
 
+    numeros = iter(('#1', '#2', '#3'))
+
     def telechargement(quoi, chemin, jeton, attendu, entetes=None):
         """Téléchargement relevé par son statut, ses en-têtes utiles, sa longueur et son empreinte
         (comparés entre les deux hubs) ; défaut du côté où le contenu n'est pas celui déposé."""
@@ -1509,7 +1543,10 @@ def grosse_version(e):
         e.note(quoi, {'statut': x.statut, 'longueur': len(corps), 'sha256': hashlib.sha256(corps).hexdigest(),
                       'en-têtes': {k: x.h(k) for k in ('content-type', 'content-length', 'accept-ranges', 'etag',
                                                        'content-range', 'content-disposition')}})
-        if corps != attendu:
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v(next(numeros), corps == attendu and x.statut == (206 if entetes else 200),
+                quoi, (x.statut, len(corps)))
+        elif corps != attendu:
             e.defauts.append(f'{quoi} : {x.statut}, {len(corps)} octets reçus au lieu de {len(attendu)} — {corps[:200]!r}')
 
     telechargement('la Station télécharge sa nouvelle version (20 Mio)', url, station, binaire)
@@ -1517,6 +1554,8 @@ def grosse_version(e):
                    entetes={'Range': 'bytes=17000000-'})
     telechargement('l\'opérateur télécharge la version déposée', f'/api/v1/updates/releases/{version}/binary', admin, binaire)
     e.note('empreinte annoncée à la Station', r.g('release', 'sha256') == empreinte)
+    if getattr(e.pil.args, 'c_seul', False):
+        e.v('#4', r.g('release', 'sha256') == empreinte, 'empreinte annoncée à la Station')
     if e.hub_c() and r.g('release', 'manifest', 'project') != doc:
         e.defauts.append('la Station ne retrouve pas la preuve du dépôt dans son offre')
 

@@ -1,34 +1,27 @@
 #!/usr/bin/env python3
 """Contre-épreuve des références figées des preuves en service (sortie du Rust, étape 4).
 
-`make verif-integration`, `make verif-hub-complet` et `make verif-csp` comparent le hub C au côté
-Rust figé dans tests/reference-rust/. Cet essai montre que chaque comparaison attrape ce qu'elle doit
-attraper (verif-integration sur un essai court, audit_exterieur::f05_connexion_avec_quota) :
+La pile et les pages comparent le C aux jeux publiés. Les numéros restent
+stables pour permettre de relire les anciens journaux. Les cas du banc 7 à 10
+reprennent les contrôles du témoin, des deux altérations et du programme modifié.
 
-  1. témoin : référence intacte, hub C du dépôt                       → 0 écart (code 0) ;
-  2. référence falsifiée (un code HTTP changé), LISEZ-MOI non réécrit  → preuve refusée (sommes) ;
-  3. référence falsifiée, LISEZ-MOI réécrit en accord                  → écart (code 1) ;
-  4-6. hub C changé : une copie des sources construite à part :
-     - message des réponses 429 : « dépassé » au lieu de « atteint » (les contrôles de l'essai ne lisent
-       que les codes) → verif-integration : écart ;
-     - en-tête de la blocklist générée pour le caster : « ne pas modifier » au lieu de « ne pas
-       éditer » → verif-hub-complet : écart (fichiers du caster) ;
-     - /charte.css : un octet changé à taille constante → verif-csp : échec de parité avec le Rust.
-       /vie-privee est désormais propre au C : répondre 200 quand la page est éteinte doit
-       également être détecté, dans les deux modes.
+  5. Pile complète. Changer l'en-tête du fichier généré pour le caster
+     doit produire un écart sur les fichiers du caster.
+  6. Pages. Changer un octet de /charte.css à longueur constante et rendre
+     /vie-privee disponible par défaut doit échouer dans chacun des deux modes.
 
 Banc (étape 5 : `make banc` rejoue la référence figée tests/reference-rust/banc, hub C seul), sur
 le scénario BANC_SCENARIO :
   7. témoin : référence intacte, hub C du dépôt                       → 0 écart (code 0) ;
   8. référence falsifiée (un code HTTP du Rust changé), LISEZ-MOI non réécrit → preuve refusée ;
   9. référence falsifiée, LISEZ-MOI réécrit en accord                  → écart (code 1) ;
-  10. hub C changé (le même que 4-6 : message des 429 « dépassé »)     → écart (code 1) ;
+  10. hub C changé (message des 429 « dépassé »)     → écart (code 1) ;
   11. base du hub C changée juste avant le relevé final (--mutation-c) → écart sur la base.
 
     python3 -I tools/essai_reference_dynamique.py [--c build/mh-backoffice-san] [--caster CHEMIN]
-                                                  [--banc-seul | --reference DOSSIER]
+                                                  [--banc-seul | --cas 5 | --cas 6]
 
-Long (une construction du hub C assaini et six passages de pilotes) : hors de `make check`,
+Long (une construction du hub C assaini et sept passages de pilotes) : hors de `make check`,
 lancé par `make essai-reference-dynamique`. Rien du dépôt n'est modifié (copies dans un dossier
 jetable).
 """
@@ -44,9 +37,6 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 HUB = ICI.parent
 RACINE = HUB.parents[1]
-REF = HUB / 'tests' / 'reference-rust' / 'verif-integration'
-ESSAI = 'audit_exterieur::f05_connexion_avec_quota'
-FICHIER = 'audit_exterieur__f05_connexion_avec_quota.json'
 REF_BANC = HUB / 'tests' / 'reference-rust' / 'banc'
 BANC_SCENARIO = 'courriel'  # 18 requêtes, dont un 429 « quota de requêtes atteint » (resp.c)
 
@@ -68,14 +58,6 @@ def lancer(cmd, journal, timeout=3600):
     return r.returncode, r.stdout + r.stderr
 
 
-def pilote(ref, c, journal):
-    env = dict(os.environ, VERIF_DIR=os.environ.get('VERIF_DIR', '/var/tmp/hubc-essai-ref-dyn'))
-    r = subprocess.run([sys.executable, '-I', str(ICI / 'verif_integration.py'), 'rejouer', '--reference', str(ref),
-                        '--c', str(c), ESSAI], cwd=HUB, env=env, capture_output=True, text=True, timeout=1800)
-    Path(journal).write_text(r.stdout + '\n--- stderr\n' + r.stderr)
-    return r.returncode, r.stdout + r.stderr
-
-
 def resigner(d):
     sys.path.insert(0, str(ICI))
     import reference_rust
@@ -84,19 +66,6 @@ def resigner(d):
     lignes = [f'{reference_rust.somme(f)}  {f.relative_to(d)}' for f in reference_rust.fichiers(d)]
     (Path(d) / 'LISEZ-MOI').write_text(tete + reference_rust.DEBUT_SOMMES + '\n\n' + '\n'.join(lignes) + '\n',
                                        encoding='utf-8')
-
-
-def falsifier(d):
-    """Le premier code 429 relevé côté Rust devient 428."""
-    f = Path(d) / FICHIER
-    v = json.loads(f.read_text(encoding='utf-8'))
-    for nom, rep in v['releve']:
-        if isinstance(rep, dict) and rep.get('statut') == 429:
-            rep['statut'] = 428
-            break
-    else:
-        raise SystemExit(f'{f} : aucun 429 dans le relevé, falsification impossible')
-    f.write_text(json.dumps(v, ensure_ascii=False, indent=0, sort_keys=True) + '\n', encoding='utf-8')
 
 
 def banc(ref, c, journal, *options):
@@ -150,7 +119,8 @@ def hub_mutant(w, mutations=MUTATIONS):
         if t.count(avant) != 1:
             raise SystemExit(f'{nom} : texte à changer introuvable ou en double, mutation impossible ({avant})')
         src.write_text(t.replace(avant, apres, 1))
-    subprocess.run(['make', '-C', str(m), f'-j{os.cpu_count() or 2}', 'build/mh-backoffice-san', 'build/mh-poller-san'],
+    taches = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else 1
+    subprocess.run(['make', '-C', str(m), f'-j{taches}', 'build/mh-backoffice-san', 'build/mh-poller-san'],
                    check=True, capture_output=True, timeout=3600)
     # Les autres programmes de la pile (non changés) : ceux du dépôt.
     for x in ('mh-qc-san', 'mh-transform-san', 'mh-host-san', 'mh-mcp-san', 'mh-gnss', 'mh-hubctl-san', 'mh-outil'):
@@ -164,15 +134,9 @@ def main():
     ap.add_argument('--c', default=str(HUB / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--caster', default=str(RACINE / 'target' / 'caster-c23' / 'caster'))
     mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--cas', type=int, choices=(5, 6), help='pile complète (5) ou pages (6)')
     mode.add_argument('--banc-seul', action='store_true', help='seulement les cas du banc (7 à 11)')
-    mode.add_argument('--reference', type=Path, default=REF, help='jeu figé de verif-integration')
     a = ap.parse_args()
-    if not a.banc_seul:
-        sys.path.insert(0, str(ICI))
-        import reference_rust
-        ref = a.reference.resolve()
-        reference_rust.exiger('essai-reference-dynamique', ref)
-        reference_rust.charger(ref)
     c = Path(a.c).resolve()
     sortie = HUB / 'build' / 'essai-reference-dynamique'
     sortie.mkdir(parents=True, exist_ok=True)
@@ -186,48 +150,47 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='essai-ref-dyn-', dir='/var/tmp') as t:
         w = Path(t)
+        if a.cas:
+            changements = MUTATIONS[1:2] if a.cas == 5 else MUTATIONS[2:]
+            cas_services(hub_mutant(w, changements), sortie, cas, a)
+            return 1 if echecs else 0
         if a.banc_seul:
             # Le banc ne lit que la première (message des 429, cas 10) : les autres visent les
-            # preuves en service (cas 4 à 6) et ne doivent pas l'empêcher de tourner.
+            # preuves en service (cas 5 et 6) et ne doivent pas l'empêcher de tourner.
             cas_banc(w, c, hub_mutant(w, MUTATIONS[:1]), sortie, cas)
             print(f'essai-reference-dynamique (banc) : 5 cas, {len(echecs)} échec(s) (journaux : {sortie})')
             return 1 if echecs else 0
-        code, out = pilote(ref, c, sortie / '1-temoin.txt')
-        cas('1. référence intacte, hub C du dépôt : 0 écart', code == 0 and ' 0 écart(s) Rust / C' in out, out)
-
-        fausse = w / 'fausse'
-        shutil.copytree(ref, fausse)
-        falsifier(fausse)
-        code, out = pilote(fausse, c, sortie / '2-falsifiee.txt')
-        cas('2. référence falsifiée sans son LISEZ-MOI : preuve refusée',
-            code != 0 and 'référence Rust figée abîmée' in out, out)
-
-        resigner(fausse)
-        code, out = pilote(fausse, c, sortie / '3-falsifiee-resignee.txt')
-        cas('3. référence falsifiée, LISEZ-MOI réécrit : écart', code == 1 and 'ÉCART' in out and '428' in out, out)
-
         mutant = hub_mutant(w)
-        code, out = pilote(ref, mutant, sortie / '4-c-change.txt')
-        cas('4. hub C changé (message des 429 : « dépassé ») : verif-integration en écart',
-            code == 1 and 'ÉCART' in out and 'dépassé' in out, out)
+        cas_services(mutant, sortie, cas, a)
+        cas_banc(w, c, mutant, sortie, cas)
+    print(f'essai-reference-dynamique : 7 cas, {len(echecs)} échec(s) (journaux : {sortie})')
+    return 1 if echecs else 0
 
+
+def cas_services(mutant, sortie, cas, a):
+    if a.cas in (None, 5):
         code, out = lancer([sys.executable, '-I', str(ICI / 'verif_hub_complet.py'), '--reference',
                             str(HUB / 'tests' / 'reference-rust' / 'verif-hub-complet'), '--c-dir', str(mutant.parent),
                             '--caster', a.caster], sortie / '5-hub-complet-c-change.txt')
         cas('5. hub C changé (blocklist « ne pas modifier ») : verif-hub-complet en écart',
-            code == 1 and 'ÉCART fichiers du caster' in out, out)
+            code == 1 and any(ligne.startswith('ÉCART fichiers du caster : /blocklist :')
+                              and 'ne pas éditer' in ligne and 'ne pas modifier' in ligne
+                              for ligne in out.splitlines()), out)
 
+    if a.cas in (None, 6):
         code, out = lancer([sys.executable, '-I', str(ICI / 'verif_csp.py'), '--reference',
                             str(HUB / 'tests' / 'reference-rust' / 'verif-csp'), '--c', str(mutant), '--sans-navigateur'],
                            sortie / '6-csp-c-change.txt')
+        # Le gel Rust précède la correction de la charte. verif_csp compare
+        # désormais ses octets au fichier du dépôt. Exiger exactement les quatre
+        # diagnostics, sans qu'une erreur supplémentaire puisse passer inaperçue.
+        attendus = [f'ÉCHEC hub C ({mode}) GET {constat}' for mode in ('rapport', 'bloquant')
+                    for constat in ('/charte.css : même corps que le fichier du dépôt, octet pour octet',
+                                    '/vie-privee : éteinte par défaut')]
+        signales = [ligne.strip() for ligne in out.splitlines() if ligne.lstrip().startswith('ÉCHEC ')]
         cas('6. hub C changé : verif-csp détecte le corps de /charte.css et le statut de /vie-privee',
-            code == 1 and all(
-                f'ÉCHEC hub C ({mode}) GET /charte.css : même corps que le Rust' in out
-                and f'ÉCHEC hub C ({mode}) GET /vie-privee : éteinte par défaut' in out
-                for mode in ('rapport', 'bloquant')), out)
-        cas_banc(w, c, mutant, sortie, cas)
-    print(f'essai-reference-dynamique : 11 cas, {len(echecs)} échec(s) (journaux : {sortie})')
-    return 1 if echecs else 0
+            code == 1 and len(signales) == 4 and '4 échec(s)' in out
+            and all(any(ligne.startswith(debut) for ligne in signales) for debut in attendus), out)
 
 
 def cas_banc(w, c, mutant, sortie, cas):

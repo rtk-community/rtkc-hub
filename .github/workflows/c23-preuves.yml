@@ -9,8 +9,7 @@ name: Preuves du port C23 (bout en bout)
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
 #     listés plus bas, et à la main) : essais du hub C sous ASan et UBSan qui se jouent en parallèle
 #     (make check SUITE=non, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici).
-#     « make verif-integration » n'est pas lancé par cette tâche : son jeu de relevés figés n'est pas
-#     dans le dépôt ;
+#     Les 31 scénarios du Hub C sont exécutés dans « suite ».
 #   - « suite » (mêmes conditions que « rapides », en même temps sur une autre machine) : normes gcc-14 et
 #     clang-18, calcul de la station virtuelle contre ses valeurs attendues (c_port/vrs/tests), essais du
 #     hub C qui se jouent l'un après l'autre (make check-suite), puis la politique de sécurité de contenu
@@ -143,6 +142,8 @@ jobs:
           c_port/build-asan/test_vrs --c-seul
       - name: Suite des essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check-suite
+      - name: Contrats d’intégration du Hub C et contre-épreuves des quatre groupes
+        run: make -C c/rtkc-hub -k verif-integration-c contre-integration-c
       - name: Séparer les symboles et retrouver les lignes source des programmes construits
         run: |
           # Cette tâche ne construit que mh-hubctl-san ; l'essai de la version candidate prend le programme livré.
@@ -257,8 +258,7 @@ jobs:
   # lancé.
   # Durée : environ 1 h 07 min sur une machine de 4 cœurs très occupée, dont 26 min pour valgrind-diag et
   # 12 min pour valgrind-gnss-sim ; pas encore mesurée sur une machine de GitHub.
-  # N'y sont pas : valgrind-ppp et valgrind-ginan, dont les réponses enregistrées ne sont pas publiées
-  # (LISEZ-MOI du même dossier) ; ces deux cibles échouent donc dans ce dépôt.
+  # PPP et Ginan exécutent les contrôles C seuls sous Valgrind.
   releves:
     name: Calculs GNSS du hub C contre les réponses enregistrées (valgrind)
     if: (github.event_name == 'schedule' && github.event.schedule == '41 2 * * 0') || github.event_name == 'workflow_dispatch'
@@ -279,6 +279,9 @@ jobs:
       - name: Outils et PostgreSQL 19
         if: steps.change.outputs.oui == '1'
         run: .github/scripts/c23-preuves-outils.sh
+      - name: PPP et Ginan sous Valgrind, programmes C seuls
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub -k valgrind-ppp valgrind-ginan
       # -k : une comparaison en échec n'empêche pas les autres.
       - name: Comparaisons
         if: steps.change.outputs.oui == '1'

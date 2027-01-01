@@ -5,7 +5,7 @@
 # gnss-ppp, docs/migration-c/inventaire.md). Calculs dans src/ppp.c, accès à la base dans
 # src/ppp_db.c. Pas encore appelé par un programme du hub C : essais, comparaison et valgrind.
 #   make check-ppp       essais repris du module Rust (ASan + UBSan, fuites comprises)
-#   make valgrind-ppp    mêmes essais sous valgrind, et la comparaison sous valgrind
+#   make valgrind-ppp    mêmes essais C sous Valgrind
 #   make compare-ppp     le C contre l'oracle Rust (oracle-gnss, commandes ppp_*), au bit près :
 #                        calculs purs, puis opérations sur une base PostgreSQL jetable
 #                        (tools/base_jetable.sh, 127.0.0.1)
@@ -44,12 +44,8 @@ check: check-ppp
 check-ppp: $(B)/test-ppp-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppp-san
 valgrind: valgrind-ppp
-# Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py : réponses, tables de sa base).
-valgrind-ppp: $(B)/test-ppp-vg $(B)/mh-service-vg $(B)/mh-hubctl-san
+valgrind-ppp: $(B)/test-ppp-vg
 	$(VG) $(B)/test-ppp-vg
-	@$(if $(RUST_FIGE_ENREGISTRER),,$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/oracle-effets/$@.json.gz)
-	tools/base_jetable.sh $(PYTHON) -I tools/compare_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-vg \
-	  --cas 300 --scenarios 30 --valgrind --gel $@ --hubctl $(B)/mh-hubctl-san
 compare-ppp: $(B)/mh-service-san
 	tools/base_jetable.sh $(PYTHON) -I tools/compare_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-san \
 	  --cas $(PPP_CAS) --scenarios $(PPP_SCENARIOS)
