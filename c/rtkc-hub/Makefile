@@ -112,8 +112,7 @@ STD     = c23
 # bit près au Rust, qui n'en fait jamais implicitement).
 WARN    = -std=$(STD) -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wconversion \
           -Wsign-conversion -Wvla -Walloca -Wstrict-prototypes -Wformat=2 -Werror -ffp-contract=off
-HARDEN  = -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE
-LDHARDEN = -pie -Wl,-z,relro,-z,now
+include ../../c_port/include/c_port/protections.mk
 CFLAGS  ?= -O2 -g
 # En-têtes des bibliothèques en -isystem : leurs propres écarts ne baissent pas nos options.
 CPPFLAGS += -Iinclude -Isrc -I../../c_port/include -isystem /usr/include/postgresql -DMH_VERSION='"$(MH_VERSION_NUM)"'
@@ -1920,10 +1919,18 @@ SAUV_SRC = src/sauvegarde_archive.c src/versions_etiquette.c
 SAUV_LIB = -ljansson -lcrypto -lz
 ALL_C += $(SAUV_SRC) src/sauvegarde_main.c src/sauvegarde_sql.c tests/test_sauvegarde_archive.c fuzz/fuzz_sauvegarde.c
 $(B)/mh-sauvegarde: src/sauvegarde_main.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(filter %.c,$^) $(SAUV_LIB) -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(LDHARDEN) $(filter %.c,$^) $(SAUV_LIB) -o $@
 $(B)/mh-sauvegarde-sql: src/sauvegarde_sql.c | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $< -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(LDHARDEN) $< -o $@
 all: $(B)/mh-sauvegarde-sql
+
+# Les douze programmes distribués par hub.Dockerfile, avant séparation des symboles.
+LIVRES_ELF := $(addprefix $(B)/mh-,backoffice poller qc transform ppp ssr gnss-sim hubctl sauvegarde sauvegarde-sql host mcp)
+.PHONY: controle-elf
+controle-elf: $(LIVRES_ELF)
+	$(PYTHON) -I tools/controle_elf.py --cc="$(CC)" --compilation="$(HARDEN) $(CFLAGS)" --liens="$(LDHARDEN)" $^
+	$(MAKE) -C ../../c_port CC="$(CC)" controle-elf
+
 $(B)/test-sauvegarde-san: tests/test_sauvegarde_archive.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(filter %.c,$^) $(SAUV_LIB) -o $@
 $(B)/fuzz-sauvegarde: fuzz/fuzz_sauvegarde.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)

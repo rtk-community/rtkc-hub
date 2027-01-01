@@ -99,6 +99,8 @@ jobs:
           npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Programmes du Hub et de c_port (options et fichiers ELF)
+        run: make -C c/rtkc-hub -j"$(nproc)" controle-elf
       - name: Essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check SUITE=non
       - name: Relevés en cas d'échec
