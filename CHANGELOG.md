@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Guides. Installer le Hub sur un PC ou un serveur depuis une version publiée et signée, puis restaurer les fichiers sauvegardés avant le premier démarrage en cas de panne.
 - Commentaires du code et documents : il ne reste que ce qui explique le code ou sert au développeur. Les notes de suivi et les comparaisons avec d'autres produits sont retirées. Aucun changement de fonctionnement.
 - Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
 

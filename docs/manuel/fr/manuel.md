@@ -69,7 +69,7 @@ Bases (RTKBase, RTKC Station)     ──NTRIP / WireGuard──▶ Caster ──
                                                      PostgreSQL 19
 ```
 
-Le hub tourne sur un serveur ou un PC (Debian 13), dans Docker. Toute la pile démarre seule et
+Le hub tourne sur un serveur ou un PC (Debian 13 ou Ubuntu 24.04), dans Docker. Toute la pile démarre seule et
 se relance après une coupure. Processeur, mémoire et disque conseillés : `README.md`,
 « Configuration de la machine » (dépôt du projet). Micro-ordinateur d'une base : `docs/materiel/micro-ordinateurs.md`.
 
@@ -81,19 +81,29 @@ se relance après une coupure. Processeur, mémoire et disque conseillés : `REA
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl ca-certificates
+sudo apt-get update
+```
+
+```bash
+sudo apt-get install -y curl ca-certificates
+```
+
+```bash
 curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+```
+
+```bash
 sudo bash installer-debian.sh
 ```
 
-Sur une Debian 13 neuve, ce script met le système à jour après votre accord, télécharge la dernière
+Sur une installation neuve de Debian 13 ou Ubuntu 24.04, ce script met le système à jour après votre accord, télécharge la dernière
 version publiée, vérifie sa signature et lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un
-redémarrage ou une coupure, relancer la même commande. Détails :
+redémarrage ou une coupure, relancez la même commande. Sans version publiée, attendez la publication. Détails :
 [`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
 
 `deploy/install.sh` installe Docker, la synchronisation horaire, les mises à jour de sécurité et WireGuard,
 génère les secrets dans `.env`, télécharge le fichier d'antennes de l'IGS (`data/antex/igs20.atx`),
-construit les images (15 à 30 min la première fois), démarre la pile et affiche l'adresse du
+construit les images, démarre la pile et affiche l'adresse du
 back-office et le mot de passe `admin`.
 
 | Service | Port | Rôle |
@@ -107,12 +117,15 @@ back-office et le mot de passe `admin`.
 
 ```bash
 cd /opt/rtkc-hub       # ou le dossier où le hub a été cloné
+```
+
+```bash
 sudo ./deploy/update.sh
 ```
 
 Sauvegarde de la base de données, récupération du code, reconstruction, migrations, redémarrage.
-Si une version publiée est installée, la commande prend la dernière version publiée ; sinon, le
-dernier code de la branche suivie. `sudo ./deploy/update.sh main` prend toujours le dernier code de `main`.
+Utilisez cette commande sur un Hub installé depuis une version publiée. Si vous suiviez une branche,
+[revenez d’abord aux versions publiées](../../exploitation.md#mises-à-jour).
 Sans nouveau code : « Déjà à jour », rien n'est coupé. **N'éteignez pas et ne redémarrez pas la
 machine pendant ce temps** ; après une coupure, relancer la même commande.
 Les commandes `docker compose` se lancent **depuis le dossier du hub**.
@@ -581,8 +594,8 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 
 **Éteint par défaut.** Pour l'allumer : l’installer d’abord sur le serveur, dans le dossier du
 hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
-présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
-(Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
+présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur un serveur ARM64,
+construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
 `tiers/ginan/LISEZMOI.md`. Sur un serveur loué,
 `sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
 fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
@@ -969,11 +982,14 @@ n'est à taper d'autre que les commandes ci-dessous.
    répondre `yes`, puis le mot de passe (il ne s'affiche pas pendant la frappe, c'est normal).
 4. **Installer** :
    ```
-   curl -fsSLO https://github.com/rtk-community/rtkc-station/raw/main/deploy/station/install.sh
-   sudo bash install.sh
+   curl -fsSLO https://github.com/rtk-community/rtkc-station/raw/v1.0.0-rc.2/deploy/station/install.sh
+   ```
+
+   ```
+   sudo bash install.sh --version 1.0.0-rc.2
    ```
    Un seul programme, aucune question d'édition. Pour remplacer RTKBase sur ce Pi :
-   `sudo bash install.sh --replace-rtkbase` (sa configuration est reprise et contrôlée avant
+   `sudo bash install.sh --version 1.0.0-rc.2 --replace-rtkbase` (sa configuration est reprise et contrôlée avant
    l'arrêt de RTKBase ; si la station ne reçoit pas le récepteur dans la minute, RTKBase repart
    tout seul).
 5. **Terminer dans le navigateur** : l'installateur affiche l'adresse (`http://…:8080`) et le
@@ -1002,7 +1018,7 @@ seuls les comptes qui y ont accès peuvent l'utiliser.
 ### Première mise en route
 
 Machine : un Raspberry Pi Zero 2 W ou 3B+ suffit pour un récepteur, un Pi 4 (2 Go) ou Pi 5
-(4 Go) en Ethernet est recommandé ; plusieurs récepteurs et les enregistrements horaires demandent un SSD. Détail et listes d'achat :
+(4 Go) en Ethernet est recommandé ; la carte SD reste utilisable. Pour réduire son usure, préférez un SSD sur le port USB 3 bleu ou un NVMe pour le système, les enregistrements et les calculs de position. Détail et listes d'achat :
 `docs/materiel/micro-ordinateurs.md` (dépôt du projet).
 
 Sans fichier `station.toml`, la station démarre l'**assistant** (`http://<machine>:8080`) ; saisir le
@@ -2061,18 +2077,55 @@ vérifie l'échange dans les essais du cœur.
 <a id="exploitation"></a>
 ## 17. Exploitation : sauvegardes, journaux, ANTEX, essais
 
+Par défaut, contrôlez la réponse locale ci-dessous. Adaptez le port si vous avez modifié
+`HUB_HTTP_PORT` ou activé le frontal. Attendez `"db":true`. Quittez le suivi des journaux avec Ctrl+C.
+
 ```bash
-cd ~/rtkc-hub
-docker compose ps                           # état des services
-docker compose logs -f backoffice ppp       # journaux
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, et la version
-./deploy/restore.sh backups/<fichier>.sql.gz
+cd /opt/rtkc-hub
 ```
 
-- **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour. Une
-  copie de nuit en échec, ou absente depuis plus de 26 h, lève une alerte critique. Pour en faire une
-  tout de suite : `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
-  Copier `backups/`, `.env` et `.env.ssr` (s'il existe) hors du Pi.
+```bash
+docker compose ps
+```
+
+```bash
+curl -fsS http://127.0.0.1/health
+```
+
+```bash
+docker compose logs -f backoffice ppp
+```
+
+### Sauvegarder les données
+
+Le Hub sauvegarde la base chaque jour à 2 h 30 et avant chaque mise à jour. Les copies de nuit
+restent 14 jours dans `backups/`. Un échec ou une absence de copie pendant plus de 26 h déclenche
+une alerte critique. Pour faire une copie maintenant, lancez cette commande depuis le dossier du Hub.
+
+```bash
+docker compose exec backup sh /usr/local/bin/hub-backup maintenant
+```
+
+Conservez hors du serveur les archives et les [fichiers à remettre avant le démarrage](../../exploitation/restauration.md).
+Les réglages, certificats et clés du serveur sont indispensables pour retrouver les liaisons.
+
+### Restaurer une sauvegarde
+
+**Cette opération remplace les données en service.** Elle interrompt la diffusion.
+Sur une machine neuve, suivez d’abord la [procédure de restauration](../../exploitation/restauration.md).
+Dans le dossier du Hub en marche, remplacez le nom d’exemple par celui de l’archive choisie.
+Lisez le bilan avant de confirmer en tapant `oui`.
+
+```bash
+./deploy/restore.sh backups/hub-AAAAMMJJ-HHMM.sql.gz
+```
+
+Contrôlez le retour des bases et la réception des corrections. Pour rétablir aussi l’ancienne
+version du logiciel, vérifiez d’abord sa compatibilité avec la base et sa signature. Si vous avez
+changé de version majeure de PostgreSQL, suivez [l’ordre de retour](../../exploitation/montee-postgresql.md#retour-arrière).
+
+### Autres opérations
+
 - **PostgreSQL 19** (depuis le 28/11/2026) : une installation qui tournait en PostgreSQL 17 passe
   une fois, à la main, à PostgreSQL 19 avec `./deploy/postgres/monter-postgresql.sh`, retour
   arrière possible (`docs/exploitation/montee-postgresql.md`).

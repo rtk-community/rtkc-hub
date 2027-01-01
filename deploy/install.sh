@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Installation complète du Hub de RTK Community sur une image neuve Debian 13 (trixie) minimale,
-# sur un petit serveur ARM64 (Raspberry Pi 5 par exemple). Aucun essai automatique ne rejoue le script
-# entier (README.md, « Installation »). Idempotent : peut être relancé sans risque.
-#
-#   git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub && sudo ./deploy/install.sh
+# Installation du Hub de RTK Community sur un serveur ou un PC sous Debian 13 ou Ubuntu 24.04.
+# Sur une machine neuve, suivez le README pour vérifier et installer la version publiée.
+# L’installateur appelle ce script une fois l’archive vérifiée. Il peut être relancé.
 #
 # Serveur loué (VPS x86, Debian 13, docs/deploiement-vps.md) :
 #
@@ -99,7 +97,7 @@ if ! systemctl is-active --quiet chrony 2>/dev/null; then
 fi
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 
-# Chien de garde matériel : le Pi redémarre seul s'il se fige (le noyau ne répond plus). Une
+# Chien de garde matériel : le serveur redémarre seul s'il se fige (le noyau ne répond plus). Une
 # machine virtuelle est surveillée par l'hébergeur.
 if [ "$VPS" = 0 ]; then
   install -d /etc/systemd/system.conf.d
@@ -455,7 +453,7 @@ if [ -n "${FRONTAL_SUBNET_PREFIX:-}" ]; then
 fi
 frontal_prefix_ok "$(frontal_prefix_from_env)" \
   || die "FRONTAL_SUBNET_PREFIX invalide (trois octets privés RFC 1918, ex. 172.31.254)"
-say "Construction des images (15 à 30 min la première fois sur Raspberry Pi)"
+say "Construction des images (la première construction peut prendre plusieurs minutes)"
 # Même verrou que deploy/update.sh ; « <> » : jamais bloqué par un tube nommé, rien de vidé.
 mkdir -p backups
 exec 9<> backups/.maj.verrou

@@ -104,6 +104,9 @@ sans moteur.
 
    ```sh
    sudo sed -i 's/^HUB_VBS=.*/HUB_VBS=on/' .env    # ou ajoutez la ligne HUB_VBS=on
+   ```
+
+   ```sh
    sudo ./deploy/update.sh
    ```
 
@@ -111,7 +114,7 @@ sans moteur.
    continue sans le moteur, et la mise à jour suivante réessaie.
 
 3. **Pour ne pas l'avoir** : `HUB_VBS=off` dans `.env`, puis `sudo ./deploy/update.sh`. À la première
-   installation : `sudo HUB_VBS=off ./deploy/install.sh`.
+   installation : `sudo HUB_VBS=off bash installer-debian.sh`.
 
    Une installation plus ancienne qui avait `vbs` dans `COMPOSE_PROFILES`, ou `VBS_ENABLE=1`, garde son
    moteur et ses réglages. Le mot `vbs` peut être retiré de `COMPOSE_PROFILES` : il n'a plus d'effet.
@@ -302,8 +305,7 @@ journal de `vbsd`, s'il est activé. Détails :
 - **La précision, la tenue en charge et les pertes de position fixée.** Les essais du hub
   emploient un faux moteur : ils vérifient ce que le hub lit, écrit et affiche, rien de plus.
 - **Les chiffres de mémoire et de processeur** sont des estimations, pas des mesures.
-- **Le vrai matériel.** Seule l'installation du hub a été essayée sur un Raspberry Pi ARM64, avec
-  une version antérieure à la première version candidate ; le VBS n'y a pas été essayé.
+- **Matériel.** Ces essais ne valident pas le VBS sur un serveur ARM64 physique.
 
 ## Pour aller plus loin
 

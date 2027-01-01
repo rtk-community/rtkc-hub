@@ -64,7 +64,7 @@ Cela ne veut pas dire « aucune sortie vers l'extérieur ». D'origine, quand un
 carte, le hub télécharge le fond de carte chez `tiles.openfreemap.org` ; cela se coupe dans Vigie
 (Système › Données). D'autres fonctions sortent quand on s'en sert ou qu'on les règle (par
 exemple les produits IGS et CODE d'un levé, Telegram). Le programme du serveur météo inclus est
-téléchargé chez `ghcr.io` à l'installation ; `HUB_METEO=off` le refuse : `sudo HUB_METEO=off ./deploy/install.sh`
+téléchargé chez `ghcr.io` à l'installation ; `HUB_METEO=off` le refuse : `sudo HUB_METEO=off bash installer-debian.sh`
 la première fois, dans `.env` ensuite. La météo est éteinte d'origine : une fois
 allumée dans Réseau › Météo et ionosphère, ce serveur lit ses données chez `openmeteo.s3.amazonaws.com` (Amazon, États-Unis),
 sans envoyer aucune position, et garde ensuite un contact avec lui jusqu'à son redémarrage, même météo éteinte. Le moteur du VBS,
@@ -113,7 +113,7 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 
 ## Installation rapide
 
-Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** minimale. Le Raspberry Pi est réservé à la
+Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** ou **Ubuntu 24.04** en installation minimale. Le Raspberry Pi est réservé à la
 [Station](https://github.com/rtk-community/rtkc-station), à côté du récepteur : il n'est pas prévu pour le hub.
 
 ### Configuration de la machine
@@ -145,26 +145,33 @@ Pour un simple essai avec quelques bases, 2 cœurs, 4 Go de mémoire et 60 Go de
 Connecté à la machine en SSH :
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl ca-certificates
+sudo apt-get update
+```
+
+```bash
+sudo apt-get install -y curl ca-certificates
+```
+
+```bash
 curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
-sudo bash installer-debian.sh       # serveur loué : ajoutez --vps
+```
+
+```bash
+sudo bash installer-debian.sh
 ```
 
 Sans `sudo` sur la machine : passez en root avec `su -`, et tapez les mêmes lignes sans `sudo`.
 
-Le script [`installer-debian.sh`](deploy/installer-debian.sh) contrôle la machine, met Debian à
+Le script [`installer-debian.sh`](deploy/installer-debian.sh) contrôle la machine, met le système à
 jour après votre accord, télécharge la dernière version **publiée**, vérifie sa signature, puis
 lance l'installation dans `/opt/rtkc-hub`. S'il faut redémarrer, ou si la connexion est coupée,
 **relancez la même commande** : il reprend. Tant qu'aucune version n'est publiée, il le dit et
 s'arrête sans rien changer. Détails et usage sans question :
 [`docs/exploitation.md`](docs/exploitation.md#installation-sur-une-debian-13-neuve).
 
-Les versions publiées sont sur la page « Releases » du dépôt. Première version candidate :
-`1.0.0-rc.1`, pour essais ([notes de version](docs/notes-de-version/1.0.0-rc.1.md)).
-Pour tout faire à la main : [`docs/publication.md`](docs/publication.md), paragraphe 5. Pour
-essayer l'état du jour de la branche `main`, qui n'est ni publié ni signé :
-`git clone https://github.com/rtk-community/rtkc-hub`, puis `sudo ./deploy/install.sh` dans ce
-dossier.
+Seul l’installateur vient de la branche de développement. Il contrôle la signature et l’empreinte
+de l’archive publiée. Si aucune [version publiée](https://github.com/rtk-community/rtkc-hub/releases)
+ne convient, arrêtez-vous ici. Pour une vérification manuelle, suivez le [paragraphe 5](docs/publication.md).
 
 `deploy/install.sh`, que le premier script appelle, installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
 WireGuard, pose un pare-feu (`--sans-pare-feu` pour s'en passer), crée les secrets dans `.env`,
@@ -183,13 +190,23 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 
 - Serveur loué (VPS x86) : option `--vps`, voir
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
-- Mise à jour du hub : `cd /opt/rtkc-hub && sudo ./deploy/update.sh` (sauvegarde de la base,
-  récupération du code, reconstruction, redémarrage). Un hub installé depuis une version publiée
-  passe à la dernière version publiée ; s'il n'y en a pas de plus récente, elle le dit et ne change
-  rien. `sudo ./deploy/update.sh main` prend le dernier code de `main`, publié ou non ; ensuite, ou
-  sur un hub installé depuis `main`, la commande sans option suit `main`. Elle signale les mises à
-  jour de Debian en attente, sans les installer.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
+
+### Mettre à jour une installation signée
+
+Gardez vos réglages et une copie récente de la base sur un autre support. Lancez les commandes dans l’ordre.
+
+```bash
+cd /opt/rtkc-hub
+```
+
+```bash
+sudo ./deploy/update.sh
+```
+
+Le script copie la base, récupère la version publiée, reconstruit le Hub et le redémarre.
+Sans version plus récente, rien ne change. Il signale les mises à jour du système en attente.
+Si vous suiviez une branche de développement, [revenez d’abord aux versions publiées](docs/exploitation.md#mises-à-jour).
 
 **La météo est incluse, éteinte d'origine** : un serveur Open-Meteo (pression, température et humidité près des bases)
 est installé à côté du hub et s'allume d'un clic dans Vigie. Voir [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md). Il a été
@@ -197,7 +214,7 @@ essayé avec le hub hors Docker ; son conteneur n'a pas encore été lancé pour
 
 **La station virtuelle (VBS) aussi est éteinte d'origine** : son moteur est compilé sur le serveur en fin d'installation,
 une seule fois par version, sur une machine d'au moins 1,8 Go de mémoire. Un administrateur l'allume et l'éteint d'un
-clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh`.
+clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off bash installer-debian.sh`.
 
 **Une fonction facultative a son guide pas à pas**, à suivre une fois le hub installé :
 

@@ -114,7 +114,7 @@ la CI, sauf celle de `vbsd`. Le service `vbsd` (station virtuelle) est construit
 en fin d'installation, éteint, sauf `HUB_VBS=off` ; le code de son moteur n'est pas dans ce dépôt, la recette
 le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
 
-1. **Serveur et hub** : Debian 13, puis les commandes du [README](../README.md#installation-rapide)
+1. **Serveur et hub** : Debian 13 ou Ubuntu 24.04, puis les commandes du [README](../README.md#installation-rapide)
    avec `--vps` : `sudo bash installer-debian.sh --vps` (ajouter `--ginan` pour Ginan, 7/11). Il met
    Debian à jour, vérifie la dernière version publiée et lance `deploy/install.sh --vps`, qui
    installe Docker et le greffon compose, construit et démarre la pile, et

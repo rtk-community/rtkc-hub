@@ -53,7 +53,7 @@ This does not mean "no outside connection". By default, when a user opens a map,
 downloads the map background from `tiles.openfreemap.org`; this can be turned off in Vigie
 (System › Data). Other features connect outside when you use or configure them (for example the
 IGS and CODE products of a survey, Telegram). The program of the included weather server is
-downloaded from `ghcr.io` during installation; `HUB_METEO=off` refuses it: `sudo HUB_METEO=off ./deploy/install.sh`
+downloaded from `ghcr.io` during installation; `HUB_METEO=off` refuses it: `sudo HUB_METEO=off bash installer-debian.sh`
 the first time, in `.env` afterwards. Weather is off by default: once turned on
 in Network › Weather and ionosphere, that server reads its data from `openmeteo.s3.amazonaws.com` (Amazon, United States),
 without sending any position, and then stays in contact with it until restarted, even with weather turned off. The VBS engine,
@@ -97,7 +97,7 @@ light theme, on computers and phones. Its menu has seven sections:
 
 ## Quick install
 
-The hub runs on a **rented server or a PC**, freshly installed with a minimal **Debian 13**. The Raspberry Pi is for the
+The hub runs on a **rented server or a PC**, freshly installed with a minimal **Debian 13** or **Ubuntu 24.04**. The Raspberry Pi is for the
 [Station](https://github.com/rtk-community/rtkc-station), next to the receiver: it is not meant for the hub.
 
 ### Machine configuration
@@ -129,24 +129,32 @@ For a simple trial with a few bases, 2 cores, 4 GB of memory and 60 GB of disk a
 Over SSH:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl ca-certificates
+sudo apt-get update
+```
+
+```bash
+sudo apt-get install -y curl ca-certificates
+```
+
+```bash
 curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
-sudo bash installer-debian.sh       # rented server: add --vps
+```
+
+```bash
+sudo bash installer-debian.sh
 ```
 
 No `sudo` on the machine: become root with `su -` and type the same lines without `sudo`.
 
 The script [`installer-debian.sh`](deploy/installer-debian.sh) (messages in French) checks the
-machine, upgrades Debian once you agree, downloads the latest **published** release, verifies its
+machine, upgrades the operating system once you agree, downloads the latest **published** release, verifies its
 signature, then installs it in `/opt/rtkc-hub`. If a reboot is needed, or if the connection drops,
 **run the same command again**: it resumes. While no release is published, it says so and stops
 without changing anything. `--sans-question` asks nothing, and stops rather than remove a package.
 
-Published releases are on the repository's "Releases" page. First release candidate:
-`1.0.0-rc.1`, for testing. To do everything by hand, see
-[`docs/publication.md`](docs/publication.md), section 5, in French. To try the current `main`
-branch, neither published nor signed: `git clone https://github.com/rtk-community/rtkc-hub`, then
-`sudo ./deploy/install.sh` in that folder.
+Only the installer comes from the development branch. It checks the signature and checksum of
+the published archive. If there is no suitable [release](https://github.com/rtk-community/rtkc-hub/releases),
+stop here. For manual verification, see [section 5](docs/publication.md) in French.
 
 `deploy/install.sh`, which the first script calls, installs Docker, time synchronisation, security updates and WireGuard, sets up a
 firewall (`--sans-pare-feu` to skip it), creates the secrets in `.env`, builds the images on the
@@ -163,11 +171,23 @@ in an x86 Debian 13 container, up to the call to `deploy/install.sh`. The full `
 replayed by any automated test.
 
 Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
-French). Hub updates: `cd /opt/rtkc-hub && sudo ./deploy/update.sh`. A hub
-installed from a published release moves to the latest published release; if there is none newer, it
-says so and changes nothing. `sudo ./deploy/update.sh main` takes the latest code of `main`,
-published or not; after that, or on a hub installed from `main`, the command without an option
-follows `main`. It reports pending Debian upgrades without installing them.
+French). Add `--vps` to the installation command on a rented server.
+
+### Update a signed installation
+
+Save your settings and a recent database backup on a different device. Then run each command in order.
+
+```bash
+cd /opt/rtkc-hub
+```
+
+```bash
+sudo ./deploy/update.sh
+```
+
+The script backs up the database, retrieves the published version, rebuilds and restarts the Hub.
+If no newer version is available, nothing changes. Pending system updates are listed separately.
+If you previously followed a development branch, [switch to a published version first](docs/exploitation.md#mises-à-jour).
 
 ## Documentation
 

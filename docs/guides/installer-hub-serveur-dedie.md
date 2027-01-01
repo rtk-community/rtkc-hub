@@ -9,10 +9,10 @@ Source : `docs/exploitation/mise-en-service-casters-publics.md` § 0.
 
 ## 1. Ce qui est pareil
 
-- **Système** : Debian 13 (« trixie »).
-- **Installation** : `sudo ./deploy/install.sh --vps`, avec les mêmes options (`--ginan`,
+- **Système** : Debian 13 ou Ubuntu 24.04 sur un serveur neuf.
+- **Installation** : `sudo bash installer-debian.sh --vps`, avec les mêmes options (`--ginan`,
   `--ssh-cles-seules`, `--nom-ntrip`, `--nom-api`, `--courriel-acme`). Sans le serveur météo inclus :
-  `sudo HUB_METEO=off ./deploy/install.sh --vps` ; sans le moteur du VBS : `HUB_VBS=off`, de la même façon.
+  `sudo HUB_METEO=off bash installer-debian.sh --vps` ; sans le moteur du VBS : `HUB_VBS=off`, de la même façon.
 - **Back-office** : jamais publié sur internet ; on l'ouvre par un tunnel SSH
   (`ssh -L 8080:127.0.0.1:8080 utilisateur@192.0.2.10`, puis `http://127.0.0.1:8080/`).
 - **Adresse publique** : fixe, donnée par l'hébergeur.

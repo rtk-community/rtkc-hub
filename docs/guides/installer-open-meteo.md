@@ -26,13 +26,13 @@ voit (administrateur, opérateur) ; un propriétaire de base ne voit pas les val
 
 **Le serveur météo n'est pas lancé partout.** La fin de l'installation et de chaque mise à jour le dit. Il est lancé
 d'office sur un ordinateur x86-64 assez récent (instructions AVX2) avec 1,8 Go de mémoire au moins. Il ne l'est pas sur un
-Raspberry Pi ni une autre machine ARM, parce qu'il n'y a pas encore été essayé. La ligne `HUB_METEO` du fichier `.env` change
+serveur ARM, parce qu'il n'y a pas encore été essayé. La ligne `HUB_METEO` du fichier `.env` change
 cela, à la prochaine mise à jour (`sudo ./deploy/update.sh`) :
 
 - `HUB_METEO=on` : le lancer quand même ;
 - `HUB_METEO=off` : ne jamais le télécharger, et le retirer s'il est là.
 
-À la première installation, ce choix se donne à la commande : `sudo HUB_METEO=off ./deploy/install.sh` (sous Windows,
+À la première installation, ce choix se donne à la commande : `sudo HUB_METEO=off bash installer-debian.sh` (sous Windows,
 `$env:HUB_METEO = 'off'` avant `install.ps1`). Pour arrêter tout le hub, ce serveur compris :
 `docker compose --profile meteo-inclus down`.
 
@@ -205,7 +205,7 @@ noms de l'API (`reason` dans les valeurs d'une base, `state` dans l'état du mod
 
 - **Le serveur météo dans Docker** : le même logiciel, dans la même version et avec les mêmes réglages, a été essayé avec
   le hub **hors Docker** (lecture à la demande des vraies données). Le conteneur lui-même n'a pas encore été lancé.
-- **Raspberry Pi** : l'image existe pour ces processeurs ; elle n'y a pas été essayée, et n'y est pas lancée d'office.
+- **Serveur ARM** : l'image existe pour ces processeurs ; elle n'y a pas été essayée, et n'y est pas lancée d'office.
 - **L'offre en ligne** avec l'adresse ci-dessus (modèle `dwd_icon_seamless`), l'offre payante avec clé et la réponse 429
   n'ont pas été essayées pour de vrai.
 

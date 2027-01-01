@@ -1,4 +1,4 @@
-# Hub de RTK Community — pile complète pour le serveur d'essai (Raspberry Pi ARM64, Debian 13).
+# Hub de RTK Community — pile complète pour un serveur ou un PC sous Debian 13 ou Ubuntu 24.04.
 # Démarrage : ./deploy/install.sh (première fois) puis `docker compose up -d`.
 
 x-hub-env: &hub-env

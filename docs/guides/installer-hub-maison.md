@@ -24,28 +24,37 @@ Règles du dépôt :
 
 ## 2. Pas à pas
 
-1. **Préparez la machine** avec **Debian 13** (« trixie »), en 64 bits.
-   Le script avertit s'il voit autre chose, mais continue.
+1. **Préparez la machine** avec une installation neuve de **Debian 13** ou **Ubuntu 24.04** en 64 bits.
 
 2. **Réservez l'adresse locale** de la machine dans votre box (« réservation DHCP » ou « bail
    statique »). Le hub publie son écran d'administration sur cette adresse : elle ne doit pas
    changer.
 
-3. **Connectez-vous** à la machine et récupérez le logiciel :
+3. **Récupérez l’installateur.** Exécutez chaque commande séparément dans la même session SSH.
+   En cas d’erreur, arrêtez-vous.
 
    ```bash
-   sudo apt-get update && sudo apt-get install -y git
-   git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
+   sudo apt-get update
    ```
 
-4. **Lancez l'installation**, sans option :
+   ```bash
+   sudo apt-get install -y curl ca-certificates
+   ```
 
    ```bash
-   sudo ./deploy/install.sh
+   curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+   ```
+
+4. **Installez la version publiée.** L’installateur vérifie la signature et l’empreinte de l’archive.
+   Si aucune version compatible n’est publiée, attendez sa publication. Après une coupure,
+   relancez la même commande.
+
+   ```bash
+   sudo bash installer-debian.sh
    ```
 
    Le serveur météo est téléchargé en dernier, météo éteinte. Pour ne pas le télécharger :
-   `sudo HUB_METEO=off ./deploy/install.sh`. Le moteur de la station virtuelle (VBS) est ensuite compilé, éteint lui
+   `sudo HUB_METEO=off bash installer-debian.sh`. Le moteur de la station virtuelle (VBS) est ensuite compilé, éteint lui
    aussi, si la machine a au moins 1,8 Go de mémoire ; `HUB_VBS=off` le refuse de la même façon.
 
 5. **Choisissez le mot de passe `admin`** quand il est demandé (10 caractères au moins ; vide =

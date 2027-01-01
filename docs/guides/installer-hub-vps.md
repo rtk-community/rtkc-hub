@@ -7,8 +7,7 @@ Ce guide suit le script d'installation `deploy/install.sh` avec l'option `--vps`
 
 ## 1. Ce qu'il vous faut
 
-- Un VPS **x86** avec **Debian 13** (nom de code « trixie »). Le script avertit s'il voit une
-  autre version, mais continue.
+- Un VPS **x86-64** avec une installation neuve de **Debian 13** ou **Ubuntu 24.04**.
 - Un accès **SSH** à ce serveur (l'hébergeur vous le donne à la commande).
 - L'**adresse publique** du serveur. Vérifiez chez l'hébergeur qu'elle est **fixe** : elle ne doit
   pas changer au redémarrage.
@@ -102,17 +101,27 @@ dates UTC, comme les calculs de conservation du Hub.
    ssh utilisateur@192.0.2.10
    ```
 
-3. **Récupérez le logiciel** :
+3. **Récupérez l’installateur.** Exécutez chaque commande séparément dans la même session SSH.
+   En cas d’erreur, arrêtez-vous.
 
    ```bash
-   sudo apt-get update && sudo apt-get install -y git
-   git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
+   sudo apt-get update
    ```
 
-4. **Lancez l'installation** en mode serveur loué :
+   ```bash
+   sudo apt-get install -y curl ca-certificates
+   ```
 
    ```bash
-   sudo ./deploy/install.sh --vps
+   curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+   ```
+
+4. **Installez la version publiée.** L’installateur vérifie la signature et l’empreinte de l’archive.
+   Si aucune version compatible n’est publiée, attendez sa publication. Après une coupure,
+   relancez la même commande.
+
+   ```bash
+   sudo bash installer-debian.sh --vps
    ```
 
    Options possibles, à ajouter à la même ligne :
@@ -140,6 +149,10 @@ dates UTC, comme les calculs de conservation du Hub.
 
 8. **Facultatif : servir les rovers en HTTPS.** Créez d'abord, chez le fournisseur de votre nom
    de domaine, deux enregistrements **A** qui pointent sur l'adresse publique du serveur. Puis :
+
+   ```bash
+   cd /opt/rtkc-hub
+   ```
 
    ```bash
    sudo ./deploy/install.sh --vps --nom-ntrip=caster.exemple.fr --nom-api=api.exemple.fr --courriel-acme=contact@exemple.fr
@@ -206,6 +219,12 @@ Source : `docs/exploitation/mise-en-service-casters-publics.md` § 3.a,
 `deploy/pare-feu/rtkc-pare-feu` (règles du hub), `deploy/install.sh` (étape 4 ter).
 
 ## 6. Après l'installation
+
+Ouvrez le dossier créé par l’installateur.
+
+```bash
+cd /opt/rtkc-hub
+```
 
 - **Mise à jour du hub** : dans le dossier du hub, `sudo ./deploy/update.sh`. Il fait d'abord une
   copie de la base de données, puis récupère le code, reconstruit et redémarre. Un hub installé

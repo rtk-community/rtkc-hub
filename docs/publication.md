@@ -399,7 +399,7 @@ Les essais du dépôt refusent un fichier mal formé. Un hub, lui, ignore l'entr
 
 ## 5. Vérifier une version téléchargée, puis l'installer
 
-Sur une Debian 13 neuve, `deploy/installer-debian.sh` fait tout ce paragraphe seul, avec la clé
+Sur une installation neuve de Debian 13 ou Ubuntu 24.04, `deploy/installer-debian.sh` fait tout ce paragraphe seul, avec la clé
 publique qu'il porte ([`docs/exploitation.md`](exploitation.md#installation-sur-une-debian-13-neuve)).
 Ce qui suit est la marche à la main.
 
@@ -412,13 +412,30 @@ l'empreinte de l'archive.
 ajoute à chaque page de version : GitHub les fabrique à la demande, ils ne sont pas signés.
 
 Téléchargez les trois fichiers dans le même dossier, depuis la page de la version ou ainsi (ici
-pour la version `1.0.0-rc.1`) :
+pour la version `1.0.0-rc.1`). Remplacez cet exemple partout par le numéro réellement publié.
+Sans les trois fichiers ou en cas d’erreur, arrêtez-vous.
 
 ```sh
-mkdir version-hub && cd version-hub
+mkdir version-hub
+```
+
+```sh
+cd version-hub
+```
+
+```sh
 base=https://github.com/rtk-community/rtkc-hub/releases/download/v1.0.0-rc.1
+```
+
+```sh
 curl -fsSLO "$base/rtkc-hub-1.0.0-rc.1.tar.gz"
+```
+
+```sh
 curl -fsSLO "$base/SHA256SUMS"
+```
+
+```sh
 curl -fsSLO "$base/SHA256SUMS.sig"
 ```
 
@@ -427,6 +444,9 @@ l'archive que vous voulez vérifier), puis :
 
 ```sh
 curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/verifier-version.sh
+```
+
+```sh
 bash verifier-version.sh rtkc-hub-1.0.0-rc.1.tar.gz
 ```
 
@@ -468,8 +488,17 @@ télécharge ensuite (paragraphe 7).
 
 ```sh
 tar xzf rtkc-hub-1.0.0-rc.1.tar.gz
+```
+
+```sh
 cd rtkc-hub-1.0.0-rc.1
+```
+
+```sh
 less deploy/install.sh                # le lire avant de le lancer
+```
+
+```sh
 sudo ./deploy/install.sh              # options : sudo ./deploy/install.sh --help
 ```
 
@@ -482,12 +511,29 @@ clonez le dépôt sur l'étiquette, puis comparez le clone à l'archive vérifi�
 
 ```sh
 git clone --branch v1.0.0-rc.1 https://github.com/rtk-community/rtkc-hub
+```
+
+```sh
 tar xzf rtkc-hub-1.0.0-rc.1.tar.gz
+```
+
+```sh
 diff -r --no-dereference --exclude=.git rtkc-hub-1.0.0-rc.1 rtkc-hub \
   && diff <(cd rtkc-hub-1.0.0-rc.1 && find . -type f -perm -u+x | sort) \
           <(cd rtkc-hub && find . -name .git -prune -o -type f -perm -u+x -print | sort) \
   && echo "identiques"
-cd rtkc-hub && sudo ./deploy/install.sh
+```
+
+```sh
+cd rtkc-hub
+```
+
+Arrêtez-vous si le message `identiques` n’est pas apparu. Pour restaurer un serveur,
+**remettez les fichiers sauvegardés maintenant**, avant tout démarrage.
+Pour une installation neuve, lancez le programme de la version vérifiée.
+
+```sh
+sudo ./deploy/install.sh
 ```
 
 La réponse « identiques » dit que les fichiers du clone sont ceux de l'archive signée : la

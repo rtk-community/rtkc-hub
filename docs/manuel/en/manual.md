@@ -70,7 +70,7 @@ Bases (RTKBase, RTKC Station)     ──NTRIP / WireGuard──▶ Caster ──
                                                      PostgreSQL 19
 ```
 
-The hub runs on a server or a PC (Debian 13), in Docker. The whole stack starts by itself and
+The hub runs on a server or a PC (Debian 13 or Ubuntu 24.04), in Docker. The whole stack starts by itself and
 restarts after a power cut. Recommended processor, memory and disk: `README.en.md`,
 “Machine configuration” (project repository). Single-board computer for a base: `docs/materiel/micro-ordinateurs.md` (French).
 
@@ -82,19 +82,29 @@ restarts after a power cut. Recommended processor, memory and disk: `README.en.m
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl ca-certificates
+sudo apt-get update
+```
+
+```bash
+sudo apt-get install -y curl ca-certificates
+```
+
+```bash
 curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+```
+
+```bash
 sudo bash installer-debian.sh
 ```
 
-On a freshly installed Debian 13, this script upgrades the system once you agree, downloads the latest
+On a fresh installation of Debian 13 or Ubuntu 24.04, this script upgrades the system once you agree, downloads the latest
 published release, verifies its signature and runs `deploy/install.sh` in `/opt/rtkc-hub`. After a
-reboot or a dropped connection, run the same command again. Details (in French):
+reboot or a dropped connection, run the same command again. If no release is available, wait for publication. Details (in French):
 [`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
 
 `deploy/install.sh` installs Docker, time synchronisation, security updates and WireGuard, generates the
-secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), builds the images
-(15 to 30 min the first time), starts the stack and displays the back-office address and the
+secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), builds the images,
+starts the stack and displays the back-office address and the
 `admin` password.
 
 | Service | Port | Role |
@@ -108,12 +118,15 @@ secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), buil
 
 ```bash
 cd /opt/rtkc-hub       # or the folder the hub was cloned into
+```
+
+```bash
 sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
-If a published release is installed, the command takes the latest published release; otherwise,
-the latest code of the followed branch. `sudo ./deploy/update.sh main` always takes the latest code of `main`.
+Use this command on a Hub installed from a published release. If you followed a development branch,
+[switch back to published versions first](../../exploitation.md#mises-à-jour).
 Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
 restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.
@@ -579,7 +592,7 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 **Off by default.** To turn it on: first install it on the server, in the hub folder: add
 `ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
-example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
+example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On an ARM64 server,
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
 `tiers/ginan/LISEZMOI.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
@@ -962,11 +975,14 @@ else needs typing than the commands below.
    shown while typing, this is normal).
 4. **Install**:
    ```
-   curl -fsSLO https://github.com/rtk-community/rtkc-station/raw/main/deploy/station/install.sh
-   sudo bash install.sh
+   curl -fsSLO https://github.com/rtk-community/rtkc-station/raw/v1.0.0-rc.2/deploy/station/install.sh
+   ```
+
+   ```
+   sudo bash install.sh --version 1.0.0-rc.2
    ```
    One program, no edition question. To replace RTKBase on this Pi:
-   `sudo bash install.sh --replace-rtkbase` (its configuration is taken over and checked before
+   `sudo bash install.sh --version 1.0.0-rc.2 --replace-rtkbase` (its configuration is taken over and checked before
    RTKBase is stopped; if the station does not receive the receiver within a minute, RTKBase
    restarts by itself).
 5. **Finish in the browser**: the installer shows the address (`http://…:8080`) and the setup
@@ -995,7 +1011,7 @@ accounts with access to it can use it.
 ### First start-up
 
 Hardware: a Raspberry Pi Zero 2 W or 3B+ is enough for one receiver; a Pi 4 (2 GB) or
-Pi 5 (4 GB) on Ethernet is recommended, and several receivers with hourly recordings need an SSD. Details and shopping
+Pi 5 (4 GB) on Ethernet is recommended, and you can still use an SD card. To reduce card wear, consider an SSD on the blue USB 3 port or an NVMe drive for the system, recordings and position calculations. Details and shopping
 lists: `docs/materiel/micro-ordinateurs.md` (project repository) (French).
 
 Without a `station.toml` file, the station starts the **setup wizard** (`http://<machine>:8080`);
@@ -1991,18 +2007,55 @@ the exchange in the core's tests.
 <a id="operations"></a>
 ## 17. Operations: backups, logs, ANTEX, tests
 
+Check the default local address below. Adjust the port if you changed `HUB_HTTP_PORT` or
+enabled the public front end. Look for `"db":true`. Press Ctrl+C to stop following the logs.
+
 ```bash
-cd ~/rtkc-hub
-docker compose ps                           # service status
-docker compose logs -f backoffice ppp       # logs
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, and the version
-./deploy/restore.sh backups/<file>.sql.gz
+cd /opt/rtkc-hub
 ```
 
-- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update. A nightly copy
-  that fails, or is missing for more than 26 h, raises a critical alert. To make one right away:
-  `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
-  Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
+```bash
+docker compose ps
+```
+
+```bash
+curl -fsS http://127.0.0.1/health
+```
+
+```bash
+docker compose logs -f backoffice ppp
+```
+
+### Back up your data
+
+Hub backs up its database every day at 02:30 and before each update. It keeps nightly copies for
+14 days in `backups/`. A failed backup or a gap longer than 26 hours triggers a critical alert.
+To make a copy now, run this command from the Hub directory.
+
+```bash
+docker compose exec backup sh /usr/local/bin/hub-backup maintenant
+```
+
+Keep the archives and the [files to restore before startup](../../exploitation/restauration.md)
+off the server. You will need the server settings, certificates and keys to reconnect Stations.
+
+### Restore a backup
+
+**This replaces the live data.** Streaming will stop during the operation.
+On a new machine, first follow the [recovery procedure](../../exploitation/restauration.md) in French.
+With Hub running, work from its directory. Replace the sample name with the archive you selected.
+Read the summary before typing `oui` to confirm.
+
+```bash
+./deploy/restore.sh backups/hub-AAAAMMJJ-HHMM.sql.gz
+```
+
+Check that your base stations are back online and that corrections are arriving.
+To restore the previous program version as well, first check its signature and database compatibility.
+If you changed the PostgreSQL major version, follow the [rollback steps](../../exploitation/montee-postgresql.md#retour-arrière) in French.
+
+### Other operations
+
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option
   (`docs/exploitation/montee-postgresql.md`, in French).
