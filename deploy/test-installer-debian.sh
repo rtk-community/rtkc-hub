@@ -70,9 +70,10 @@ if [ -e "$T/m/reponses" ]; then
   set -euo pipefail
   if [ ! -f .env ]; then
     printf 'ADMIN_PASSWORD=temoin\nHUB_HTTP_PORT=9080\n' > .env
+    if [ -e "$T/m/adresse" ]; then cat "$T/m/adresse" >> .env; fi
   fi
   curl() {
-    [[ $* == *http://127.0.0.1:9080/health ]] || exit 33
+    [[ $* == *"http://$(cat "$T/m/sonde" 2>/dev/null || echo 127.0.0.1:9080)/health" ]] || exit 33
     echo sonde >> "$T/sondes"
     case "$(cat "$T/m/reponses")" in
       muet) return 7 ;;
@@ -302,6 +303,13 @@ for cas in muet renvoi base page; do
   verifier '[ $code = 0 ] && dit "elle reprend" && dit "Hub installé" && [ "$(wc -l < "$t/sondes")" = 60 ] &&
             grep -qx "ADMIN_PASSWORD=" "$d/.env" && ! git -C "$d" rev-parse -q --verify refs/rtkc/installation' \
     "après $cas : reprise, succès à la dernière sonde, marque et mot de passe retirés"
+done
+
+# L'adresse sondée est celle que Docker publie : HUB_HTTP_BIND passe avant HUB_HTTP_PORT.
+for cas in 127.0.0.1:8080=127.0.0.1:8080 0.0.0.0:8088=127.0.0.1:8088 192.0.2.8:80=192.0.2.8:80; do
+  neuve; echo tardif > "$m/reponses"; : > "$t/sondes"
+  echo "HUB_HTTP_BIND=${cas%=*}" > "$m/adresse"; echo "${cas#*=}" > "$m/sonde"; jouer --sans-question
+  verifier '[ $code = 0 ] && dit "Hub installé"' "administration publiée sur ${cas%=*} : sondée sur ${cas#*=}"
 done
 
 echo "== Reprise"

@@ -469,7 +469,10 @@ exec 9>&-
 
 say "Attente du back-office"
 HUB_UP=0
-hp="$(envget HUB_HTTP_PORT)"; hp="${hp:-80}"
+# Adresse que Docker publie pour la machine elle-même (docker-compose.yml), comme la veille.
+hp="$(sed -n 's/^HUB_HTTP_BIND=//p' .env | tail -1)"
+if [ -z "$hp" ]; then hp="$(envget HUB_HTTP_PORT)"; hp="127.0.0.1:${hp:-80}"; fi
+case "$hp" in 0.0.0.0:*) hp="127.0.0.1:${hp#*:}" ;; esac
 # /health peut attendre la base et le caster dix secondes chacun. Même règle que la veille :
 # une réponse HTTP 200 du hub avec sa base disponible. Un autre site ou un renvoi ne suffit pas.
 fin=$((SECONDS + 300))
@@ -477,7 +480,7 @@ for ((essai = 1; essai <= 60; essai++)); do
   reste=$((fin - SECONDS))
   ((reste > 0)) || break
   if reponse=$(curl -fsS --noproxy '*' --max-time "$((reste < 25 ? reste : 25))" \
-      --max-filesize 65536 -w '\n%{http_code}' "http://127.0.0.1:${hp##*:}/health" 2>/dev/null) &&
+      --max-filesize 65536 -w '\n%{http_code}' "http://$hp/health" 2>/dev/null) &&
      [[ ${reponse##*$'\n'} == 200 ]] &&
      python3 -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("db") is not True)' \
         <<< "${reponse%$'\n'*}" 2>/dev/null; then
