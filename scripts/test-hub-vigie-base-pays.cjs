@@ -22,15 +22,25 @@ essai(async function ({ page, bloc, api, ouvrir }) {
     envois.push(r.request().postDataJSON());
     return r.fulfill({ json: { caster_reloaded: true } });
   });
+  await page.addInitScript(() => {
+    const langue = new URLSearchParams(location.search).get('essai');
+    if (langue) localStorage.setItem('rtkc.lang', langue);
+  });
   const champ = bloc.locator('#rg-pays');
   const proposer = bloc.locator('#rg-proposer-pays');
   for (const lg of ['fr', 'en']) for (const width of [390, 1440]) {
-    const fiche = 'base.html?lg=' + lg + '#TEST/acces';
+    const fiche = 'base.html?essai=' + lg + '#TEST/acces';
+    async function nouvelleFiche() {
+      // La même ancre ne recharge pas le document. Repartir d'une page vide
+      // entre deux réponses et deux rôles plutôt que relire la fiche précédente.
+      await page.goto('about:blank');
+      await ouvrir(fiche);
+    }
     const enregistrer = bloc.locator('#rg-pays-enregistrer');
     await page.setViewportSize({ width, height: 900 });
     api['/api/v1/me'].role = 'operator';
     lieu.country_suggestion = 'BEL';
-    await ouvrir(fiche);
+    await nouvelleFiche();
     await proposer.waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), lg);
     assert.equal(await champ.inputValue(), 'FRA');
@@ -49,18 +59,21 @@ essai(async function ({ page, bloc, api, ouvrir }) {
     await Promise.all([page.waitForResponse(r => r.request().method() === 'PATCH'), enregistrer.click()]);
     assert.deepEqual(envois.splice(0), [{ country: 'BEL' }]);
     lieu.country_suggestion = null;
-    await ouvrir(fiche);
+    await nouvelleFiche();
     await champ.waitFor();
+    await bloc.getByText(lg === 'fr' ? 'La position ne suffit pas pour proposer un pays avec certitude.' :
+      'The position is not conclusive enough to suggest a country.', { exact:true }).waitFor();
     assert.equal(await proposer.count(), 0, 'aucune proposition incertaine');
     await champ.fill('ZZ');
     await enregistrer.click();
+    await page.getByText(lg === 'fr' ? /Saisissez trois lettres/ : /Enter three letters/).first().waitFor();
     assert.deepEqual(envois, []);
     await champ.fill('');
     await Promise.all([page.waitForResponse(r => r.request().method() === 'PATCH'), enregistrer.click()]);
     assert.deepEqual(envois.splice(0), [{ country: '' }]);
     api['/api/v1/me'].role = 'viewer';
     lieu.country_suggestion = 'BEL';
-    await ouvrir(fiche);
+    await nouvelleFiche();
     await bloc.locator('#rg-nom').waitFor();
     assert.equal(await proposer.count() + await enregistrer.count(), 0, 'aucune écriture pour le lecteur');
     assert.deepEqual(envois, []);
