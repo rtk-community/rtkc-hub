@@ -271,7 +271,7 @@ def comparer(pg, copie, detail, instance, debut, fin):
     exiger(creation < debut <= renouvellement <= fin, 'Date de renouvellement hors de la restauration')
     avant, series = donnees(source)
     tables, compteurs = donnees(apres)
-    for nom in (b'public.stream_qc', b'public.stream_sky'):
+    for nom in (b'public.stream_qc', b'public.stream_sky', b'public.watch_hour'):
         physiques = [k for k in tables if k == nom or k.startswith(nom + b'_part_')]
         exiger(physiques and ((nom in physiques and len(physiques) == 1) or
                (nom + b'_part_avant' in physiques and nom + b'_part_reste' in physiques)),
@@ -336,6 +336,7 @@ def essai(binaire, dossiers, pg, detail):
               (mountpoint, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands,
                has_1005, has_1033, has_1230, has_eph, score)
               VALUES ('SAUV1', 60, 321, 3, 0, 3, '{}', '[]', '{}', true, true, true, true, 80);
+              UPDATE watch_hour SET latences=ARRAY[0.2,0.5], effectif=2, pret=true WHERE mp='SAUV1';
               INSERT INTO stream_sky (mountpoint, window_s, sats, suite) VALUES ('SAUV1', 60, '[]', '[]');""", 'hub')
         # Éviter qu'une petite archive ne tienne entièrement dans le tampon réseau du système.
         (a / 'data/antex/ngs20.atx').write_bytes(secrets.token_bytes(5 << 20))
@@ -356,6 +357,8 @@ def essai(binaire, dossiers, pg, detail):
         exiger(echec['error'] == 'setting' and echec['setting'] == 'SMTP_URL'
                and 'incomplète' not in str(echec), 'Erreur de réglage non expliquée')
         fichier_env.write_text(valide)
+        exiger(psql(pg, "SELECT count(*) FROM watch_hour WHERE mp='SAUV1' AND pret "
+                    "AND latences=ARRAY[0.2,0.5]::double precision[]", 'hub') == '1', 'Latences du cache de surveillance')
         ident = c.demande(admin, 'backup', measurements=True) if detail else c.demande(admin, 'backup')
         tache = c.tache(admin, ident, 'backup')
         exiger(tache['metadata'].get('measurements') is detail, 'Contenu annoncé à la création')

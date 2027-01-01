@@ -269,6 +269,8 @@ static void contenu_mesures(void)
 	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
 	remplacer(&a, FORMAT, FORMAT ",\"measurements\":0", SAUVEGARDE_INVALIDE);
 	remplacer(&a, FORMAT, SANS ",\"autre\":1", SAUVEGARDE_INVALIDE);
+	fabriquer(&a, BASES USERS "COPY public.watch_hour (mp) FROM stdin;\nSAUV1\n\\.\n" FIN, nullptr);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
 	fabriquer(&a, BASES USERS QC CIEL FIN, nullptr);
 	assert(lire(&a) == SAUVEGARDE_OK); /* manifeste historique */
 	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_OK);

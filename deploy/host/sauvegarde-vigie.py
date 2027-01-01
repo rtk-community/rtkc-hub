@@ -269,8 +269,8 @@ def place_restauration(octets, meta):
 COPIE = re.compile(r'(?:[0-9]{8}-[0-9]{4}|avant-(?:maj|restauration)-[0-9]{8}-[0-9]{6})')
 
 
-# Seules ces deux séries de mesures sont facultatives. Les résumés et
-# toutes les autres tables restent soumis au contrôle complet du catalogue.
+# Le cache de surveillance conserve les latences individuelles utilisées
+# pour les médianes. Après une reprise sans mesures, il doit lui aussi repartir vide.
 DETAIL = ('stream_qc', 'stream_sky')
 
 
@@ -357,8 +357,11 @@ def fabriquer(archive, source, detail=False):
             exiger(h.hexdigest() == empreinte, 'incomplete')
     else:
         with base.open('xb') as f:
-            options = [] if detail else ['--exclude-table-data=public.' + nom + suffixe
-                                         for suffixe in ('', '_part_*') for nom in DETAIL]
+            options = []
+            if not detail:
+                options = ['--exclude-table-data=public.' + nom + suffixe
+                           for suffixe in ('', '_part_*') for nom in DETAIL]
+                options.append('--exclude-table-data=public.watch_hour')
             tuyau([DUMP + options + ['-Z', '6']], f)
     exiger(base.stat().st_size < 8192 * MIO, 'large')
     chiffres = tuyau([['gzip', '-dc', base], IMAGE + ['/usr/local/bin/mh-sauvegarde-sql', '--inventaire']])
@@ -443,7 +446,8 @@ def assembler(base, version, detail=None):
         # Un COPY vide par table physique, déduit exclusivement du schéma local.
         # Le filtre exige toujours chaque table exactement une fois. Une table
         # de mesures inattendue dans le fichier ferait donc refuser le doublon.
-        for nom in DETAIL:
+        noms = DETAIL + ('watch_hour',) if version >= 203 else DETAIL
+        for nom in noms:
             prefixe = b'COPY public.' + nom.encode()
             entetes = {l.split(b' (', 1)[0]: l for l in modele.splitlines()
                        if re.match(prefixe + rb'(?:_part_(?:avant|reste|[0-9]{8}))? \(', l)}

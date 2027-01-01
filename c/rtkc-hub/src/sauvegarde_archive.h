@@ -23,7 +23,9 @@ struct sauvegarde_info {
 	char version[MH_VH_ETIQUETTE_MAX];
 	char date[21];
 	uint64_t migration, bases, comptes, octets_sql;
-	/* Zéro pour un ancien manifeste. Un manifeste récent impose les deux COPY ou aucun. */
+	/* Le cache des latences existe à partir de la migration 0203. */
+	bool cache;
+	/* Zéro pour un ancien manifeste. Les séries et leur cache vont ensemble. */
 	enum { MESURES_INCONNUES, MESURES_ABSENTES, MESURES_PRESENTES } mesures;
 };
 

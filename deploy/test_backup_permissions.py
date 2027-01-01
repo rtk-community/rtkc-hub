@@ -171,7 +171,8 @@ echo "$next" > heure
                 exclusions = [a for a in choix.read_text().splitlines() if a.startswith('--exclude')]
                 self.assertEqual(exclusions, [] if valeur == '1' else [
                     '--exclude-table-data=public.stream_qc', '--exclude-table-data=public.stream_sky',
-                    '--exclude-table-data=public.stream_qc_part_*', '--exclude-table-data=public.stream_sky_part_*'])
+                    '--exclude-table-data=public.stream_qc_part_*', '--exclude-table-data=public.stream_sky_part_*',
+                    '--exclude-table-data=public.watch_hour'])
                 fichier, = racine.glob('hub-*.sql.gz')
                 profil = racine / ('.profil-' + fichier.name)
                 empreinte = hashlib.sha256(fichier.read_bytes()).hexdigest()

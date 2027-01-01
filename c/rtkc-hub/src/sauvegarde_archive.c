@@ -180,7 +180,7 @@ struct dump {
 	z_stream z;
 	uint64_t longueur, bases, comptes;
 	bool complet, vu_bases, vu_comptes, longue;
-	bool qc, ciel, doublon_mesures, partitions;
+	bool qc, ciel, cache, doublon_mesures, partitions;
 	enum { HORS_COPY, AUTRE, BASES, COMPTES } table;
 	unsigned fin;
 	size_t n;
@@ -236,6 +236,9 @@ static bool ligne(struct dump *d)
 			} else if (commence(s, "COPY public.stream_sky (") || commence(s, "COPY public.stream_sky_part_avant (")) {
 				d->doublon_mesures |= d->ciel;
 				d->ciel = true;
+			} else if (commence(s, "COPY public.watch_hour (")) {
+				d->doublon_mesures |= d->cache;
+				d->cache = true;
 			}
 			d->table = AUTRE;
 		}
@@ -336,6 +339,7 @@ static int fichier(FILE *f, json_t *sommes, const char *nom, uint64_t reste, str
 		info->bases = d.bases;
 		info->comptes = d.comptes;
 		info->octets_sql = d.longueur;
+		info->cache = d.cache;
 		if (d.qc == d.ciel && !d.doublon_mesures && (!d.partitions || d.qc))
 			info->mesures = d.qc ? MESURES_PRESENTES : MESURES_ABSENTES;
 	}
@@ -465,7 +469,8 @@ static int verifier(json_t *doc, json_t *sommes, const mh_vh_rang *locale, uint6
 		return SAUVEGARDE_RECENTE;
 	if (!detail)
 		info->mesures = MESURES_INCONNUES;
-	else if (info->mesures != (json_is_true(detail) ? MESURES_PRESENTES : MESURES_ABSENTES))
+	else if (info->mesures != (json_is_true(detail) ? MESURES_PRESENTES : MESURES_ABSENTES) ||
+		 info->cache != (json_is_true(detail) && info->migration >= 203))
 		return SAUVEGARDE_INCOMPLETE;
 	if (json_object_size(sha) > json_object_size(sommes))
 		return SAUVEGARDE_INCOMPLETE;
