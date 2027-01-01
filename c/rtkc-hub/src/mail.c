@@ -733,6 +733,7 @@ typedef struct {
 	mh_buf cur, text;
 	size_t *off, *len, nl, capl;
 	size_t resp_bytes;
+	bool refus_identification;
 	bool has_code;
 	int code;
 } smtp_conn;
@@ -751,6 +752,7 @@ static void dire_echec(smtp_conn *s)
 	if (s->dit || s->ok)
 		return;
 	s->dit = true;
+	s->refus_identification = s->stage == S_AUTH && s->code == 535;
 	if (s->code >= 400 && s->stage == S_AUTH)
 		mh_warn("courriel non envoyé : identifiants refusés par le serveur (réponse %d)" VOIR_DOC, s->code);
 	else if (s->code >= 400)
@@ -1617,8 +1619,11 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 	return fd;
 }
 
-int mh_mail_send(const mh_config *cfg, const char *to_addr, const char *subject, const char *body)
+static int envoyer(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
+		   bool utf8, bool *refus_identification)
 {
+	if (refus_identification)
+		*refus_identification = false;
 	if (!cfg->smtp_url || !cfg->smtp_from)
 		return 1;
 	smtp_url_t u;
@@ -1647,6 +1652,10 @@ int mh_mail_send(const mh_config *cfg, const char *to_addr, const char *subject,
 	sc.u = &u;
 	mh_buf_init(&sc.cur, 2 * SMTP_MAX_RESPONSE_BYTES);
 	mh_buf_init(&sc.text, 2 * SMTP_MAX_RESPONSE_BYTES);
+	/* Déclarer le jeu de caractères des nouvelles notifications. Les envois historiques
+	 * conservent leur représentation octet par octet. */
+	if (utf8)
+		mh_buf_puts(&msg, "Content-Type: text/plain; charset=UTF-8\r\n");
 	if (mh_mail_build(&from, &to, subject, strlen(subject), body, strlen(body), time(nullptr), &msg) != 0)
 		goto out;
 	/* ClientCodec (lettre 0.11.26) : point doublé en tête de ligne, une ligne commençant aussi
@@ -1693,6 +1702,8 @@ int mh_mail_send(const mh_config *cfg, const char *to_addr, const char *subject,
 	}
 	event_base_dispatch(sc.base);
 	rc = sc.ok ? 0 : -1;
+	if (refus_identification)
+		*refus_identification = sc.refus_identification;
 out:
 	if (sc.bev)
 		bufferevent_free(sc.bev);
@@ -1710,4 +1721,15 @@ out:
 	mh_mailbox_free(&to);
 	mh_wipe(&u, sizeof u);
 	return rc;
+}
+
+int mh_mail_send(const mh_config *cfg, const char *to_addr, const char *subject, const char *body)
+{
+	return envoyer(cfg, to_addr, subject, body, false, nullptr);
+}
+
+int mh_mail_alerte(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
+		   bool *refus_identification)
+{
+	return envoyer(cfg, to_addr, subject, body, true, refus_identification);
 }

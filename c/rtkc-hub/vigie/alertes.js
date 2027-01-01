@@ -27,12 +27,20 @@
       veilleOui: function (l) { return "la machine prévient par " + l; }, veilleNon: "personne n’est prévenu",
       veilleX: {
         active: "La machine vérifie le hub chaque minute et prévient après 2 à 3 minutes de panne. Si la machine elle-même s’arrête, seul un veilleur extérieur peut le dire.",
-        eteinte: "Réglez un canal dans .env sur la machine : ALERT_WEBHOOK_URL, ou TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID.",
+        eteinte: "Réglez un canal dans .env sur la machine : ALERT_WEBHOOK_URL, TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID, ou ALERT_WATCH_EMAIL avec SMTP_URL et SMTP_FROM.",
         absente: "La veille n’est pas installée sur la machine. Elle s’installe avec : sudo ./deploy/update.sh (Linux avec systemd). Sous Windows, elle n’existe pas : réglez un veilleur extérieur.",
         muette: "La veille de la machine ne donne plus signe de vie. À vérifier : systemctl status rtkc-hub-veille.timer",
         illisible: "Le relevé de la veille est illisible. À vérifier : journalctl -u rtkc-hub-veille" },
       veilleEchec: "Son dernier message n’est pas parti : vérifiez le canal avec « sudo python3 deploy/host/veille-hub.py --essai ». Un essai réussi efface cet avertissement.",
       veilleInconnu: "inconnu",
+      reseau: "Alertes du réseau",
+      sansCanal: "Personne ne sera prévenu. Configurez un canal sur le hub ou réglez le courriel et ajoutez votre adresse.",
+      parCourriel: "Les administrateurs qui ont une adresse reçoivent les alertes par courriel.",
+      autreCanal: "Telegram ou un webhook est configuré pour le réseau.",
+      essai: "Envoyer un courriel d’essai", envoi: "Envoi en cours…",
+      accepte: "Le serveur a accepté le message. Vérifiez votre boîte de réception et les indésirables.",
+      refus: "Le serveur de courriel a refusé les identifiants. Vérifiez SMTP_URL dans .env.",
+      rate: "Envoi non confirmé. Vérifiez votre adresse et les réglages de courriel du hub.",
       canaux: "Canaux de notification", courriel: "Courriel", telegram: "Telegram", webhook: "Webhook", nonRegle: "non réglé",
       francais: "Les messages des alertes restent en français, quelle que soit la langue de la page.",
       acquitter: "Acquitter", serveur: "serveur du hub", parPanne: "Voir par panne, le plus urgent d’abord",
@@ -68,12 +76,20 @@
       veilleOui: function (l) { return "the machine warns by " + l; }, veilleNon: "nobody is warned",
       veilleX: {
         active: "The machine checks the hub every minute and warns after 2 to 3 minutes of outage. If the machine itself stops, only an outside watcher can tell.",
-        eteinte: "Set a channel in .env on the machine: ALERT_WEBHOOK_URL, or TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
+        eteinte: "Set a channel in .env on the machine: ALERT_WEBHOOK_URL, TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WATCH_EMAIL with SMTP_URL and SMTP_FROM.",
         absente: "The watch is not installed on the machine. It is installed by: sudo ./deploy/update.sh (Linux with systemd). It does not exist on Windows: set up an outside watcher.",
         muette: "The machine’s watch no longer reports. Check: systemctl status rtkc-hub-veille.timer",
         illisible: "The watch report cannot be read. Check: journalctl -u rtkc-hub-veille" },
       veilleEchec: "Its last message was not sent: check the channel with “sudo python3 deploy/host/veille-hub.py --essai”. A successful test clears this warning.",
       veilleInconnu: "unknown",
+      reseau: "Network alerts",
+      sansCanal: "No one will be notified. Set up a channel on the hub or configure email and add your address.",
+      parCourriel: "Administrators with an email address receive alerts by email.",
+      autreCanal: "Telegram or a webhook is configured for the network.",
+      essai: "Send a test email", envoi: "Sending…",
+      accepte: "The server accepted the message. Check your inbox and spam folder.",
+      refus: "The mail server rejected the credentials. Check SMTP_URL in .env.",
+      rate: "Delivery not confirmed. Check your address and the hub’s email settings.",
       canaux: "Notification channels", courriel: "Email", telegram: "Telegram", webhook: "Webhook", nonRegle: "not set",
       francais: "Alert messages stay in French, whatever the page language.",
       acquitter: "Acknowledge", serveur: "hub server", parPanne: "View by failure, most urgent first",
@@ -266,6 +282,17 @@
       oui && !echec ? "var(--okt)" : "var(--warnt)") + VA.note(echec ? t.veilleEchec : x);
   }
 
+  function reseau(c, t) {
+    var r = c.network;
+    if (!r || typeof r.email !== "boolean" || typeof r.other !== "boolean") { return ""; }
+    var texte = r.email ? t.parCourriel : (r.other ? t.autreCanal : t.sansCanal);
+    var h = '<div id="al-reseau"><p><strong>' + VA.esc(t.reseau) + "</strong></p>" + VA.note(texte);
+    if (r.email && c.email_available && c.email) {
+      h += VA.bouton(t.essai) + '<p id="al-resultat-essai" role="status"></p>';
+    }
+    return h + "</div>";
+  }
+
   function contenu(lg, d) {
     var t = T[lg], L = listes(d), esc = VA.esc;
     var compte = function (l) { return l ? VA.nb(l.length, lg) : "—"; };
@@ -300,6 +327,7 @@
       var v = function (x) { return x ? [esc(x), "var(--okt)"] : [t.nonRegle, null]; };
       var a = v(c.email), b = v(c.telegram_chat_id), w = v(c.webhook_url);
       cc = VA.cv(t.courriel, a[0], a[1]) + VA.cv(t.telegram, b[0], b[1]) + VA.cv(t.webhook, w[0], w[1]) + VA.note(t.francais);
+      if (d.me && d.me.role === "admin") { cc += reseau(c, t); }
     }
     if (operateur(d.me)) { cc += '<div id="al-veille" style="margin-top:14px">' + veille(VA.enErreur(d.canaux) ? null : d.canaux.watch, t) + "</div>"; }
     g += VA.carte("sliders", t.canaux, "", cc, "c4");
@@ -386,6 +414,19 @@
     brancher: function (main, d, outils) {
       var t = T[outils.langue()];
       VA.reessayer(main, outils);
+      var essai = main.querySelector("#al-reseau button");
+      if (essai) {
+        essai.addEventListener("click", function () {
+          var resultat = main.querySelector("#al-resultat-essai");
+          essai.disabled = true;
+          resultat.textContent = t.envoi;
+          outils.api("/api/v1/alert-deliveries/test-email", { methode: "POST", corps: {} }).then(function (rep) {
+            resultat.textContent = rep && rep.ok === true ? t.accepte : t.rate;
+          }, function (e) {
+            resultat.textContent = e && e.code === "smtp_auth" ? t.refus : t.rate;
+          }).finally(function () { essai.disabled = false; });
+        });
+      }
       var ph = main.querySelector(".ph button");
       if (ph) { ph.addEventListener("click", function () { reglages(d, outils); }); }
       var vues = ["encours", "acquittees", "resolues"];

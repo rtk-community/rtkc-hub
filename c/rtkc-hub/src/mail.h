@@ -57,4 +57,9 @@ NODISCARD int mh_smtp_clair(const char *url);
  * (journalisé ; jamais l'URL ni le mot de passe). */
 int mh_mail_send(const mh_config *cfg, const char *to, const char *subject, const char *body);
 
+/* Notification du réseau en UTF-8. Pour l'essai à la demande, distinguer le refus
+ * SMTP 535 sans transmettre le dialogue. */
+int mh_mail_alerte(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
+		    bool *refus_identification);
+
 #endif
