@@ -641,6 +641,8 @@ elle seule, dans la famille `autre`.
 | `host:mem` | serveur | warning | serveur |  | mémoire à 92 % |
 | `host:temp` | serveur | critical | serveur |  | processeur à 80 °C |
 | `host:throttled` | serveur | critical | serveur |  | processeur bridé, alimentation trop faible |
+| `host:clock` | serveur | warning | serveur |  | horloge non synchronisée depuis quinze minutes |
+| `host:firewall` | serveur | warning | serveur |  | pare-feu demandé mais non chargé |
 | `host:container:<service>` | serveur | critical | serveur |  | un conteneur du hub est arrêté ou malade |
 | `host:storage:<sorte>` | serveur | critical ou warning | serveur |  | `fill` : volume presque plein ; `smart` : santé d'un disque ; `placement` : données importantes sur carte SD |
 | `host:backup:offsite` | serveur | warning | serveur |  | pas de sauvegarde récente hors de la machine |

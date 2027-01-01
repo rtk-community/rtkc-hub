@@ -5,8 +5,36 @@ import os
 import re
 import secrets
 import stat
+import subprocess
 import sys
 import time
+
+
+def pare_feu(attendu):
+    """État du pare-feu du Hub. La lecture ne modifie aucune règle."""
+    if attendu == "0":
+        return "unmanaged"
+    if attendu != "1":
+        return "unknown"  # Installation plus ancienne, choix de l'exploitant inconnu.
+    try:
+        tables = subprocess.run(["nft", "list", "tables"], capture_output=True, timeout=4, check=True)
+        if b"table inet rtkc" not in tables.stdout.splitlines():
+            return "absent"
+        retour = subprocess.run(["systemctl", "is-active", "rtkc-pare-feu-retour.timer"],
+                                capture_output=True, timeout=4)
+        if retour.stdout.strip() == b"active":
+            return "temporary"
+        if retour.stdout.strip() != b"inactive":
+            return "unknown"
+        unite = subprocess.run(["systemctl", "is-enabled", "rtkc-pare-feu.service"],
+                               capture_output=True, timeout=4)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if unite.returncode == 0 and unite.stdout.strip() == b"enabled":
+        return "enabled"
+    if unite.stdout.strip() == b"disabled":
+        return "temporary"
+    return "unknown"
 
 
 def publish(directory, name, payload):

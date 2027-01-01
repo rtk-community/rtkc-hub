@@ -204,6 +204,31 @@ static bool cle_est(const mh_buf *k, const char *cle)
 	return !mh_buf_failed(k) && k->len == strlen(cle) && !memcmp(k->data, cle, k->len);
 }
 
+/* Une mesure absente ou indéterminée ne peut ni ouvrir ni fermer une alerte. */
+static void alertes_serveur(mh_db *db, const json_t *b)
+{
+	const json_t *horloge = at(at(b, "data"), "clock");
+	const json_t *synchrone = at(horloge, "synchronized");
+	bool retard = json_is_false(synchrone) && json_integer_value(at(horloge, "unsynced_s")) >= 900;
+	if (retard || json_is_true(synchrone))
+		alert_set(db, retard, "host:clock", "warning",
+			  "Horloge du serveur non synchronisée depuis au moins 15 minutes. "
+			  "Vérifiez le service de temps avec timedatectl status.");
+
+	const json_t *inventaire = at(b, "updates");
+	const json_t *valeur = at(inventaire, "firewall");
+	if (!json_is_string(valeur) || mh_inventaire_ancien(at(inventaire, "at"), now_ns()))
+		return;
+	const char *etat = json_string_value(valeur);
+	if (json_string_length(valeur) != strlen(etat))
+		return;
+	bool absent = !strcmp(etat, "absent");
+	if (absent || !strcmp(etat, "enabled") || !strcmp(etat, "unmanaged"))
+		alert_set(db, absent, "host:firewall", "warning",
+			  "Le pare-feu du hub n’est pas chargé. "
+			  "Consultez la page Serveur pour l’appliquer et confirmer la connexion.");
+}
+
 /* check_alerts : stockage, température, disque, mémoire, bridage, conteneurs. */
 static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 {
@@ -257,6 +282,7 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 	if (json_is_boolean(v = at(b, "throttled")))
 		alert_set(db, json_is_true(v), "host:throttled", "critical",
 			  "Raspberry Pi bridé : sous-tension ou limitation thermique (vcgencmd get_throttled)");
+	alertes_serveur(db, b);
 	/* Propre au hub C : sauvegardes seulement sur ce serveur (aucune copie hors machine, ou trop
 	 * ancienne). Alerte de sécurité, toujours allumée ; évaluée à chaque inventaire (10 min). */
 	{
