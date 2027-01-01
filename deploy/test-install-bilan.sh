@@ -39,3 +39,32 @@ grep -Fq 'sudo rtkc-pare-feu appliquer' attente
 grep -Fq 'sudo rtkc-pare-feu confirmer' attente
 if grep -Fq 'sudo rtkc-pare-feu appliquer' maison serveur; then exit 1; fi
 echo "Bilan de l’installation sans terminal et rappel du pare-feu"
+
+# L'attente interroge l'adresse que Docker publie, écrite comme Docker Compose la lit.
+{
+  printf 'set -euo pipefail\n'
+  printf 'say() { :; }\nsleep() { :; }\n'
+  printf 'curl() { printf "%%s\\n" "${@: -1}" >> appels; printf %s "$CORPS"; }\n' "'%s'"
+  sed -n '/^envget() /p' "$OLDPWD/install.sh"
+  sed -n '/^say "Attente du back-office"/,/^# Le compte « admin »/p' "$OLDPWD/install.sh"
+  printf 'echo "$HUB_UP"\n'
+} > attente.sh
+export CORPS=$'{"db": true}\n200'
+mkdir -p deploy/host
+cp "$OLDPWD/host/veille-hub.py" deploy/host/
+while IFS='|' read -r ligne attendu; do
+  cp exemple .env
+  printf '\n%s\n' "$ligne" >> .env
+  : > appels
+  [ "$(bash ./attente.sh)" = 1 ]
+  [ "$(cat appels)" = "http://$attendu/health" ] || { echo "$ligne : $(cat appels)" >&2; exit 1; }
+done <<'FIN'
+HUB_HTTP_PORT=81|127.0.0.1:81
+HUB_HTTP_BIND=127.0.0.1:8080|127.0.0.1:8080
+HUB_HTTP_BIND="127.0.0.1:8080"|127.0.0.1:8080
+HUB_HTTP_BIND=127.0.0.1:8080 # derrière le tunnel|127.0.0.1:8080
+HUB_HTTP_BIND=0.0.0.0:8083|127.0.0.1:8083
+HUB_HTTP_BIND=8082|127.0.0.1:8082
+HUB_HTTP_BIND=[::1]:8084|[::1]:8084
+FIN
+echo "Attente du back-office à l’adresse publiée"
