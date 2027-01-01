@@ -11,6 +11,8 @@
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).
 - Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
+- **Bases.** Le hub propose un pays d’après la position au lieu d’annoncer la France par défaut. Les anciennes fiches ne changent que sur demande.
+
 - Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.
 - Contrôle RINEX. Une observation RINEX 4 dont la deuxième ligne n’est pas « PGM / RUN BY / DATE » est signalée non conforme.
 - Vigie, NEAR. Un classement indicatif donne les autres bases autour d’une base de référence et le motif de celles qui sont écartées.

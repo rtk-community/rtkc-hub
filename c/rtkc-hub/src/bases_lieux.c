@@ -328,6 +328,96 @@ static bool lieu(const char *nom, double lon, double lat, niveau *v, char id[16]
 	return v->id && (!json_is_string(n) || v->nom);
 }
 
+/* La carte mondiale est simplifiée à 12 km. Une marge de 20 km de chaque
+ * côté des traits évite d'utiliser son approximation pour attribuer un pays.
+ * Distance au segment entier, y compris les contours intérieurs. Les axes
+ * sont minorés localement pour élargir la marge aux latitudes élevées. */
+static bool voisin(const anneau_plat *r, double lat, double lon, double est)
+{
+	if (r->n < 3 || lat < r->y0 - 0.2 || lat > r->y1 + 0.2)
+		return false;
+	double x = (r->xy[2 * (r->n - 1)] - lon) * est;
+	double y = (r->xy[2 * (r->n - 1) + 1] - lat) * 110;
+	for (size_t i = 0; i < r->n; i++) {
+		double a = (r->xy[2 * i] - lon) * est;
+		double b = (r->xy[2 * i + 1] - lat) * 110;
+		double dx = a - x, dy = b - y, d = dx * dx + dy * dy;
+		double k = d ? -(x * dx + y * dy) / d : 0.0;
+		k = k < 0 ? 0 : k > 1 ? 1 : k;
+		double px = x + k * dx, py = y + k * dy;
+		if (px * px + py * py <= 20 * 20)
+			return true;
+		x = a;
+		y = b;
+	}
+	return false;
+}
+
+/* Le fond livré utilise ADM0_A3. Écarter les zones sans correspondance
+ * univoque et traduire les quatre codes distincts de l'ISO alpha-3. */
+static const char *code_pays(const char *id)
+{
+	if (!id || strlen(id) != 3 || strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != 3)
+		return "";
+	static const char *const codes[][2] = {
+	    {"ALD", "ALA"}, {"PSX", "PSE"}, {"SAH", "ESH"}, {"SDS", "SSD"},
+	    {"ATC", ""}, {"CYN", ""}, {"IOA", ""}, {"KAS", ""}, {"KOS", ""}, {"SOL", ""}};
+	for (size_t i = 0; i < sizeof codes / sizeof codes[0]; i++)
+		if (!strcmp(id, codes[i][0]))
+			return codes[i][1];
+	return id;
+}
+
+static const char *pays_interieur(const fond_lu *f, double lat, double lon, double est)
+{
+	if (!f || !f->ep || !f->bb)
+		return "";
+	const json_t *fs = json_object_get(f->fc, "features");
+	const char *seul = nullptr;
+	for (size_t i = 0; i < f->nf; i++) {
+		const double *b = f->bb[i];
+		if (lat < b[1] - 0.2 || lat > b[3] + 0.2 || lon < b[0] - 20 / est || lon > b[2] + 20 / est)
+			continue;
+		const ent_plate *e = &f->ep[i];
+		if (!e->plate)
+			return "";
+		for (size_t p = 0; p < e->np; p++)
+			for (size_t a = 0; a < e->p[p].na; a++)
+				if (voisin(&e->p[p].a[a], lat, lon, est))
+					return "";
+		if (dans_plate(e, lon, lat)) {
+			if (seul)
+				return "";
+			const json_t *prop = json_object_get(json_array_get(fs, i), "properties");
+			seul = json_string_value(json_object_get(prop, "id"));
+			if (!seul)
+				return "";
+		}
+	}
+	return code_pays(seul);
+}
+
+void mh_lieux_pays(double lat, double lon, char pays[4])
+{
+	pays[0] = 0;
+	if (!isfinite(lat) || !isfinite(lon) || fabs(lat) > 85)
+		return;
+	double est = 110 * cos((fabs(lat) + 0.25) * 0.017453292519943295);
+	if (fabs(lon) >= 180 - 20 / est)
+		return;
+	pthread_mutex_lock(&mu);
+	unsigned long g = mh_carte_generation();
+	if (!gen_connue || g != gen_vue) {
+		oublier_tout();
+		gen_vue = g, gen_connue = true;
+	}
+	bool manque;
+	const char *id = pays_interieur(fond("monde.json", &manque), lat, lon, est);
+	if (*id)
+		memcpy(pays, id, 4);
+	pthread_mutex_unlock(&mu);
+}
+
 /* Même suite qu'avant : pays (monde.json), région (pays/<id>.json), département en France
  * (fr/<région>.json). */
 static bool calculer(entree *e, double lat, double lon)

@@ -69,12 +69,13 @@ void mh_h_c_seul_bases_extras(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	enum { Q_ORIGIN, Q_SIT, Q_AMIN, Q_AMAX, Q_REG, NQ };
+	enum { Q_ORIGIN, Q_SIT, Q_AMIN, Q_AMAX, Q_REG, Q_FICHE, NQ };
 	mh_qfield q[NQ] = {[Q_ORIGIN] = {.name = "origin", .type = MH_Q_STR},
 			   [Q_SIT] = {.name = "situation", .type = MH_Q_STR},
 			   [Q_AMIN] = {.name = "alt_min", .type = MH_Q_F64},
 			   [Q_AMAX] = {.name = "alt_max", .type = MH_Q_F64},
-			   [Q_REG] = {.name = "region", .type = MH_Q_STR}};
+			   [Q_REG] = {.name = "region", .type = MH_Q_STR},
+			   [Q_FICHE] = {.name = "mountpoints", .type = MH_Q_STR}};
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_query(c, q, NQ) != 0)
@@ -156,6 +157,19 @@ void mh_h_c_seul_bases_extras(mh_ctx *c)
 				       "orthometric_reason", ab.raison ? json_string(ab.raison) : json_null(), "country",
 				       pays ? pays : json_null(), "region", reg ? reg : json_null(), "department",
 				       dep ? dep : json_null());
+		/* La fiche de la base demande déjà son seul point par son nom.
+		 * Ne pas recalculer la marge des frontières sur la liste entière. */
+		if (it && q[Q_FICHE].present && q[Q_FICHE].len == (size_t)PQgetlength(r, i, 0) &&
+		    !memcmp(q[Q_FICHE].s, PQgetvalue(r, i, 0), q[Q_FICHE].len)) {
+			char code[4] = "";
+			if (!PQgetisnull(r, i, 6) && !PQgetisnull(r, i, 7))
+				mh_lieux_pays(strtod(PQgetvalue(r, i, 6), nullptr), strtod(PQgetvalue(r, i, 7), nullptr), code);
+			if (json_object_set_new(it, "country_suggestion", *code ? json_string(code) : json_null()) != 0) {
+				json_decref(it);
+				ok = false;
+				break;
+			}
+		}
 		ok = it && json_array_append_new(items, it) == 0;
 	}
 	PQclear(r);

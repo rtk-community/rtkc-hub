@@ -98,10 +98,7 @@ void mh_str_line(const char *mp, const char *identifier, const char *network, co
 	else
 		champ(network, out);
 	mh_buf_putc(out, ';');
-	if (!*country)
-		mh_buf_puts(out, "FRA");
-	else
-		champ(country, out);
+	champ(country, out);
 	/* {lat:.4} de Rust : arrondi exact au plus proche, égalité au pair, comme printf. */
 	mh_buf_putf(out, ";%.4f;%.4f;0;0;RtkcHub;none;B;N;;", coordonnee(lat, 90.0),
 		    coordonnee(lon, 180.0));
@@ -915,7 +912,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		fail(err, el, "transform_rules", targets);
 		goto out;
 	}
-	pos = mh_q(db, "SELECT mountpoint, lat, lon FROM bases", 0, nullptr, nullptr);
+	pos = mh_q(db, "SELECT mountpoint, lat, lon, country FROM bases", 0, nullptr, nullptr);
 	if (!mh_db_ok(pos)) {
 		fail(err, el, "positions", pos);
 		goto out;
@@ -1062,7 +1059,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		mh_buf_init(&name, 0);
 		mh_buf_init(&l, 0);
 		mh_buf_putf(&name, "%s (corrigé)", PQgetvalue(targets, i, 3));
-		mh_str_line(tm, name.data ? name.data : "", "RTKC-HUB", "FRA", la, lo, &l);
+		mh_str_line(tm, name.data ? name.data : "", "RTKC-HUB",
+			    k >= 0 ? PQgetvalue(pos, k, 3) : "", la, lo, &l);
 		mh_mark_no_near(l.data ? l.data : "", l.len, st);
 		mh_buf_putc(st, '\n');
 		mh_buf_free(&name);

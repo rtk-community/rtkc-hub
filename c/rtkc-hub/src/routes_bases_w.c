@@ -18,6 +18,7 @@
 #include "bases_journal.h"
 #include "castercfg.h"
 #include "noms_montages.h"
+#include "bases_lieux.h"
 #include "comptes.h"
 #include "fond.h"
 #include "json.h"
@@ -190,12 +191,15 @@ void mh_h_bases_create(mh_ctx *c)
 	if (f[C_RZ].present)
 		f64s(f[C_RZ].d, rz);
 	bool have_ref = f[C_RX].present && f[C_RY].present && f[C_RZ].present;
+	char pays[4] = "";
+	if (!f[C_COUNTRY].present && f[C_LAT].present && f[C_LON].present)
+		mh_lieux_pays(f[C_LAT].d, f[C_LON].d, pays);
 	const char *v[21] = {mp,
 			     local ? "local" : "remote",
 			     state,
 			     f[C_OWNER].present ? owner : nullptr,
 			     f[C_ID].present ? f[C_ID].s : mp,
-			     f[C_COUNTRY].present ? f[C_COUNTRY].s : "FRA",
+			     f[C_COUNTRY].present ? f[C_COUNTRY].s : pays,
 			     f[C_NET].present ? f[C_NET].s : "",
 			     f[C_LAT].present ? lat : nullptr,
 			     f[C_LON].present ? lon : nullptr,

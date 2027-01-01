@@ -423,3 +423,8 @@ vigie-continuite-check: $(B)/mh-interne-essai-san
 	$(PYTHON) -I -B -m unittest discover -s ../../scripts/temoin_rtcm -p test_suivi.py
 essai-vigie-continuite: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I -B tools/essai_continuite.py $<
+
+.PHONY: vigie-base-pays-check
+vigie-base-pays-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-pays.cjs vigie $(B)/gen/vigie
+check: vigie-base-pays-check

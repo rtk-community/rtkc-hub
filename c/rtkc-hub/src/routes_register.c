@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "appairage_places.h"
+#include "bases_lieux.h"
 #include "castercfg.h"
 #include "attente.h"
 #include "noms_montages.h"
@@ -303,7 +304,10 @@ void mh_h_bases_register(mh_ctx *c)
 	mh_f64s(lat, las);
 	mh_f64s(lon, los);
 	const char *ident = f[F_ID].present ? f[F_ID].s : mp;
-	const char *country = f[F_COUNTRY].present ? f[F_COUNTRY].s : "FRA";
+	char pays[4] = "";
+	if (!f[F_COUNTRY].present)
+		mh_lieux_pays(lat, lon, pays);
+	const char *country = f[F_COUNTRY].present ? f[F_COUNTRY].s : pays;
 	if (mh_nul_500(c, ident, f[F_ID].present ? f[F_ID].len : 0) ||
 	    mh_nul_500(c, country, f[F_COUNTRY].present ? f[F_COUNTRY].len : 0))
 		goto out;

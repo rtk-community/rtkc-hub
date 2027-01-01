@@ -25,6 +25,10 @@
 #define MH_LIEUX_MAX 32768 /* réduit par l'essai (tests/test_bases_lieux.c) ; 20 000 bases du banc de charge */
 #endif
 
+/* Code à proposer à la création ou à la lecture d'une seule fiche. Chaîne
+ * vide si la carte ne suffit pas, notamment sur une côte ou une frontière. */
+void mh_lieux_pays(double lat, double lon, char pays[4]);
+
 /* Pays, région, département de (lat, lon) : objets {id, name} neufs (à libérer) ou null JSON
  * (nul si la mémoire manque) ; rid[16] : id de la région (vide si aucune ou id trop long). */
 void mh_lieux_localiser(double lat, double lon, json_t **pays, json_t **reg, json_t **dep, char rid[16]);
