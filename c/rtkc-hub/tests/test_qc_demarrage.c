@@ -6,7 +6,7 @@
  *   - base vivante : (qc_enabled OU origin = 'local') et vue il y a moins de 2 min, QUEL QUE SOIT
  *     son état (le Rust ne filtre pas l'état ici) : une base en quarantaine ou archivée compte.
  *   alerte = active ET dernier résultat QC plus vieux que 300 s, comme le Rust.
- * ÉCART VOULU avec le Rust (issue #163, décision du propriétaire du 08/12/2026) : quand le QC n'a
+ * ÉCART VOULU avec le Rust (issue #163) : quand le QC n'a
  * encore rien écrit (table stream_qc vide), le hub C attend 5 minutes avant d'alerter ; le Rust
  * alerte tout de suite (fausse alerte critique sur un hub neuf).
  *

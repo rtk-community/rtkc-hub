@@ -1,4 +1,4 @@
-//! Portail RINEX du back-office (comme SpiderWeb de Leica) : l'exploitant, ou le propriétaire pour
+//! Portail RINEX du back-office : l'exploitant, ou le propriétaire pour
 //! ses bases, télécharge les observations et la navigation d'une base sur une période de 24 h au
 //! plus, décimées au pas voulu et réduites aux systèmes choisis, depuis l'archive RTCM du hub.
 //!

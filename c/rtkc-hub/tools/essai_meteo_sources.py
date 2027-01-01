@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Essai des sources météo du hub C (src/routes_meteo_sources.c, src/meteo_sources.c,
-src/meteo_openmeteo.c, src/meteo_module_essai.c), propre au hub C. Décision du propriétaire du
-16/12/2026 : socle commun + module Open-Meteo, choix du module dans l'administration.
+src/meteo_openmeteo.c, src/meteo_module_essai.c), propre au hub C. Socle commun + module Open-Meteo, choix du module dans l'administration.
 
 Lance le hub C sur une base PostgreSQL jetable (tools/base_jetable.sh), sur 127.0.0.1, avec un FAUX
 serveur Open-Meteo sur 127.0.0.1 (aucun accès à un service extérieur, jamais d'appel réel). Le format

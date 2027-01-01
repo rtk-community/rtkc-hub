@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Qualification des reprises de l'API des stations contre le vrai hub (le hub C : mh-backoffice et
 # mh-hubctl depuis la sortie du Rust, étape 4 ; même point d'arrêt HUB_STATION_FAULT) et PostgreSQL :
-# scénarios d’un agent (1/11/2026) — trois arrêts brutaux du serveur (avant validation, après
+# scénarios d’un agent — trois arrêts brutaux du serveur (avant validation, après
 # validation avant réponse, après réponse), un seul effet logique et un seul événement après
 # reprise de la même clé ; huit envois simultanés ; acquittement perdu puis changement de
 # génération ; purge ; restauration d'une sauvegarde (nouvelle instance, curseur en avance refusé).

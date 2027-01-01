@@ -213,7 +213,7 @@ static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_
 #undef RET
 }
 
-/* ---- Dernière exécution du modèle, sur un serveur LOCAL (décision du 18/12/2026) ------------------------
+/* ---- Dernière exécution du modèle, sur un serveur LOCAL ------------------------
  *
  * Le serveur Open-Meteo installé à côté du hub (docs/exploitation/meteo-serveur-local.md) sert, sans clé,
  * le fichier de métadonnées que leur dépôt de données publié documente : « Upon update, metadata is written

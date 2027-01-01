@@ -433,7 +433,7 @@ tr.mt-edit .filters { margin: 0; }
 #view.vin > :nth-child(2) { animation-delay: .05s; } #view.vin > :nth-child(3) { animation-delay: .1s; } #view.vin > :nth-child(4) { animation-delay: .15s; }
 #view.vin > :nth-child(5) { animation-delay: .2s; } #view.vin > :nth-child(n+6) { animation-delay: .25s; }
 @keyframes vin { from { opacity: 0; transform: translateY(10px); } }
-/* Animations validées sur les maquettes (décision du propriétaire du 08/12/2026). Elles servent à montrer ce qui
+/* Animations validées sur les maquettes. Elles servent à montrer ce qui
    vient de changer ; « réduire les animations » les coupe toutes (règle plus bas). */
 .tile .val.chg { border-radius: 6px; animation: chg 1.1s ease-out; }
 @keyframes chg { 0%, 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } 15% { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent); } }
@@ -978,7 +978,7 @@ class ApiError extends Error {
   constructor(message, status, code) { super(message); this.status = status; this.code = code || ''; }
 }
 /** Code de double authentification demandé à l'utilisateur (null : abandon). */
-/** Envoi d'un fichier (corps brut). Plus de code demandé geste par geste (décision du 11/11/2026). */
+/** Envoi d'un fichier (corps brut). Plus de code demandé geste par geste. */
 async function uploadRaw(url, headers, body) {
   return fetch(url, { method: 'POST', headers, body });
 }
@@ -1333,7 +1333,7 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('resize', () => markScrollers());
-/* Menu en sept groupes (décision du propriétaire, 10/11/2026). Les pages et leurs adresses (#/bases, #/monitoring,
+/* Menu en sept groupes. Les pages et leurs adresses (#/bases, #/monitoring,
    #/serveur/casters…) ne changent pas : un groupe rassemble des adresses existantes, et toute ancienne adresse mène
    à la même page, rangée dans son groupe. Entrée : [adresse, libellé, autres adresses de la même page].
    « Mon compte » (#/connexion) est sous le nom de l'utilisateur, en haut à droite. */
@@ -2042,7 +2042,7 @@ ACT['alert-ack'] = (el) => busy(el, async () => {
 /** Système › Mises à jour : logiciel des stations et firmware des récepteurs (le hub lui-même : Système › Serveur). */
 const UPDATE_TABS = [['maj', 'Stations'], ['recepteurs', 'Récepteurs']];
 const subnav = (route, cur, tabs) => html`<nav class="subnav">${tabs.map(([id, label]) => html`<a href="#/${route}${id ? '/' + id : ''}"${attr(cur === id, 'class="on"')}>${label}</a>`)}</nav>`;
-/* Sous-onglets d'une page (demande du propriétaire, 11/11/2026 : « trop de défilement » ; sur un portable de 1366 × 768,
+/* Sous-onglets d'une page (sur un portable de 1366 × 768,
    une page ne dépasse pas un écran et demi environ). Les blocs de la page portent data-pt="onglet" (plusieurs onglets
    séparés par une espace) ; les blocs sans data-pt (en-tête, tuiles de synthèse) restent sur tous les onglets. Un seul
    onglet est affiché ; les autres blocs restent dans la page, chargés et rafraîchis comme avant, mais cachés : aucune
@@ -3565,8 +3565,7 @@ CHANGE['qc-hours'] = async (el) => {
   if ($('#sky-sec')) run(loadSky, mp, dg);
 };
 
-/* ----- Météo GNSS : délais troposphériques de la base au format SINEX-TRO (décision du propriétaire du
-   14/12/2026). Routes /api/v1/bases/{mp}/tropo et /api/v1/meteo/sinex-tro/settings propres au hub C (le hub
+/* ----- Météo GNSS : délais troposphériques de la base au format SINEX-TRO. Routes /api/v1/bases/{mp}/tropo et /api/v1/meteo/sinex-tro/settings propres au hub C (le hub
    Rust répond 404). Éteint par défaut : réglage de l'administrateur (Système › Serveur › Météo GNSS). ZTD =
    modèle hydrostatique de Saastamoinen + retard humide estimé par le PPP de la base ; ni gradients ni
    écart-type (le PPP ne les estime pas). ----- */
@@ -3632,8 +3631,7 @@ SUBMIT['tro-set'] = async (f) => {
   });
 };
 
-/* ----- Météo GNSS : contrôle croisé des délais troposphériques avec une station de référence EPN (décision du
-   propriétaire du 14/12/2026). Routes /api/v1/bases/{mp}/tropo/epn et /api/v1/meteo/epn/settings propres au hub
+/* ----- Météo GNSS : contrôle croisé des délais troposphériques avec une station de référence EPN. Routes /api/v1/bases/{mp}/tropo/epn et /api/v1/meteo/epn/settings propres au hub
    C (le hub Rust répond 404). Éteint par défaut ; le produit public est téléchargé à la demande d'un
    administrateur, à l'adresse qu'il a réglée. AUCUN VERDICT : les écarts sont montrés bruts, le seuil reste à
    fixer par un protocole (AGENTS.md § 4 ter). ----- */
@@ -5244,7 +5242,7 @@ ACT['rd-revoke'] = async (el) => {
  * Comptes NTRIP des rovers (#/rovers/comptes) : routes /api/v1/rover-accounts et /api/v1/rover-access,
  * propres au hub C (le hub Rust répond 404 : la page le dit). Par défaut l'accès reste OUVERT comme sur
  * Centipède (aucun identifiant exigé) ; l'administrateur réserve des bases, ou tout le réseau, aux comptes.
- * Service gratuit et libre (décision du propriétaire) : un compte ne sert qu'à l'accès.
+ * Service gratuit et libre : un compte ne sert qu'à l'accès.
  * ========================================================================= */
 const RC_STATE = { active: ['actif', 'good'], suspended: ['suspendu', 'warn'], expired: ['expiré', 'mut'] };
 const rcState = (s) => badge(...(RC_STATE[s] || [s, 'mut']));
@@ -5579,7 +5577,7 @@ function aiAction(p) {
     default: return p.mountpoint ? `à propos de ${p.mountpoint}` : '';
   }
 }
-/** Agents internes (6/11) : agent réseau du hub et agents des stations, sans IA externe. */
+/** Agents internes : agent réseau du hub et agents des stations, sans IA externe. */
 const DIAG_LABEL = {
   'diag.power': 'Alimentation insuffisante', 'diag.power_past': 'Sous-tension passée', 'diag.internet': 'Accès internet coupé',
   'diag.casters': 'Caster injoignable', 'flux.caster_auth': 'Identifiants refusés par le caster', 'flux.caster_mount': 'Point de montage inconnu du caster',
@@ -8579,8 +8577,7 @@ SUBMIT['vbsj-set'] = async (f) => {
     await loadVbsJournal(S.gen);
   });
 };
-/* ----- Serveur › Conservation : durée de conservation des données (audit de conservation, décision du
-   propriétaire du 08/12/2026 : 6 mois au plus, soit 182 jours, pour tout ce qui porte un identifiant).
+/* ----- Serveur › Conservation : durée de conservation des données (audit de conservation, 6 mois au plus, soit 182 jours, pour tout ce qui porte un identifiant).
    Le plafond ne peut que baisser. Routes /api/v1/conservation propres au hub C : le hub Rust répond 404
    (il garde certaines tables sans limite). ----- */
 const RET_CHOICES = [
@@ -8804,7 +8801,7 @@ SUBMIT['vbsv-set'] = async (f) => {
     await loadVbsVigieSetting(S.gen);
   });
 };
-/* ----- Météo GNSS › sources météo (propre au hub C, décision du propriétaire du 16/12/2026) : socle commun
+/* ----- Météo GNSS › sources météo (propre au hub C) : socle commun
    et modules au choix (Open-Meteo, puis d'autres). Tout est éteint par défaut ; un seul module actif à la
    fois, choisi dans cette carte ; changer de module efface les valeurs du précédent ; éteindre efface tout.
    Seuls les réglages du module choisi sont montrés. Jamais de clé à l'écran : seul le chemin du fichier de
@@ -8938,7 +8935,7 @@ SUBMIT['ms-accord'] = async (f) => {
     toast(enabled ? 'Accord enregistré.' : 'Accord retiré : les valeurs de la base sont effacées.', 'good');
   });
 };
-/* ----- Météo GNSS › ionosphère (propre au hub C, décision du propriétaire du 14/12/2026) : ROTI de
+/* ----- Météo GNSS › ionosphère (propre au hub C) : ROTI de
    chaque base calculé par mh-qc sur ses phases bifréquences (blocs de 5 min), indice Kp public de la
    NOAA SWPC. Éteint par défaut ; aucun seuil inventé : ROTI brut, échelle G publiée par la NOAA. Le hub
    Rust répond 404. ----- */

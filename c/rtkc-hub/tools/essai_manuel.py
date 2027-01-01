@@ -51,7 +51,7 @@ def verifier(cond, quoi):
 def liens_aide(port):
     """Liens d'aide du back-office tels que servis : [(origine, lien)]."""
     out = []
-    # « / » mène à l'accueil Vigie (décision du 17/12/2026) : l'ancien back-office index.html et ses
+    # « / » mène à l'accueil Vigie : l'ancien back-office index.html et ses
     # liens d'aide ne sont plus servis ; les liens d'aide sont ceux des scripts Vigie.
     st, ent, corps = brut(port, 'GET', '/')
     loc = {k.lower(): v for k, v in dict(ent).items()}.get('location', '')
