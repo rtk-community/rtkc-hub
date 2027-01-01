@@ -342,12 +342,12 @@ def essai(binaire, dossiers, pg, detail):
         (a / 'data/antex/antenne (1).atx').write_text('essai')
         (a / 'data/decipede/long').write_bytes(bytes((4 << 20) + 1))
         (a / 'data/tls/lien').symlink_to('ca.pem')
-        c.appel('GET', SAUVEGARDES, codes=(401,))
-        c.appel('GET', SAUVEGARDES, vue, codes=(403,))
-        c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
         for mauvais in (0, 1, None, 'oui'):
             c.appel('POST', SAUVEGARDES, admin, {'action': 'backup', 'measurements': mauvais}, codes=(400,))
         c.appel('POST', SAUVEGARDES, admin, {'action': 'preview', 'measurements': True}, codes=(400,))
+        c.appel('GET', SAUVEGARDES, codes=(401,))
+        c.appel('GET', SAUVEGARDES, vue, codes=(403,))
+        c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
         fichier_env = a / '.env'
         valide = fichier_env.read_text()
         fichier_env.write_text(valide + 'SMTP_URL="valeur incomplète\n')

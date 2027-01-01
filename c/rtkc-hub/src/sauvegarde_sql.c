@@ -30,10 +30,11 @@ struct copie {
 };
 
 struct filtre {
-	bool inventaire, catalogue, trop_gros;
+	bool inventaire, catalogue;
 	bool vus[4];
 	uint64_t bases, comptes, migration;
 	size_t nombre, taille;
+	bool trop_gros;
 	struct copie copie;
 	struct objet objets[OBJETS_MAX];
 };
