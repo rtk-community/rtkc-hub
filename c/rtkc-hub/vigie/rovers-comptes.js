@@ -657,7 +657,7 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
   }
   var enteteCsv = "username,max_sessions,mounts,expires_at,suspended";
-  function tableau(texte) { return new Blob([texte], { type: "text/csv;charset=utf-8" }); }
+  function fichierCsv(texte) { return new Blob([texte], { type: "text/csv;charset=utf-8" }); }
   function causeCsv(code, lg) {
     var mots = {
       username: ["identifiant incorrect ou réservé", "invalid or reserved login"],
@@ -684,7 +684,7 @@
         var texte = comptes.map(function (x) {
           return '"' + (/^[=+@-]/.test(x.username) ? "'" : "") + x.username + '","' + x.password + '"';
         }).join("\r\n");
-        telechargerTableau(tableau("username,password\r\n" + texte + "\r\n"), "acces-rovers.csv");
+        telechargerTableau(fichierCsv("username,password\r\n" + texte + "\r\n"), "acces-rovers.csv");
         comptes.length = 0;
         this.disabled = true;
         this.textContent = L(lg, "Téléchargement demandé", "Download requested");
@@ -710,7 +710,7 @@
         function envoyer(rows, apply) {
           return o.api("/api/v1/rover-access/import", { methode:"POST", corps:{ rows:rows, apply:apply } });
         }
-        d.querySelector("[data-modele-csv]").onclick = function () { telechargerTableau(tableau(exemple), "modele-rovers.csv"); };
+        d.querySelector("[data-modele-csv]").onclick = function () { telechargerTableau(fichierCsv(exemple), "modele-rovers.csv"); };
         f.onchange = async function () {
           var lecture = ++numero, fichier = f.files[0];
           lot = null;
