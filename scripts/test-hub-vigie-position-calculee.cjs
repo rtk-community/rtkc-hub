@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Carte « Position calculée par la Station » (contrat 24, propre au hub C), dans Chromium, contre le
 // hub C lancé par c/rtkc-hub/tools/essai_position_calculee.py (127.0.0.1 seulement). La base a un
-// envoi mesuré, sans fichier de seuils, dont le second calcul de la Station est sans avis.
+// envoi mesuré et une surveillance, sans fichier de seuils, dont le second calcul est sans avis.
 // Usage : node scripts/test-hub-vigie-position-calculee.cjs http://127.0.0.1:PORT MOT_DE_PASSE CODE
 'use strict';
 let chromium;
@@ -11,9 +11,9 @@ const OPTIONS = process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROM
 const [hub, mdp, base] = process.argv.slice(2);
 if (!hub || new URL(hub).hostname !== '127.0.0.1') { process.exit(2); }
 const T = {
-  fr: { titre: 'Position calculée par la Station', etat: 'écarts mesurés', sans: 'fait, sans avis', interdits: /concordant|en accord|vérifié/i,
+  fr: { titre: 'Position calculée par la Station', etat: 'écarts mesurés', sans: 'fait, sans avis', suivi: '7 jours suivis, sans avis', interdits: /concordant|en accord|vérifié|stable/i,
     jour: '26 déc.', phrase: 'Le hub montre ces écarts sans donner d’avis : ses essais ne sont pas terminés.' },
-  en: { titre: 'Position computed by the Station', etat: 'differences measured', sans: 'done, no opinion', interdits: /\bagrees\b|agreement|verified/i,
+  en: { titre: 'Position computed by the Station', etat: 'differences measured', sans: 'done, no opinion', suivi: '7 days followed, no opinion', interdits: /\bagrees\b|agreement|verified|stable/i,
     jour: 'Dec 26', phrase: 'The hub shows these differences without giving an opinion: its trials are not finished.' }
 };
 
@@ -37,7 +37,7 @@ const T = {
       await carte.waitFor({ timeout: 30000 });
       const texte = await carte.innerText(), t = T[lg];
       for (const [quoi, bon] of [['titre', texte.includes(t.titre)], ['état écrit une seule fois', texte.split(t.etat).length === 2],
-        ['second calcul sans avis', texte.includes(t.sans)], ['rien ne dit d’accord ni vérifié', !t.interdits.test(texte)],
+        ['second calcul sans avis', texte.includes(t.sans)], ['surveillance sans avis', texte.includes(t.suivi)], ['rien ne dit d’accord ni vérifié', !t.interdits.test(texte)],
         ['jour mesuré au format de Vigie', texte.includes(t.jour) && !texte.includes('2026-12-26')], ['phrase', texte.includes(t.phrase)]]) {
         console.log((bon ? 'ok    ' : 'ÉCHEC ') + 'carte (' + lg + ') : ' + quoi);
         if (!bon) process.exitCode = 1;

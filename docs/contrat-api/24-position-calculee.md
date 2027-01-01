@@ -105,7 +105,8 @@ envoyée. Rien reçu : `{"check": null}`.
 6. Les seuils d'accord du hub sont fixés par le protocole (à part de ceux de PRIDE), dans un fichier de
    seuils. `agrees` et `disagrees` demandent `eprouve: true` ; l'orange venant de `moved_suspected` demande
    `mouvement_eprouve: true`. Fichier absent, illisible ou incomplet : rien n'est éprouvé. D'ici là le hub
-   montre les écarts sans dire « d'accord » et n'ouvre aucune alerte. `moved_suspected` ne change jamais
+   montre les écarts sans dire « d'accord » et n'ouvre aucune alerte ; la suite de la surveillance est
+   montrée sans avis (« 7 jours suivis, sans avis ») tant que `mouvement_eprouve` est faux. `moved_suspected` ne change jamais
    l'état d'une base : ni quarantaine, ni retrait de NEAR, ni retour automatique.
 7. Limites de la mesure entre bases, à traiter par le protocole **avant tout verdict sur la hauteur** :
    le calcul d'une ligne de base n'applique l'étalonnage des antennes (centre de phase) que si **les deux**

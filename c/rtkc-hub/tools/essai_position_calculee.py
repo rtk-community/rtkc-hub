@@ -252,6 +252,7 @@ def jouer(binaire, base_url, racine, eprouve, poller):
         verifier(x.get('pride') == 'not_checked' and x.get('pride_reason') == 'threshold_unproven'
                  and x.get('pride_horizontal_m') == 0.003 and x.get('pride_up_m') == 0.004, f'second calcul sans avis ({x})')
         if not eprouve:
+            envoyer('MMAT', surveillance('MMAT', 'suivi', 'stable'))
             r = subprocess.run(['node', str(socle.DEPOT / 'scripts' / 'test-hub-vigie-position-calculee.cjs'),
                                 f'http://127.0.0.1:{h.port}', ADMIN, 'MMAT'], cwd=socle.DEPOT, timeout=300)
             verifier(r.returncode == 0, 'carte de Vigie dans Chromium')

@@ -7,8 +7,9 @@ PC_PUR = src/position_calculee.c
 PC_TOUR = src/position_calculee.c src/position_calculee_db.c
 PC_HUB = $(PC_TOUR) src/routes_position_calculee.c
 HUB_SRC += $(PC_HUB)
-# La tâche de la minute est dans mh-poller, sans les routes.
-POLLER_SRC += $(PC_TOUR)
+# La tâche de la minute est dans mh-poller seul (poller_main.c), sans les routes. ppp.c et
+# leve_outils.c, dont elle se sert, y sont déjà (POLLER_SEUL_SRC).
+POLLER_SEUL_SRC += $(PC_TOUR)
 $(B)/mh-poller: $(patsubst src/%.c,$(B)/%.o,$(PC_TOUR))
 $(B)/mh-poller-san: $(PC_TOUR) src/position_calculee.h src/position_calculee_db.h
 ALL_C += tests/test_position_calculee.c fuzz/fuzz_position_calculee.c

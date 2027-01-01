@@ -3,7 +3,6 @@
  * erreur de base arrête le tour en cours, comme le `?` du Rust.
  */
 #include "poller.h"
-#include "position_calculee_db.h"
 #include "vbs.h"
 #include "watch.h"
 #include "outils_routes.h"
@@ -2728,9 +2727,6 @@ bool mh_poll_minute_mode(mh_poller *p, mh_common_mode *mode)
 	if (mh_rc_usage_purger(db, err, sizeof err) < 0)
 		mh_warn("%s", err);
 	if (mh_rc_journal_purger(db, err, sizeof err) < 0)
-		mh_warn("%s", err);
-	/* Positions calculées par les Stations : purge et contrôle par les voisines. */
-	if (mh_pc_tour(db, p->cfg, err, sizeof err) != 0)
 		mh_warn("%s", err);
 	check_local_silence(p, db);
 	/* Agent réseau d'abord : les modes communs retiennent les actions automatiques. */
