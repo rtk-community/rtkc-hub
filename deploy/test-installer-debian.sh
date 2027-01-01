@@ -24,7 +24,7 @@ intact() { ! grep -Eq '^(apt-get (update|install|full-upgrade)|dpkg .*--configur
 
 # --- outils ---
 mkdir "$t/bin"
-for o in bash sh awk base64 basename cat chmod cp curl cut date dirname env flock git grep gzip head ls mkdir mktemp mv openssl \
+for o in bash sh awk base64 basename cat chmod cp curl cut date dirname env flock git grep gzip head ls mkdir mktemp mv openssl seq \
   python3 rm script sed sha256sum sleep sort stat tail tar tee touch tr wc; do
   ln -s "$(type -P "$o")" "$t/bin/$o"
 done
@@ -61,14 +61,45 @@ export T="$t" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=
 # --- dépôt et versions publiées d'essai ---
 mkdir -p "$t/source/deploy" "$t/source/tools" "$t/cles"
 cp "$racine/tools/archive_publication.sh" "$t/source/tools/"
+# Le passage d’attente lit .env avec le code de la veille.
+mkdir "$t/source/deploy/host"
+cp "$racine/deploy/host/veille-hub.py" "$t/source/deploy/host/"
 cat > "$t/source/deploy/install.sh" <<'FIN'
 #!/bin/sh
 # Témoin : ce que deploy/install.sh reçoit.
 if [ -t 0 ]; then e=terminal; else e=rien; fi
 { pwd; echo "entrée=$e"; for a in "$@"; do echo "option=$a"; done; } > "$T/install"
+if [ -e "$T/m/reponses" ]; then
+  set -euo pipefail
+  if [ ! -f .env ]; then
+    printf 'ADMIN_PASSWORD=temoin\nHUB_HTTP_PORT=9080\n' > .env
+    if [ -e "$T/m/adresse" ]; then cat "$T/m/adresse" >> .env; fi
+  fi
+  curl() {
+    [[ $* == *"http://$(cat "$T/m/sonde" 2>/dev/null || echo 127.0.0.1:9080)/health" ]] || exit 33
+    echo sonde >> "$T/sondes"
+    case "$(cat "$T/m/reponses")" in
+      muet) return 7 ;;
+      renvoi) printf '{"db":true}\n302' ;;
+      base) printf '{"db":false}\n200' ;;
+      page) printf '<html></html>\n200' ;;
+      tardif) [ "$(wc -l < "$T/sondes")" = 60 ] || return 7; printf '{"db":true}\n200' ;;
+    esac
+  }
+  sleep() { :; }
+  say() { echo "$*"; }
+  warn() { echo "$*" >&2; }
+  die() { warn "$*"; exit 1; }
+  . "$T/attente"
+  exit 0
+fi
 echo secret > .env
 [ ! -e "$T/m/install-echec" ]
 FIN
+# Le véritable contrôle de disponibilité, inséré dans la chaîne signée de l'essai.
+sed -n '/^envget() /p; /^envset() /p; /^say "Attente du back-office"/,/^# --- 5 bis\./p; /^# Bilan de disponibilité/,/^# --- 6\./p' \
+  "$racine/deploy/install.sh" > "$t/attente"
+grep -q '^# --- 5 bis' "$t/attente"
 printf '.env\n' > "$t/source/.gitignore"
 touch "$t/source/deploy/update.sh"
 chmod +x "$t/source/deploy/install.sh"
@@ -259,6 +290,31 @@ neuve; liste v1.0.0-rc.9:false v1.0.0-rc.10:true; jouer --sans-question
 verifier '[ $code = 0 ] && [ "$(git -C "$d" rev-parse HEAD)" = "$(g rev-parse "v1.0.0-rc.9^{commit}")" ]' "version suspendue écartée"
 neuve; liste v1.0.0-rc.10:true; jouer --sans-question
 verifier '[ $code = 1 ] && dit "aucune version installable" && [ ! -e "$d" ]' "toutes suspendues : arrêt"
+
+echo "== Disponibilité et reprise"
+neuve; printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$m/os-release"; jouer --sans-question
+verifier '[ $code = 0 ] && [ -f "$t/install" ] && dit "Hub installé"' "Ubuntu 24.04 accepte la version signée"
+neuve; printf 'ID=ubuntu\nVERSION_ID="22.04"\n' > "$m/os-release"; jouer --sans-question
+verifier '[ $code = 1 ] && dit "Ubuntu 24.04" && intact' "Ubuntu 22.04 refusé avant tout changement"
+for cas in muet renvoi base page; do
+  neuve; echo "$cas" > "$m/reponses"; : > "$t/sondes"; jouer --sans-question
+  verifier '[ $code = 1 ] && ! dit "Hub installé" && dit "/health" && dit "compose logs" && ! dit "temoin" &&
+            [ "$(wc -l < "$t/sondes")" = 60 ] && grep -qx "ADMIN_PASSWORD=temoin" "$d/.env" &&
+            git -C "$d" rev-parse -q --verify refs/rtkc/installation >/dev/null' \
+    "back-office $cas : échec expliqué, marque et mot de passe conservés"
+  echo tardif > "$m/reponses"; : > "$t/sondes"; jouer --sans-question
+  verifier '[ $code = 0 ] && dit "elle reprend" && dit "Hub installé" && [ "$(wc -l < "$t/sondes")" = 60 ] &&
+            grep -qx "ADMIN_PASSWORD=" "$d/.env" && ! git -C "$d" rev-parse -q --verify refs/rtkc/installation' \
+    "après $cas : reprise, succès à la dernière sonde, marque et mot de passe retirés"
+done
+
+# L'adresse sondée est celle que Docker publie : HUB_HTTP_BIND passe avant HUB_HTTP_PORT.
+for cas in 127.0.0.1:8080=127.0.0.1:8080 0.0.0.0:8088=127.0.0.1:8088 192.0.2.8:80=192.0.2.8:80 \
+    '"127.0.0.1:8081"=127.0.0.1:8081' '127.0.0.1:8082 # mon port=127.0.0.1:8082' '[::1]:8083=[::1]:8083'; do
+  neuve; echo tardif > "$m/reponses"; : > "$t/sondes"
+  echo "HUB_HTTP_BIND=${cas%=*}" > "$m/adresse"; echo "${cas#*=}" > "$m/sonde"; jouer --sans-question
+  verifier '[ $code = 0 ] && dit "Hub installé"' "administration publiée sur ${cas%=*} : sondée sur ${cas#*=}"
+done
 
 echo "== Reprise"
 neuve; touch "$m/install-echec"; jouer --sans-question

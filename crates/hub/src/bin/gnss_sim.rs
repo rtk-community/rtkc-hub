@@ -25,7 +25,7 @@
 //!         systems=GERC  constellations (défaut GE : GPS et Galileo ; R GLONASS, C BeiDou)
 //!         truth=<fichier>   écrit la vérité (JSON) pour les essais
 //!   gnss-sim f9p <adresse:port> [clé=valeur…]
-//!       doublure d'un u-blox ZED-F9P en sortie brute, comme le règle RTKBase : serveur TCP qui
+//!       doublure d'un u-blox ZED-F9P en sortie brute : serveur TCP qui
 //!       émet à 1 Hz des UBX RXM-RAWX (vraies mesures du monde simulé, signaux du F9P : GPS L1C/A
 //!       L2C, Galileo E1 E5b, GLONASS L1 L2, BeiDou B1I B2I) et, toutes les eph_every secondes
 //!       (défaut 30), les RXM-SFRBX des éphémérides en cours. Options : lat= lon= h= seed=
@@ -33,7 +33,7 @@
 //!       truth=<fichier> (vérité, JSON) antenna=ok|short|open|none (état matériel publié toutes
 //!       les 10 s : UBX-MON-RF ; ReceiverStatus SBF pour le mosaic, avec temp=<°C>, 42 par défaut).
 //!   gnss-sim mosaic <adresse:port> [clé=valeur…]
-//!       doublure d'un Septentrio mosaic-X5 en sortie SBF, comme le règle RTKBase : MeasEpoch à
+//!       doublure d'un Septentrio mosaic-X5 en sortie SBF : MeasEpoch à
 //!       1 Hz (GPS L1C/A L2P L2C L5, Galileo E1 E5a E5b, GLONASS L1 L2, BeiDou B1I B2I),
 //!       PVTGeodetic, et toutes les eph_every secondes les trames de navigation brutes
 //!       (GPSRawCA, GALRawINAV, GLORawCA, BDSRaw). Mêmes options que `f9p`.

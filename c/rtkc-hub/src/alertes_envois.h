@@ -2,8 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Historique des envois des notifications d'alerte, PROPRE AU HUB C (table alert_deliveries,
- * migration 0157 ; « Prévenu par » de la page Vigie « Alertes »). Décision du propriétaire du
- * 16/12/2026 : « oui garde l'historique avec purge auto au bout d'un certain moment configurable ».
+ * migration 0157 ; « Prévenu par » de la page Vigie « Alertes »).
  *
  * Une ligne par envoi tenté et par canal (courriel, Telegram, webhook) : alerte, canal, au réseau ou
  * au propriétaire de la base, ouverture ou résolution, réussi ou échoué, date. Jamais l'adresse du

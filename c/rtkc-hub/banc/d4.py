@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Écart voulu entre le hub Rust et le hub C : identifiants dans les alertes (audit de
-conservation, décision D4 du propriétaire du 08/12/2026).
+conservation).
 
 Le hub Rust écrit dans ses alertes l'adresse IP entière, le nom du compte et le texte tapé dans le
 champ « identifiant ». Le hub C écrit l'adresse abrégée (« 198.51.100.x », « 2001:db8:1234::x »),

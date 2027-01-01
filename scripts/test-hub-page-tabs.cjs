@@ -1,4 +1,4 @@
-// Sous-onglets des pages longues du hub (demande du 11/11/2026 : « trop de défilement ») : chaque page découpée
+// Sous-onglets des pages longues du hub : chaque page découpée
 // déclare ses onglets, chaque bloc marqué appartient à un onglet déclaré et chaque onglet a au moins un bloc ;
 // l'onglet est dans l'adresse, l'adresse sans onglet ouvre le premier, et le routeur change d'onglet sans relire la page.
 const fs = require('fs'), assert = require('assert'), path = require('path');

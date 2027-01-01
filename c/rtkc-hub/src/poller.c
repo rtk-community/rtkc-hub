@@ -2309,8 +2309,8 @@ static void check_local_silence(mh_poller *p, mh_db *db)
 }
 
 /* Alerte « hub:qc_stalled ». « active » comme check_hub_services du Rust (poller.rs) : une base est
- * surveillée ET une base est vivante (pas forcément la même). Écart voulu avec le Rust (issue #163,
- * décision du propriétaire du 08/12/2026) : tant que le QC n'a encore rien écrit (table vide), le
+ * surveillée ET une base est vivante (pas forcément la même). Écart voulu avec le Rust (issue #163) :
+ * tant que le QC n'a encore rien écrit (table vide), le
  * hub C attend 5 minutes avant d'alerter, au lieu d'alerter tout de suite (fausse alerte critique
  * sur un hub neuf). Dès qu'un résultat existe, même règle que le Rust : plus vieux que 300 s. */
 bool mh_qc_stalled(mh_poller *p, int64_t monitored, int64_t alive, bool has_qc, double age_s, int64_t now_ms)
@@ -2554,8 +2554,8 @@ static void after_changes(mh_poller *p, mh_db *db, const mh_watch_change *ch, si
 	mh_vbs_refresh_set(p->cfg);
 }
 
-/* Règle « muette 30 min » des bases (base_rules, migration 0164, PROPRE AU HUB C ; décision D7 du
- * propriétaire du 16/12/2026) : une base active que le hub suit (locale, ou contrôlée par le QC)
+/* Règle « muette 30 min » des bases (base_rules, migration 0164, PROPRE AU HUB C) : une base active
+ * que le hub suit (locale, ou contrôlée par le QC)
  * et dont rien n'arrive depuis 30 min passe « dégradée » ; elle est rétablie « active » dès qu'elle
  * revient (vue depuis moins de 2 min), si personne n'a changé son état entre-temps. La règle ne
  * rétablit que ce qu'elle a fait (base_rule_actions). Coupée, elle ne rétrograde plus ; ce

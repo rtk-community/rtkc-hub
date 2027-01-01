@@ -364,8 +364,8 @@ static DAILY_LAST: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMa
 /// Relevé de la minute dans `ssr_source_daily` (jour UTC) : nombre, relevés sous les seuils,
 /// sommes et maximums des RMS.
 /// `n_compared` : satellites comparés au combiné. Une source de poids 0 (Ginan observatrice)
-/// n'est jamais « utilisée » mais bien comparée : c'est pour elle que ce relevé existe (audit du
-/// 8/11 : `n_used` l'écartait toujours). Sans satellite commun, les RMS valent 0 : écartés aussi.
+/// n'est jamais « utilisée » mais bien comparée : c'est pour elle que ce relevé existe (`n_used`
+/// l'écartait toujours). Sans satellite commun, les RMS valent 0 : écartés aussi.
 async fn store_daily(pool: &PgPool, id: i64, rms: &[f64; 4], n_compared: usize) {
     if n_compared == 0 || !rms.iter().all(|v| v.is_finite()) {
         return;

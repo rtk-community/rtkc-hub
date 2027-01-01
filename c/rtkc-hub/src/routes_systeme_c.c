@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Données du groupe Système de la Vigie que le hub Rust n'a pas, PROPRES AU HUB C (décision du
- * propriétaire du 16/12 ; ROUTES_C_SEUL de tools/routes_rust.py, le hub Rust répond 404) :
+ * Données du groupe Système de la Vigie que le hub Rust n'a pas, PROPRES AU HUB C (ROUTES_C_SEUL de
+ * tools/routes_rust.py, le hub Rust répond 404) :
  *
  *   GET  /api/v1/account-invitations              administrateur : invitations (sans empreinte de jeton)
  *   POST /api/v1/account-invitations              administrateur humain : {username, role, days?} ; le

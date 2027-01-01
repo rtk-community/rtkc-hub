@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Règles automatiques des bases, PROPRES AU HUB C (décision D7 du propriétaire du 16/12/2026 :
- * « coder le manque » ; page Vigie Bases › Modération). Table base_rules (migration 0164) : une
+ * Règles automatiques des bases, PROPRES AU HUB C (page Vigie Bases › Modération). Table base_rules
+ * (migration 0164) : une
  * ligne par règle réglée ; sans ligne, la règle est ÉTEINTE (défaut : les nouveautés sont
  * désactivées par défaut, règle du propriétaire) ; l'administrateur l'allume dans la page Bases ›
  * Modération.

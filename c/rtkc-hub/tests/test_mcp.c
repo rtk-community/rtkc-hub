@@ -8,10 +8,10 @@
  * celles du programme Rust (relevées sur lui) ; la comparaison complète en service est faite par
  * tools/compare_mcp.py.
  *
- * Écart voulu avec le Rust (29/11/2026) : propose et help, faux dans mcp.rs, sont corrigés en C
+ * Écart voulu avec le Rust : propose et help, faux dans mcp.rs, sont corrigés en C
  * (CORRIGES de tools/mcp_tools.py) ; leurs essais vérifient ici le comportement corrigé. L'outil
  * reports du Rust n'est plus annoncé (RETIRES) : son appel répond « outil inconnu ». Autre écart
- * voulu (27/12/2026) : le jeton ne part ni en clair hors de ce poste, ni vers un autre hôte.
+ * voulu : le jeton ne part ni en clair hors de ce poste, ni vers un autre hôte.
  */
 #include <arpa/inet.h>
 #include <netinet/in.h>

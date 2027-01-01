@@ -169,7 +169,7 @@ pub async fn ws_ntrip(
             SESSIONS.fetch_sub(1, Ordering::SeqCst);
         })
         .on_upgrade(move |socket| async move {
-            // Place rendue quoi qu'il arrive, même si la session panique (audit du 8/11 : une
+            // Place rendue quoi qu'il arrive, même si la session panique (une
             // GGA hostile faisait planter des sessions qui gardaient leur place jusqu'à saturer).
             let _slot = SessionSlot;
             // Session d'un appareil : nom NTRIP à usage unique, rattaché en mémoire à l'appareil.
