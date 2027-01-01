@@ -1,7 +1,12 @@
 name: Images du Hub
 
-# Les serveurs amd64 sont vérifiés chaque nuit. La construction arm64 passe
-# par QEMU le dimanche. Aucune image n'est publiée par ce flux.
+# Images Docker linux/arm64 du serveur d'essai (Raspberry Pi), construites sous QEMU (une heure environ).
+# Flux séparé de ci.yml : une nouvelle poussée n'annule pas la construction en cours (une seule
+# exécution attend son tour), sinon les poussées rapprochées l'empêchaient d'aboutir.
+# Plus lancé sur la PR ni à chaque fusion (minutes d'Actions
+# comptées) : une fois par nuit (03:23 UTC) si main a reçu un commit dans les dernières 24 h, et à
+# la main. Le serveur d'essai construit lui-même ses images (deploy/update.sh) et
+# garde l'ancienne version si la construction échoue (set -e avant « docker compose up »).
 on:
   schedule:
     - cron: "23 3 * * *"

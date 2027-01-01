@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Météo GNSS, fonction 2 (décision du propriétaire du 14/12/2026) : contrôle croisé des délais
+ * Météo GNSS, fonction 2 : contrôle croisé des délais
  * troposphériques d'une base avec une station de référence voisine de l'EPN (produits publics
  * SINEX-TRO). Partie pure (essais : tests/test_tro_epn.c, fuzz/fuzz_tro_epn.c) :
  *   - adresse du produit à partir d'un modèle réglable ({YYYY}, {YY}, {DOY}, {WWWW}, {D}, {SITE},

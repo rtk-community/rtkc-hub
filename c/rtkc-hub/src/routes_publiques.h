@@ -39,7 +39,7 @@ void mh_publiques_lot_liberer(mh_publiques_lot *lot);
 /* Réglages gardés (défauts, puis la clé MH_PUBLIQUES_CLE). 0, ou -1 si la base refuse. */
 NODISCARD int mh_publiques_reglages_lire(mh_db *db, mh_pub_reglages *r);
 /* GET /aide : la page Vigie des utilisateurs si le réglage « pages_publiques.aide » est allumé,
- * sinon 404 avec la page « fonction éteinte » (jamais l'ancien manuel : décision du 16/12/2026). */
+ * sinon 404 avec la page « fonction éteinte » (jamais l'ancien manuel). */
 struct mh_ctx;
 void mh_publiques_aide(struct mh_ctx *c);
 /* GET /vie-privee : de même avec le réglage « pages_publiques.vie_privee » (jamais l'ancienne

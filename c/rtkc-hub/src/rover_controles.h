@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Interrupteurs des contrôles automatiques des rovers, PROPRES AU HUB C (décision D7 du
- * propriétaire du 16/12/2026 : « coder le manque »). Un contrôle est un code de signalement levé
+ * Interrupteurs des contrôles automatiques des rovers, PROPRES AU HUB C. Un contrôle est un code de
+ * signalement levé
  * par le relevé (rovers.c pour la session, poller.c par adresse). Table rover_controls (migration
  * 0159) : une ligne par contrôle coupé ou rallumé ; sans ligne, le contrôle est ALLUMÉ (défaut).
  * Fonctions pures, essayées par tests/test_rover_donnees.c ; route dans routes_rover_donnees.c,

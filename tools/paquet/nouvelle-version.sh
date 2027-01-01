@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Relève le numéro d'un ou deux produits (un « paquet » de mises à jour, décision du propriétaire du
-# 19/12/2026) et renomme la rubrique « À venir » de CHANGELOG.md en « ## Hub X.Y.Z · Station X.Y.Z — date ».
+# Relève le numéro d'un ou deux produits (un « paquet » de mises à jour) et renomme la rubrique « À
+# venir » de CHANGELOG.md en « ## Hub X.Y.Z · Station X.Y.Z — date ».
 #
 #   tools/paquet/nouvelle-version.sh hub 1.0.1
 #   tools/paquet/nouvelle-version.sh hub 1.0.1 station 1.0.3 [--date AAAA-MM-JJ] [--essai]

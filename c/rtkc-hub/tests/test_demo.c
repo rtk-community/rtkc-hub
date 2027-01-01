@@ -101,7 +101,7 @@ static void bornes(const char *kind, double vmin, double vmax, double amin, doub
 
 static void essai_rovers(void)
 {
-	/* Bornes de la demande du propriétaire (21/12/2026). */
+	/* Bornes de la demande du propriétaire. */
 	bornes("agricole", 5.0, 15.0, 100.0, 400.0, false);
 	bornes("drone", 30.0, 60.0, 50.0, 150.0, true);
 	bornes("bateau", 10.0, 30.0, 0.0, 0.0, false);

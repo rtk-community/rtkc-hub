@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Météo GNSS (décision du propriétaire du 14/12/2026) : client HTTP GET borné pour les produits
+ * Météo GNSS : client HTTP GET borné pour les produits
  * publics (SINEX-TRO de l'EPN, indice Kp de la NOAA), PROPRE AU HUB C. Même socle que le POST des
  * notifications (notify.c : libevent, OpenSSL, certificat et nom vérifiés par les autorités du
  * système, TLS 1.2 au moins) : tête de réponse bornée (MH_HTTPC_MAX_HEAD), corps borné, délai

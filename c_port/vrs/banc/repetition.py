@@ -11,7 +11,7 @@ sur le réseau simulé de gv-jeux, avec une horloge accélérée (`--vitesse`, `
 Comparé octet pour octet entre Rust et C :
 - les octets publiés par `rejeu` pour chaque base (RTCM 1005, 1033, 1019/1046, MSM7) ;
 - les octets de la station virtuelle servie par `reseau` au rover, connexion par connexion, à UN
-  écart voulu près (décision du propriétaire, 16/12/2026) : la 1033 jointe. Le Rust y annonce
+  écart voulu près : la 1033 jointe. Le Rust y annonce
   l'antenne réelle de la base d'ancrage ; le C annonce `ADVNULLANTENNA  NONE` (les observations sont
   neutralisées de cette antenne, la lui laisser annoncer ferait réappliquer la correction au rover).
   Toutes les autres trames se comparent octet pour octet, dans le même ordre ; les 1033 se comparent

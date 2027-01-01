@@ -64,7 +64,7 @@ listen = "127.0.0.1:8090"
 # allowed_origins = ["https://hub.example"]
 
 # Serveur NTRIP (facultatif) : le récepteur sert de base, son flux est poussé vers un caster sous un
-# point de montage (comme la sortie « NTRIP Server » de GNSS Master). Par défaut, seules ses trames
+# point de montage. Par défaut, seules ses trames
 # RTCM 3 valides partent ; le récepteur doit donc produire du RTCM 3 (profil de base).
 # [ntrip_server]
 # host = "caster.example"

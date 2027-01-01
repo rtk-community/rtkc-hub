@@ -1,7 +1,7 @@
 #!/bin/sh
 # Télécharge les données publiques du réseau réel dans DOSSIER (jamais dans Git).
 #   sh reel/telecharger.sh DOSSIER LISTE_STATIONS JOUR…      (JOUR : AAAA-JJJ, par exemple 2026-020)
-# Serveurs autorisés par le propriétaire : rgpdata.ign.fr (RGP, IGN) et igs.bkg.bund.de (BKG).
+# Serveurs autorisés : rgpdata.ign.fr (RGP, IGN) et igs.bkg.bund.de (BKG).
 # Un fichier déjà présent n'est pas repris. Un fichier absent du serveur est noté dans
 # DOSSIER/absents.txt et le téléchargement continue.
 #   mesures à 1 s : RINEX 3 (quarts d'heure, pub/data_v3) si la station y est, sinon RINEX 2.11

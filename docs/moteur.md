@@ -68,8 +68,8 @@ qu'au bout de cette chaîne, et dit pourquoi elle refuse (`Solution.ar`, type `A
    au-dessus de 15° connues) : au-delà du rapport 2 dans une direction, la solution n'est pas
    déclarée fixée (« fixation partielle (6 combinaisons entières sur 10) : position pas encore
    fixée »). Seul le statut change : la position contrainte par les entiers validés, meilleure que
-   le flottant du filtre, reste publiée avec sa covariance. Banc de ligne de base nulle de la station d'essai
-   (10/11/2026) : 63 époques « fixées » fausses sur les 9 cas (jusqu'à 1,06 m en hauteur) avant,
+   le flottant du filtre, reste publiée avec sa covariance. Banc de ligne de base nulle de la station d'essai :
+     63 époques « fixées » fausses sur les 9 cas (jusqu'à 1,06 m en hauteur) avant,
    aucune après ; 540 démarrages à froid : 383 avec fausse fixation avant, aucun après.
 9. **Position précise** (lignes de base : `max_pos_sigma_h_m` = 5 cm, `max_pos_sigma_u_m` = 10 cm ;
    désactivé en PPP) : le contrôle précédent compare à une fixation complète et ne dit rien quand
@@ -79,7 +79,7 @@ qu'au bout de cette chaîne, et dit pourquoi elle refuse (`Solution.ar`, type `A
    dépasse 5 cm en plan ou 10 cm en hauteur (« ambiguïtés fixées (9 combinaisons entières sur 9),
    mais géométrie trop faible : position connue à 0,04 m en plan et 0,29 m en hauteur
    seulement »). Seul le statut change, comme au point 8. Banc « lignes de base », paire simulée
-   à 8,7 km, une seule constellation (10/11/2026) : 233 époques « fixées » fausses sur 26 457
+   à 8,7 km, une seule constellation : 233 époques « fixées » fausses sur 26 457
    (jusqu'à 6,7 m en plan et 9,5 m en hauteur), toutes à quatre satellites, avant ; aucune après.
    La règle porte sur l'écart-type et non sur le nombre de satellites : en statique, « au moins
    cinq satellites » aurait retiré 2 083 époques justes, celle-ci 2.
@@ -240,7 +240,7 @@ de `gnss-ssr` par défaut, ou le mountpoint désigné dans les réglages (`PATCH
   de l'antenne réelle (back-office, sinon document de station, sinon 1033) est appliqué
   (`feed.antenna_model`) et la solution, à l'ARP, est ramenée au **point de la référence** (voir
   « Repères et points de référence ») ; sans modèle, elle se rapporte au centre de phase.
-  **Radôme non calibré** (10/11/2026) : quand l'ANTEX ne connaît pas l'antenne avec son radôme, la
+  **Radôme non calibré** : quand l'ANTEX ne connaît pas l'antenne avec son radôme, la
   calibration du **même type sans radôme** (« NONE ») est prise, comme le font les centres
   d'analyse de l'IGS, RTKLIB et MRTKLIB (`Antex::receiver_or_no_radome` ; jamais la calibration
   individuelle d'un autre exemplaire). Avant, la station n'avait aucune correction : le décalage

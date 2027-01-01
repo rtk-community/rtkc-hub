@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Aucun identifiant dans les journaux ni dans les alertes du hub C, de bout en bout (audit de
-conservation, écarts G2 et M8, décision D4 du propriétaire du 08/12/2026) : adresse IP abrégée
+conservation, écarts G2 et M8) : adresse IP abrégée
 (« 198.51.100.x », « 2001:db8:1234::x ») et numéro de compte à la place du nom.
 
 Le hub C (assainisseurs, journal au niveau debug) démarre sur une base vide, sur 127.0.0.1. Les

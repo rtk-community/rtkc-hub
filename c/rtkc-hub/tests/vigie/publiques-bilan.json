@@ -40,7 +40,7 @@
       "selecteur": "main > div.g > section.p.c12:nth-of-type(4)",
       "critere": "C1",
       "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page le montre seul, à la place des chiffres, des coûts et des soutiens, seulement quand aucun bilan n’est publié (« Aucun bilan n’est publié pour le moment. » ; essai recepteurs_et_bilan de tests/test_publiques.c)",
-      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+      "decision": "maquette incohérente (panneau d’exemple), écart voulu"
     },
     {
       "selecteur": "html[lang=\"en\"] main > div.g > section.p.c6:nth-child(2) > div:first-child > span:nth-child(3)",

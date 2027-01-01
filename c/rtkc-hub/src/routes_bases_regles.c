@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Règles automatiques des bases, PROPRES AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le hub
- * Rust répond 404). Décision D7 du propriétaire du 16/12/2026 ; page Vigie Bases › Modération.
+ * Rust répond 404). Page Vigie Bases › Modération.
  * Règles et seuils : bases_regles.h ; table base_rules (migration 0164).
  *
  *   PUT /api/v1/moderation/moved-action : action et surveillance dans une transaction.

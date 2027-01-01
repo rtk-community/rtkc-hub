@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Météo GNSS, fonction 3 (décision du propriétaire du 14/12/2026) : surveillance de l'ionosphère,
+# Météo GNSS, fonction 3 : surveillance de l'ionosphère,
 # PROPRE AU HUB C, éteinte par défaut : ROTI des bases calculé par mh-qc (iono.c, iono_flux.c),
 # lu par le back-office avec l'indice Kp de la NOAA (routes_iono.c). Client GET : mk/meteo_http.mk.
 IONO_PUR = src/iono.c src/iono_flux.c src/sky.c src/json.c src/http.c src/buf.c src/text.c ../../c_port/src/gc_geo.c

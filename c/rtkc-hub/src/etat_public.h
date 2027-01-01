@@ -2,12 +2,12 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Page d'état publique des points de montage (GET /points-de-montage), PROPRE AU HUB C (audit des
- * casters, point U4 ; décision du propriétaire du 15/12/2026 : service gratuit et libre). ÉTEINTE PAR
+ * casters, point U4 ; service gratuit et libre). ÉTEINTE PAR
  * DÉFAUT : réglage de l'administrateur (table `settings`, clé « etat_public », {"enabled": bool},
  * sans migration). Le hub Rust n'a pas cette page (404) ; son back-office affiche « Disponible
  * avec le hub C ».
  *
- * Quelles bases (décision du propriétaire du 15/12/2026) : SEULEMENT celles de la table des
+ * Quelles bases : SEULEMENT celles de la table des
  * sources (origine locale, état validation, active ou dégradée) dont le PROPRIÉTAIRE a donné son
  * accord (réglage par base, éteint par défaut, journalisé : clé MH_ETAT_CLE_ACCORD<point de
  * montage> de la table `settings`). Une base sans accord n'apparaît pas du tout : ni son nom, ni
