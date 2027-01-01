@@ -393,6 +393,16 @@ def aide_sans_metiers_c(lignes):
     return sortie
 
 
+# Nom introuvable : la raison vient du système (glibc), selon que la machine joint ou non un serveur de
+# noms. Ces deux textes, à cette place, sont la même réponse ; toute autre raison reste un écart.
+NOM_INTROUVABLE = re.compile(r'(: failed to lookup address information: )'
+                             r'(?:Name or service not known|Temporary failure in name resolution)$')
+
+
+def sans_raison_du_systeme(lignes):
+    return [NOM_INTROUVABLE.sub(r'\1<nom introuvable>', x) if isinstance(x, str) else x for x in lignes]
+
+
 def reponse_source(mode):
     return {
         'ok': b'HTTP/1.1 200 OK\r\nNtrip-Version: Ntrip/2.0\r\n\r\n',
@@ -974,6 +984,9 @@ def un_cas(banc, i, cas, base):
         res[0] = depuis_gel(banc.gel.rust(cle_de('cas', i, sans_ensembles(cas)), lambda: vers_gel(res[0], True)))
     if isinstance(res[1].get('messages'), list):
         res[1]['messages'] = aide_sans_metiers_c(res[1]['messages'])
+    for r in res[:2]:
+        if isinstance(r.get('messages'), list):
+            r['messages'] = sans_raison_du_systeme(r['messages'])
     diffs = comparer(res[0], res[1])
     # cumul de ce qui a été comparé
     st = {}
