@@ -321,7 +321,29 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq(gj.features.map((f) => [f.properties.name, f.properties.online]).sort(), [['PUBA', true], ['PUBB', false]], 'GeoJSON : les stations montrées qui ont une position');
       ok(gj.features.every((f) => { const l = lu.lignes.find((x) => x[0] === f.properties.name); return Math.abs(f.geometry.coordinates[1] - Number(l[1])) < 0.006; }),
         'GeoJSON : mêmes positions arrondies que le tableau');
+      // Réutiliser les deux pages déjà ouvertes pour rester dans le quota de visites par minute.
+      const verifierPlan = async (lang) => {
+        for (const width of [390,1440]) {
+          await q.setViewportSize({width,height:width===390?844:960});
+          await q.emulateMedia({colorScheme:width===390?'dark':'light'});
+          await plan.locator('label[for="distance-30"]').click();
+          await q.evaluate(()=>document.fonts.ready);
+          ok(await plan.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth),
+            'plan : sans débordement à '+width+' px');
+          ok((await plan.innerText()).includes(lang==='fr'?'Aucune précision garantie':'No accuracy guarantee'),
+            'plan : portée indicative en '+lang);
+          ok(await plan.locator('label').evaluateAll(l=>l.length===5&&l.every(x=>x.getBoundingClientRect().height>=44)),
+            'plan : cibles tactiles de 44 px');
+          ok(await q.locator('main .tbl').evaluate(el=>el.scrollWidth<=el.clientWidth+1),
+            'plan : tableau lisible en entier à '+width+' px');
+          if (process.env.CAPTURES_COUVERTURE) {
+            await q.screenshot({path:require('node:path').join(process.env.CAPTURES_COUVERTURE,lang+'-'+width+'.png'),fullPage:true});
+          }
+        }
+      };
+      await verifierPlan('fr');
       lu = await lire(q, 'en');
+      await verifierPlan('en');
       ok(lu.meta === `${bases.length} in the network, ${montrees.length} shown here` && lu.intro.includes('(about 1,000 m)') && lu.lignes[1][3] === 'offline',
         'anglais : textes et séparateur des milliers anglais');
       // Arrondi de 5 km : une décimale, effet immédiat.
@@ -344,25 +366,7 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq((await api(pp, 'PUT', '/api/v1/public-status/consent', { mountpoint: 'PUBA', enabled: true })).s, 200, 'accord redonné par le propriétaire');
       lu = await lire(q, 'fr');
       ok(lu.lignes.some((l) => l[0] === 'PUBA'), 'accord redonné : la station revient');
-      for (const lang of ['fr','en']) {
-        for (const width of [390,1440]) {
-          await q.setViewportSize({width,height:width===390?844:960});
-          await q.emulateMedia({colorScheme:width===390?'dark':'light'});
-          await lire(q,lang);
-          await plan.locator('label[for="distance-30"]').click();
-          await q.evaluate(()=>document.fonts.ready);
-          eq(await plan.locator('ellipse').count(),1,'plan : retour avec accord');
-          ok(await plan.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth),
-            'plan : sans débordement à '+width+' px');
-          ok((await plan.innerText()).includes(lang==='fr'?'Aucune précision garantie':'No accuracy guarantee'),
-            'plan : portée indicative en '+lang);
-          ok(await plan.locator('label').evaluateAll(l=>l.length===5&&l.every(x=>x.getBoundingClientRect().height>=44)),
-            'plan : cibles tactiles de 44 px');
-          if (process.env.CAPTURES_COUVERTURE) {
-            await q.screenshot({path:require('node:path').join(process.env.CAPTURES_COUVERTURE,lang+'-'+width+'.png'),fullPage:true});
-          }
-        }
-      }
+      eq(await plan.locator('ellipse').count(),1,'plan : retour avec accord');
       await pr.close();
       // Téléphone : rien ne déborde.
       await ctx.close();

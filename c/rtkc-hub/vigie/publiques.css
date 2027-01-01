@@ -191,6 +191,10 @@ button:hover{filter:brightness(1.12)}
 #distance-20:checked~svg ellipse{display:block;transform:scale(.4)}
 #distance-30:checked~svg ellipse{display:block;transform:scale(.6)}
 #distance-50:checked~svg ellipse{display:block}
+main:has(.distance) .tbl table{min-width:0!important;table-layout:fixed}
+main:has(.distance) .tbl :is(th,td){padding:10px 3px;white-space:normal;overflow-wrap:anywhere}
+main:has(.distance) .tbl td{font-size:13px}
+main:has(.distance) .tbl td:last-child span{white-space:normal!important;max-width:100%}
 @container(max-width:600px){
   .distance label{font-size:13px;padding:0 5px}
   .distance svg text{font-size:21px!important;font-weight:600!important}
