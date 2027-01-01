@@ -10,6 +10,8 @@
 - Caster, NEAR. Option `near-qualify` sur un point virtuel : préférer une base qui a donné sa position et des mesures en progression. Éteinte par défaut.
 - Exercice de restauration. Il va de nouveau jusqu’au bout avec les versions récentes de Docker Compose, et ne prend plus pour une perte les cumuls de trafic et de réception que le hub relancé remplit.
 - Application Android (en développement). Un relevé interrompu se reprend. Les objets se choisissent sur la carte et leurs attributs se corrigent. S’ajoutent des photos par objet, des projets séparés, des modèles de couches, un fond de carte MBTiles hors ligne et des sommets relevés par distance ou par intervalle.
+- Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
+
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.

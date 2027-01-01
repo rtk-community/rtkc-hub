@@ -140,7 +140,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       }
       await s.bouton(/Préparer le plan pour 1 Station|Prepare a plan for 1 Station/).click();
       eq(s.h.ecritures, [], 'la préparation du plan ne programme rien');
-      await Promise.all([s.page.waitForRequest(r => r.url().endsWith('/updates/rollouts') && r.method() === 'POST'),
+      await Promise.all([s.page.waitForResponse(r => r.url().endsWith('/updates/rollouts') && r.request().method() === 'POST'),
         s.dlg.getByRole('button', { name: langue === 'fr' ? 'Planifier' : 'Schedule' }).click()]);
       eq(s.h.ecritures.map(([m, route, corps]) => [m, route, corps.select]), [
         ['POST', '/api/v1/updates/rollouts', { mountpoints: ['ALPES'], network: null, all: false }]
