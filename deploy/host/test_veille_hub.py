@@ -438,6 +438,7 @@ class RetourReseau(unittest.TestCase):
         self.locales = ['127.0.0.1', '192.0.2.29', '192.0.2.30']
         self.ids = 'a' * 64
         self.actions = []
+        self.boucle = True
 
     def lancer(self, commande, **kw):
         self.assertEqual(kw['cwd'], self.racine)
@@ -446,6 +447,8 @@ class RetourReseau(unittest.TestCase):
             retour = self.ids
         elif commande[:2] == ['docker', 'inspect']:
             retour = json.dumps(self.etat) + '\n' + json.dumps(self.ports)
+        elif commande == ['ip', '-j', 'route', 'get', '127.0.0.3']:
+            retour = json.dumps([{'type': 'local' if self.boucle else 'unicast', 'dst': '127.0.0.3'}])
         elif commande == ['ip', '-j', 'address', 'show']:
             retour = json.dumps([{'addr_info': [{'local': ip} for ip in self.locales]}])
         else:
@@ -465,6 +468,15 @@ class RetourReseau(unittest.TestCase):
         self.assertIn('HUB_TLS_PUBLISH_TUNNEL', self.passage())
         self.assertEqual([], self.actions)
         self.locales.append('192.0.2.30')
+        self.passage()
+        self.assertEqual([['docker', 'start', 'a' * 64]], self.actions)
+
+    def test_boucle_locale_sans_alias_explicite(self):
+        self.ports['8443/tcp'].append({'HostIp': '127.0.0.3'})
+        self.boucle = False
+        self.passage()
+        self.assertEqual([], self.actions)
+        self.boucle = True
         self.passage()
         self.assertEqual([['docker', 'start', 'a' * 64]], self.actions)
 

@@ -164,6 +164,13 @@ def reprendre_reseau(racine, age):
             return
         locales = {a['local'] for lien in json.loads(lire('ip', '-j', 'address', 'show'))
                    for a in lien.get('addr_info', []) if 'local' in a}
+        # Une adresse de boucle locale peut être desservie par la route du bloc
+        # entier sans figurer parmi les alias de l'interface.
+        for ip in attendues - locales:
+            if ip.startswith('127.'):
+                routes = json.loads(lire('ip', '-j', 'route', 'get', ip))
+                if any(r.get('type') == 'local' and r.get('dst') == ip for r in routes):
+                    locales.add(ip)
         if attendues - locales:
             dire("Adresse du back-office absente. Si elle a changé, vérifiez HUB_LAN_ADDR, "
                  "HUB_TLS_PUBLISH_LAN et HUB_TLS_PUBLISH_TUNNEL dans .env puis lancez "
