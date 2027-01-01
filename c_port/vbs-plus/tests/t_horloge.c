@@ -196,10 +196,10 @@ static void dans_le_vbs_plus_une_base_a_horloge_libre_ne_coute_plus_de_positions
      * d'époques de moins que le VRS pour le premier rover à 7,5 km (réglage du 06/12/2026). Critère fixé avant la
      * correction : au moins 98 % des époques fixées du VRS, et aucune époque de fausse fixation.
      *
-     * Historique (06/12/2026) : une version intermédiaire de la correction retirait la géométrie (vitesse × écart)
+     * Historique : une version intermédiaire de la correction retirait la géométrie (vitesse × écart)
      * mais laissait le terme d'horloge commun dans les mesures rendues : la station envoyée au rover était
      * incohérente (son horloge disait « mesurée à t − écart », sa géométrie « à t »), et cet essai donnait 4 époques
-     * de fausse fixation (10,0 à 10,7 cm). Le critère a été gardé (décision du propriétaire) ; la cause a été trouvée
+     * de fausse fixation (10,0 à 10,7 cm). Le critère a été gardé ; la cause a été trouvée
      * dans la correction, pas dans le rover d'évaluation. */
     vp_scene *s = scene_horloge(0.0, 900.0, 1800.0, 7.5);
     vp_table *t = calloc(1, sizeof *t);

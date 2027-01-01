@@ -113,7 +113,7 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
 | `docs/guides/installer-station.md` | `--from-source` | 2 |
 | `docs/contrat-api/17-mises-a-jour.md` | `deploy/docker/station.Dockerfile` (image Rust) | 2 |
 | `README.md` | tableau des dossiers (`crates/station-core`, `crates/station`) ; `cargo test` « station » | 3 |
-| `AGENTS.md` § 1 | « la Station est écrite en Rust de zéro » ; tableau des produits | 3, **décision du propriétaire** (AGENTS.md n'est changé que par lui) |
+| `AGENTS.md` § 1 | « la Station est écrite en Rust de zéro » ; tableau des produits | 3, **à décider** (AGENTS.md n'est changé que par lui) |
 | `docs/migration-c/inventaire-station.md`, `docs/publication/separation-station.md`, `c_port/README.md` | citent les fichiers Rust comme origine du port | gardés tels quels (historique) |
 
 ## Essais Rust de la Station
@@ -124,11 +124,11 @@ résultat au dernier passage entrent dans l'instantané de l'étape 1 ; ceux qui
 comportement que le C a aussi sont couverts par le corpus de parité (même entrée, même sortie, au
 bit près) ; les autres sont nommés dans l'instantané avec leur raison.
 
-## Ce qui demande une décision du propriétaire
+## Ce qui reste à décider
 
-1. **Le rover Rust** (`espace-rover/rover-core`) : **fait** (29/12/2026), il a sa propre copie de
+1. **Le rover Rust** (`espace-rover/rover-core`) : **fait**, il a sa propre copie de
    `backoff` et de `Secret`.
-2. **Le fuzzing Rust** : **fait** (29/12/2026), retiré ; `fuzz.yml` lance les cibles C.
+2. **Le fuzzing Rust** : **fait**, retiré ; `fuzz.yml` lance les cibles C.
 3. **Les essais `liaison_station.rs` du hub Rust** : ils partent avec le hub Rust (chantier voisin).
 4. **La cible armv7** : la publier en C (Alpine `armv7`, non essayée sur un vrai Pi 32 bits) ou la
    retirer de `install.sh`.
@@ -236,7 +236,7 @@ Station sont touchés ; les workflows des autres produits ne le sont pas.
 cible 32 bits : la lecture TOML (`include/station/st_toml.h`, `station/src/st_toml.c`, `st_rs.c`,
 `st_config.c`, `st_settings.c`, une vingtaine d'emplois) se sert d'entiers de 128 bits
 (`__int128`), que clang refuse sur `armv7` (essai du 16/12/2026 contre une racine Alpine `armv7`).
-Le paquet Rust `armv7` n'est donc plus remplacé : **décision du propriétaire** (porter ces calculs
+Le paquet Rust `armv7` n'est donc plus remplacé : **à décider** (porter ces calculs
 sur 64 bits, avec la parité refaite, ou abandonner les Pi 32 bits). **Remplacé par l'étape 2 bis** : `armv7` est
 rétabli (aucune plateforme n'est retirée sans décision).
 
@@ -479,7 +479,7 @@ cas) demande un générateur d'entrées en C par oracle (9 générateurs, dont p
 fichiers, des archives et des sessions HTTP) : **pas fait dans ce chantier**. Sans le Rust,
 `make test-station` passe toujours aux contrôles propres au C (étape 1) **et** aux 13 bancs figés
 ci-dessus ; la parité au bit près des fonctions reste celle de l'instantané
-(`station-parite-instantane.md`). Décision du propriétaire : garder les corpus hors du dépôt
+(`station-parite-instantane.md`). Garder les corpus hors du dépôt
 (stockage à part, avec leur SHA-256), ou faire écrire les générateurs C (chantier à part, oracle par
 oracle, en commençant par les petits : rinex, mise en route, appairage).
 
@@ -511,8 +511,7 @@ corriger dans le C tant qu'elle n'est pas trouvée (à suivre, chantier du hub).
 **Les 8 écarts connus de `verif-station-chaine`** (échange 37, « flux en cours : état de la
 Station » : `last_error` « 409 no_observation », `last_error_code`, `next_try_ms`, `resources`
 `[meta]` au lieu de `[meta, status]`, sous `hub` et `hubs[0]`) ne sont **pas une différence entre le
-Rust et le C** : ils sont apparus dans un passage où **la Station C tenait les deux piles**
-(16/12/2026), et ne sont pas revenus dans les passages de ce chantier. Ils disent seulement si la
+Rust et le C** : ils sont apparus dans un passage où **la Station C tenait les deux piles**, et ne sont pas revenus dans les passages de ce chantier. Ils disent seulement si la
 Station a lu `/status` avant ou après la première fenêtre d'analyse du QC du hub. Le Rust et le C
 traitent le 409 `no_observation` de la même façon (liaison « ok », erreur et prochaine lecture
 notées : `crates/station-core/src/hub.rs`, `link_state` et la boucle des lectures ;
@@ -523,7 +522,7 @@ la première fenêtre du QC avant ce relevé : décision à prendre (chantier du
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2)
 
 1. **Le rover Rust, l'oracle du rover C, le fuzzing Rust et les essais du hub Rust** dépendent de
-   `station-core` par Cargo : décisions 1 à 3 du propriétaire (les trois premiers sont réglés depuis,
+   `station-core` par Cargo : points 1 à 3 (les trois premiers sont réglés depuis,
    le 29/12/2026).
 2. **Les 9 oracles de parité** ne sont pas figés (taille des corpus, ci-dessus) : sans le Rust, la
    parité au bit près des fonctions n'est plus rejouée ; seuls les contrôles propres au C, les
@@ -605,7 +604,7 @@ l'étape 8 (télémétrie) reprend la suite là où l'attente l'a laissée. Les 
 `[meta, status]`) disaient seulement si ce relevé tombait avant ou après cette première analyse.
 
 Essayé avec le pilote de la branche du hub `travail/sans-rust-hub-5-banc` (`e8d27846e`, hub C des
-deux côtés, rover C des deux côtés), le changement appliqué dans une copie temporaire (17/12/2026) :
+deux côtés, rover C des deux côtés), le changement appliqué dans une copie temporaire :
 
 | Passage | Contrôles par pile | Relevés comparés | Écarts | Défauts |
 | --- | ---: | ---: | ---: | ---: |
@@ -632,7 +631,7 @@ sessions « client » sans point de montage ni logiciel déjà fermées (décisi
 ### Ce qui bloque encore le retrait de `crates/station*` (après l'étape 5)
 
 1. Inchangé : le rover Rust, l'oracle du rover C, le fuzzing Rust et les essais du hub Rust
-   dépendent de `station-core` par Cargo (décisions 1 à 3 du propriétaire).
+   dépendent de `station-core` par Cargo (points 1 à 3).
 2. **Six oracles** ne sont pas figés (socle, réseau, mises à jour, exécutable, diagnostic, chaînes) :
    générateurs C à écrire, sur le modèle des trois de cette étape.
 3. **Un banc** n'est pas figé : `station-diag/banc/diag.py` (ci-dessus).
@@ -727,7 +726,7 @@ devenait « ${PID} » à une seule place (7 faux écarts au banc des chaînes). 
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 6
 
-1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+1. **Dépendances Cargo hors de la Station** (points 1 à 3 ; rover, oracle du
    rover et fuzzing réglés depuis, le 29/12/2026) :
    `espace-rover/rover-core` (`station_core::backoff`, `station_core::config::Secret`),
    `c_port/oracle-rover` (`station_core::backoff`), `fuzz/` (`localcaster::parse_request`), essais
@@ -837,7 +836,7 @@ identiques à `2a024f9e9` selon git, nombre de cas différent).
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 7
 
-1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+1. **Dépendances Cargo hors de la Station** (points 1 à 3 ; rover, oracle du
    rover et fuzzing réglés depuis, le 29/12/2026) :
    `espace-rover/rover-core` (`station_core::backoff`, `station_core::config::Secret`),
    `c_port/oracle-rover` (`station_core::backoff`), `fuzz/` (`localcaster::parse_request`), essais
@@ -944,14 +943,14 @@ même résultat ; aucun fichier de ces bancs ni de la Station C n'est touché pa
 Ce sont des dépendances au temps du banc sous un lanceur, pas des écarts de calcul. Correction à
 faire dans un chantier à part, sans affaiblir le jugement sans lanceur : par exemple relever ces
 points à un instant fixé par rapport aux relevés de la surveillance, ou les déclarer « non joués
-sous un lanceur » comme `agents_avant_le_premier_pas`, ce qui demande l'avis du propriétaire
+sous un lanceur » comme `agents_avant_le_premier_pas`, ce qui reste à décider
 (c'est un essai de moins sous valgrind). D'ici là, `valgrind-station-c` échoue sur ces deux bancs ;
 les autres bancs et les oracles sont rejoués sous valgrind par `make -i valgrind-station-c` ou
 cible par cible.
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 8
 
-1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+1. **Dépendances Cargo hors de la Station** (points 1 à 3 ; rover, oracle du
    rover et fuzzing réglés depuis, le 29/12/2026) :
    - `espace-rover/rover-core/Cargo.toml` : `station_core::backoff` (`hub.rs`, `corrections.rs`,
      `source.rs`) et `station_core::config::Secret` (`config.rs`) ;
@@ -964,11 +963,11 @@ cible par cible.
 2. **Fichiers lus en place par le générateur du socle, dans des dossiers qui partent** (le rejeu
    refuse de commencer s'ils manquent ou changent) :
    - `crates/station-core/tests/fixtures/station-master-quatre.toml` (ancien nom avant les valeurs fictives) : configuration d'essai dont le
-     contenu peut venir d'une vraie installation ; **décision du propriétaire** : la recopier
+     contenu peut venir d'une vraie installation ; **à décider** : la recopier
      sous `station/tests/gel-socle/` telle quelle, ou la laisser partir (et refaire le gel du socle
      sans elle, ce qui demande le Rust) ;
    - `c_port/oracle-station/src/m_garde.rs` : sa liste d'hôtes contient une adresse du réseau du
-     propriétaire, volontairement pas recopiée ; **décision du propriétaire** : même choix ;
+     propriétaire, volontairement pas recopiée ; **à décider** : même choix ;
    - `crates/gnss-engine/tests/data/tlsg-galileo-extrait.rnx` reste (gnss-engine ne part pas) ;
      `deploy/station/station.example.toml` reste.
 3. **CI** : `c23-preuves.yml` ne lance pas les rejeux figés (ils tournent dans `normes-`, `asan-`,
@@ -983,7 +982,7 @@ cible par cible.
    `station/essai_sans_rust.sh`), lue aussi par `scripts/test-station-*-ui.cjs`,
    `scripts/test-station-animations.cjs`, `scripts/test-storage-ui.cjs`,
    `scripts/i18n-extract.mjs`, `scripts/separation-station/essai_tiers.py` et
-   `tools/antennes_igs.py` (inchangé : décision 5 du propriétaire).
+   `tools/antennes_igs.py` (inchangé : point 5).
 5. **Chaînes complètes « Station Rust contre Station C »** : ont encore besoin du programme Rust
    (la variante « Station C seule » tourne sans lui ; inchangé).
 6. **Bancs figés de l'API et des chaînes sous valgrind** : écarts dus au temps (voir « Résultats »),
@@ -1108,18 +1107,18 @@ Les preuves de la Station elle-même ne demandent plus le Rust : les neuf oracle
 se rejouent sans lui, sous gcc-14, clang-18, ASan et valgrind, et plus aucun fichier lu par un
 générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui reste :
 
-1. **Rover Rust** : **fait** (29/12/2026). `espace-rover/rover-core` a sa copie des règles de
+1. **Rover Rust** : **fait**. `espace-rover/rover-core` a sa copie des règles de
    reconnexion (`backoff.rs`) et du secret lu dans un fichier (`secret.rs`).
-2. **Oracle du rover C** (`c_port/oracle-rover`) : **fait** (29/12/2026), il prend `backoff` dans
+2. **Oracle du rover C** (`c_port/oracle-rover`) : **fait**, il prend `backoff` dans
    `rover-core`.
-3. **Fuzz Rust** : **fait** (29/12/2026), retiré. La lecture des requêtes du caster local est
+3. **Fuzz Rust** : **fait**, retiré. La lecture des requêtes du caster local est
    fuzzée en C (`station-chaines/fuzz/fz_chaines.c`, cible `sc_lc_requete`), les autres décodeurs
    par `fuzz.yml`.
 4. **Essais du hub Rust** (`crates/hub/Cargo.toml`, dépendance d'essai `station-core` ;
    `crates/hub/tests/liaison_station.rs`, 39 emplois de `station_core`) : la liaison
    Station ↔ hub est essayée avec la Station Rust. **À faire** : réécrire cet essai contre la
    Station C (exécutable lancé sur 127.0.0.1, comme le banc `station-reseau/banc/hub.py`) ou le
-   déplacer dans le banc du hub C ; décision 3 du propriétaire.
+   déplacer dans le banc du hub C ; point 3.
 5. **Workspace Cargo** (`Cargo.toml` du dépôt : membres `crates/station-core` et
    `crates/station`) et **neuf oracles** `c_port/oracle-station*` (dépendent de `station-core`).
    **À faire** : les retirer dans la même PR que `crates/station*` ; les gels sont finaux (les
@@ -1131,7 +1130,7 @@ générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui re
    `scripts/test-station-antennes-igs.cjs`, `scripts/test-storage-ui.cjs`,
    `scripts/i18n-extract.mjs`, `scripts/separation-station/essai_tiers.py`,
    `tools/antennes_igs.py` et le filtre de chemins de `release-station.yml`. **À faire** :
-   décision 5 du propriétaire ; si elle reste servie, la déplacer telle quelle dans
+   point 5 ; si elle reste servie, la déplacer telle quelle dans
    `c_port/station-reseau/ui-ancienne` (étape 3) et changer ces chemins dans la même PR ; si elle
    part, retirer son service et ces essais.
 7. **CI** : filtres de chemins `crates/station*` dans `c23-preuves.yml`,
@@ -1143,7 +1142,7 @@ générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui re
 8. **Données réelles dans d'autres oracles et bancs figés** (tableau plus haut) : **fait** dans la
    PR « B » (section suivante) pour l'appairage, le réseau, le diagnostic, les chaînes et les bancs
    de l'appairage, des chaînes, de l'exécutable et de l'API. Restent seulement deux noms de casters
-   **publics** dans les oracles de l'exécutable et de la mise en route (décision du propriétaire,
+   **publics** dans les oracles de l'exécutable et de la mise en route (à décider,
    section suivante).
 
 ## PR « B » : valeurs fictives dans les générateurs et les références figées

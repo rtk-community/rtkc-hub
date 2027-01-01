@@ -120,7 +120,7 @@ function ok(cond, quoi) {
             disks: [{ device: '/dev/mmcblk0', kind: 'SD', transport: 'usb', size_bytes: 32000000000, dev_major_minor: '179:0', diskseq: '1', smart: 'passed', smart_reason: '',
               volumes: [{ mount: '/', total_bytes: 32000000000, free_bytes: 20000000000, used_pct: 37.5, alert: 'ok', writable: true }] }] } },
         inventory: { hostname: 'essai', os: 'Debian 12', kernel: '6.1', model: 'Machine d’essai', cpus: 4, mem_total_bytes: 8000000000, docker: '27.1', hub_version: '0.1.0', arch: 'aarch64' },
-        // Données propres au hub C (décision du 16/12) : notes de la version disponible (updates.json
+        // Données propres au hub C : notes de la version disponible (updates.json
         // de la machine) et dernière mise à jour du hub, trop ancienne pour avoir des relevés autour.
         updates: { apt_count: 0, reboot_required: false, hub_rev: 'abc1234', hub_branch: 'main', hub_behind: 2, hub_target_rev: 'def5678', hub_target_tag: 'v0.2.0',
           hub_upcoming: [{ rev: 'def5678', subject: 'Corrige la page Serveur' }, { rev: 'aaa1111', subject: 'Ajoute les invitations' }] },

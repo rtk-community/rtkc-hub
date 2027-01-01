@@ -800,9 +800,12 @@ class CorpsDepot(unittest.TestCase):
         self.entrees = [e for e in json.loads((Path(__file__).parent / 'ecarts_c.json').read_text(encoding='utf-8'))
                         ['requetes'] if 'corps_depot' in e]
 
-    def test_une_seule_requete_nommee(self):
+    def test_requetes_nommees(self):
         self.assertEqual([(e['scenarios'], e['requetes'], e['corps_depot']) for e in self.entrees],
-                         [(['pages_statiques'], ['script des rovers'], 'crates/hub/static/rover-app.js')])
+                         [(['pages_statiques'], ['script des rovers'], 'crates/hub/static/rover-app.js'),
+                          (['pages_statiques'], ['liaisons des rovers'], 'crates/hub/static/rover-links.js'),
+                          (['pages_statiques'], ['charte', 'Origin étrangère (page publique)'],
+                           'crates/charte/charte.css')])
 
     def test_le_fichier_du_depot_et_lui_seul(self):
         e = self.entrees[0]
@@ -818,9 +821,9 @@ class CorpsDepot(unittest.TestCase):
         self.assertEqual(rust['corps'], 'ancien script\n')
 
     def test_declaration_perimee(self):
-        e = self.entrees[0]
-        fichier = (banc.ICI.parent.parent.parent / e['corps_depot']).read_bytes().decode('utf-8')
-        self.assertEqual(len(banc.ecart_c_corps_depot(e, {'statut': 200, 'corps': fichier})[1]), 1)
+        for e in self.entrees:
+            fichier = (banc.ICI.parent.parent.parent / e['corps_depot']).read_bytes().decode('utf-8')
+            self.assertEqual(len(banc.ecart_c_corps_depot(e, {'statut': 200, 'corps': fichier})[1]), 1)
 
 
 class Scores(unittest.TestCase):

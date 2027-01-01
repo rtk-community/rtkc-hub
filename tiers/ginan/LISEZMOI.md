@@ -85,7 +85,7 @@ bases, demander les coefficients au service d'Onsala, les déposer dans le volum
   1 cœur et 1 Go.
 - Prendre une coordonnée Ginan comme référence d'une base sans le levé et le contrôle du hub.
 
-## Contribution amont (4/11)
+## Contribution amont
 
 `upstream/0001-linux-arm64.patch` : prise en charge de Linux arm64 dans Ginan lui-même
 (préréglages CMake `linux-arm64-release` / `-debug`, tâches natives `ubuntu-24.04-arm` dans la

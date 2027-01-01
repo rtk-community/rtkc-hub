@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Pages publiques Vigie (demande du propriétaire du 16/12/2026 : « et les pages publiques aussi »),
+# Pages publiques Vigie,
 # PROPRES AU HUB C, éteintes par défaut. Inclus à la fin du Makefile. src/publiques.c est déjà dans
 # HUB_SRC (mk/etat_public.mk) : il n'y est pas inscrit une deuxième fois. Le gabarit Vigie
 # (publiques_vigie.c) est pur ; les routes et la lecture de la base sont liées au seul serveur.

@@ -66,7 +66,7 @@ ok() { echo "  ok  $*"; }
 . "$ROOT/scripts/ecarts-connus.sh"
 # Comme grep -q, mais lit toute l'entrée : avec pipefail, grep -q qui sort tôt casse le tube.
 has() { grep "$@" >/dev/null; }
-# Station de RTK Community : plus de code d'action (décision du 11/11/2026, #136). Toute écriture exige
+# Station de RTK Community : plus de code d'action (#136). Toute écriture exige
 # d'être connecté (401 login_required, ou login_setup_required tant qu'aucun mot de passe n'est
 # choisi) ; le mot de passe se crée une fois depuis le réseau local, puis un script le donne en
 # HTTP Basic (le nom est ignoré). st_setup <hôte:port> <dossier> le crée sur une station neuve.
@@ -615,7 +615,7 @@ while [ $(( $(date +%s) - ntrip_debut )) -lt 60 ]; do
 done
 [ "$ntrip_ok" = 1 ] || fail "pack rover : NTRIP : $(cat "$W/pack-ntrip.json")"
 # Trames coupées en plusieurs lectures (NTRIP 1 et 2) : octets écrits identiques à ceux reçus
-# (revue du 7/11 : le reste d'une trame était réécrit).
+# (le reste d'une trame était réécrit).
 python3 -I "$ROOT/scripts/rover-fragmentation-check.py" "$ROOT" > "$W/pack-fragments.json" || fail "pack rover : trames coupées : $(cat "$W/pack-fragments.json")"
 ok "pack API rover : meta, bases, conseil (NEAR) et NTRIP 2 avec GGA par le client d'exemple ($(json 'd["trames"]' < "$W/pack-ntrip.json") trames)"
 
@@ -1360,8 +1360,8 @@ R=$(curl -fsS -X POST "localhost:$PORT_H/api/v1/updates/releases/upload" -H "aut
   --data-binary "@$W/ms/station-v999") || fail "publication de la version 9.9.9"
 REL_OK=$(echo "$R" | json 'd["id"]'); echo "$R" | json 'd["signing_key"].startswith("ed25519:") and len(d["sha256"]) == 64' | has True || fail "version publiée : $R"
 curl -fsS "localhost:$PORT_H/api/v1/meta" | json 'd["update_signing_key"].startswith("ed25519:")' | has True || fail "clé de signature absente de /meta"
-# Clé de publication épinglée hors bande dans la station OTA : obligatoire depuis 0091 (décision du
-# propriétaire du 8/11 ; plus jamais lue dans /meta par la station).
+# Clé de publication épinglée hors bande dans la station OTA : obligatoire depuis 0091 (plus jamais lue
+# dans /meta par la station).
 OSK=$(curl -fsS "localhost:$PORT_H/api/v1/meta" | json 'd["update_signing_key"]')
 # Fichiers pour une mise à jour manuelle (page de la Station) : binaire et {manifest, signature}.
 echo "$R" > "$W/ms/rel-999.json"
@@ -1756,7 +1756,7 @@ curl -fsS 127.0.0.1:18087/ui/settings.js | has "api/settings/apply" || fail "ré
 pkill -P "$RG_PID" 2>/dev/null || true; kill "$RG_PID" 2>/dev/null || true; wait "$RG_PID" 2>/dev/null || true
 ok "page Réglages : vue sans secret, connexion exigée (401 sans mot de passe, sans connexion ou avec un mauvais), dernière chaîne gardée (422, sans relance), caster ajouté (202) avec commentaires gardés, secret en 0600 hors du fichier, copie d'avant, relance 76, journal, sortie suspendue (enabled = false, état disabled)"
 
-echo "== audit concurrence et agents internes : alertes envoyées, chien de garde, connexion, copies, agents (caster qui refuse)"
+echo "== agents internes : alertes envoyées, chien de garde, connexion, copies, agents (caster qui refuse)"
 mkdir -p "$W/aud/secrets"
 cat > "$W/aud/doublures.py" <<'EOF2'
 # Doublures : ntfy et webhook (18112, tout est noté), caster qui refuse la source (18113, 401),
@@ -2299,7 +2299,7 @@ for _ in 1 2 3; do
 done
 kill -0 "$ADV_SIM" 2>/dev/null || fail "source ADV1 : $(tail -n 3 "$W/adv1.log")"
 
-# F9P en sortie brute (UBX, comme le règle RTKBase), lu par une Station Master qui le convertit en
+# F9P en sortie brute (UBX), lu par une Station Master qui le convertit en
 # RTCM 3 pour le caster (base UBX0) : lancé tôt, vérifié plus bas quand le hub l'a analysé.
 PW_UBX=$(api /bases -H 'content-type: application/json' -d '{"mountpoint":"UBX0","lat":47.5,"lon":1.5,"identifier":"F9P en sortie brute (doublure)"}' | json 'd["source_credentials"]["password"]')
 mkdir -p "$W/ubx"; printf '%s' "$PW_UBX" > "$W/ubx/caster"; chmod 600 "$W/ubx/caster"
@@ -2350,7 +2350,7 @@ EOF2
 for _ in $(seq 1 20); do grep -q '^STR;UBX0;' "$W/gen/sourcetable.dat" && break; sleep 1; done
 "$B/rtkc-station-master" --config "$W/ubx/station.toml" > "$W/ubx/station.log" 2>&1 & PIDS+=($!)
 
-# Septentrio mosaic en sortie SBF (comme le règle RTKBase), lu par une Station qui le convertit en
+# Septentrio mosaic en sortie SBF, lu par une Station qui le convertit en
 # RTCM 3 (base SBF0) : lancé tôt, vérifié avec UBX0.
 PW_SBF=$(api /bases -H 'content-type: application/json' -d '{"mountpoint":"SBF0","lat":47.5,"lon":1.5,"identifier":"mosaic en sortie SBF (doublure)"}' | json 'd["source_credentials"]["password"]')
 mkdir -p "$W/sbf"; printf '%s' "$PW_SBF" > "$W/sbf/caster"; chmod 600 "$W/sbf/caster"
@@ -2413,7 +2413,7 @@ RC1=$(json 'd["recovery_codes"][0]' < "$W/api2.json"); json 'len(d["recovery_cod
 C1=$(totp "$SEC" 1)
 [ "$(login2 "{\"username\":\"admin2\",\"password\":\"$A2PW\",\"totp\":\"$C1\"}")" = 200 ] || fail "connexion avec code : $(cat "$W/login2.json")"
 T2=$(json 'd["token"]' < "$W/login2.json")
-# Action sensible : plus de code redemandé geste par geste (décision du 11/11/2026) ; la session suffit,
+# Action sensible : plus de code redemandé geste par geste ; la session suffit,
 # même longtemps après la connexion.
 [ "$(api2 /bases/SIM2/station-tokens -H 'content-type: application/json' -d '{"scopes":["status:read"],"expires_days":1}')" = 200 ] || fail "jeton de station juste après connexion : $(cat "$W/api2.json")"
 psql "$DATABASE_URL" -qtAc "UPDATE users SET mfa_until = now() - interval '1 second' WHERE username = 'admin2'" >/dev/null
@@ -3384,7 +3384,7 @@ ok "mouvement rapide : alerte $(cut -d'|' -f1 "$W/motion.txt" | tr -d ' ') sur S
 
 echo "== changement de la clé de publication (contrat 17, § 17.7 bis) : déclaration, re-signature, événement"
 OLDK=$(curl -fsS "localhost:$PORT_H/api/v1/meta" | json 'd["update_signing_key"]')
-# Sans confirmation explicite : refusé (la Station ne suit pas encore la chaîne, audit du 8/11).
+# Sans confirmation explicite : refusé (la Station ne suit pas encore la chaîne).
 CODE=$(curl -s -o "$W/rot-refus.json" -w '%{http_code}' -X POST "localhost:$PORT_H/api/v1/updates/signing-key/rotate" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"reason":"essai e2e"}')
 [ "$CODE" = 409 ] && [ "$(curl -fsS "localhost:$PORT_H/api/v1/meta" | json 'd["update_signing_key"]')" = "$OLDK" ] || fail "changement de clé sans confirmation : HTTP $CODE"
 api /updates/signing-key/rotate -H 'content-type: application/json' -d '{"reason":"essai e2e","force":true}' > "$W/rot.json" || fail "changement de clé : $(cat "$W/rot.json")"

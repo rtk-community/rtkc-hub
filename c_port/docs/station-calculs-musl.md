@@ -181,4 +181,4 @@ Station) :
   à la sortie 64 bits (§ 3) et non à un oracle Rust 32 bits.
 - `make test-station-musl` n'est dans aucun workflow : l'ajouter à `release-station.yml` ou à
   `c23-preuves.yml` coûte des minutes d'Actions (environ 48 min sur la machine de travail chargée,
-  dont la construction de l'oracle) : **décision du propriétaire**.
+  dont la construction de l'oracle) : **à décider**.

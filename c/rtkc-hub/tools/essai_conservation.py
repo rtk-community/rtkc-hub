@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Conservation des données du hub C, à la seconde près (audit de conservation, écarts G1, G2 et
-G10 ; décisions D1 et D3 du propriétaire du 08/12/2026 : plafond dur de 182 jours, jamais 183,
+G10 ; plafond dur de 182 jours, jamais 183,
 réglable à la baisse seulement dans le back-office).
 
 Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1. Pour CHAQUE purge de
@@ -25,8 +25,8 @@ Passes : R = 30 ; R = 100 (4 × R au-delà du plafond) ; R = 500 (R au-delà du 
 réglage du back-office à 60 avec R = 100 puis R = 30 ; R = 0 (séries refusées : les tables à
 identifiant sont purgées quand même). Puis le réglage lui-même : GET et PUT de
 /api/v1/conservation (lecture pour le personnel, réglage pour un administrateur ; 1 à 182,
-183 refusé), sans compte ni adresse dans le journal. Enfin la durée gardée des statistiques
-(décision du propriétaire du 16/12/2026) : GET et PUT de /api/v1/stats/retention (7 à 182 jours,
+183 refusé), sans compte ni adresse dans le journal. Enfin la durée gardée des statistiques :
+  GET et PUT de /api/v1/stats/retention (7 à 182 jours,
 403 pour un opérateur, 400 hors bornes, inscrite au journal de modération), puis purges où la
 valeur en base remplace RETENTION_DAYS (90 puis 7 jours avec RETENTION_DAYS = 30 : réduire efface
 à la purge suivante).
@@ -53,7 +53,7 @@ MDP = 'MotDePasseFactice-0003'
 MARGE = 5          # secondes de part et d'autre de la borne
 DELAI_MAX = 4.0    # écriture des lignes → fin de la purge, au plus
 PLAFOND = 182
-PLANCHER_ALERTES = 30  # alertes non résolues : jamais moins (décision du 10/12/2026)
+PLANCHER_ALERTES = 30  # alertes non résolues : jamais moins
 ECHECS = []
 
 # (nom, table, colonne de date, famille, valeurs imposées, colonnes de date mises à « maintenant »)

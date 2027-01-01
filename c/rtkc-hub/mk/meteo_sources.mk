@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Sources météo (décision du propriétaire du 16/12/2026 : socle commun + module Open-Meteo, puis
+# Sources météo (socle commun + module Open-Meteo, puis
 # Météo-France et IGN comme modules suivants) : PROPRE AU HUB C, tout éteint par défaut.
 # Socle : src/meteo_sources.c ; modules : src/meteo_openmeteo.c, src/meteo_module_essai.c (essais
 # seulement, -DMH_METEO_MODULE_ESSAI) ; routes : src/routes_meteo_sources.c. Client GET :

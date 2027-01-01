@@ -7,7 +7,7 @@
 //   GET/PUT /api/v1/conservation (plafond de conservation, 182 jours au plus),
 //   GET/PUT /api/v1/stats/retention et /api/v1/alert-deliveries/settings (durées, administrateur).
 // Partie ajoutée (pas de ligne dans le balisage d'origine) : GET/PUT /api/v1/conservation/base-positions
-// (positions journalières des bases, 120 à 3650 jours ; propre au hub C, décision du 16/12/2026).
+// (positions journalières des bases, 120 à 3650 jours ; propre au hub C).
 // Réglages ajoutés « Serveur › Conservation », repris avec
 // les mêmes éléments (rangées .reg, interrupteurs, champs .fd, barre d'enregistrement) :
 //   /api/v1/vbs/journal/settings, /stats/corrections-age/settings, /rover-messages/settings,
@@ -211,8 +211,8 @@
   };
 
   // Textes des modèles d'altitude écrits en français par le hub (src/geoide.c, src/relief.c,
-  // src/routes_rovers_mouvement.c) : traduits ici pour la page anglaise (décision du propriétaire :
-  // les messages du hub sont traduits). Ce qui n'est pas dans la liste reste tel quel.
+  // src/routes_rovers_mouvement.c) : traduits ici pour la page anglaise (les messages du hub sont
+  // traduits). Ce qui n'est pas dans la liste reste tel quel.
   var ALTI_EN = {
     "France continentale": "Mainland France", "France continentale (grille de 2018)": "Mainland France (2018 grid)", "Corse": "Corsica",
     "La Réunion": "Réunion", "Guyane": "French Guiana", "Monde (grille de 2,5′)": "World (2.5′ grid)", "Monde (grille de 15′)": "World (15′ grid)",

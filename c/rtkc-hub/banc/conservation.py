@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-"""Règle de comparaison de l'écart voulu « conservation » (audit de conservation, écarts G1 et G2 ;
-décisions D1 et D3 du propriétaire du 08/12/2026).
+"""Règle de comparaison de l'écart voulu « conservation » (audit de conservation, écarts G1 et G2).
 
 Le hub C purge, au plafond de 182 jours (jamais 183), sept sortes de lignes que le hub Rust garde
 sans fin : adresses de connexion (`login_seen`), sessions du navigateur (`user_sessions`), blocages
