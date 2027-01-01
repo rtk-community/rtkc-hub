@@ -7,7 +7,8 @@ name: Preuves du port C23 (bout en bout)
 # figée).
 #
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
-#     listés plus bas, et à la main) : essais du hub C sous ASan et UBSan qui se jouent en parallèle
+#     listés plus bas, et à la main). Options et exécutables livrés (make controle-elf), puis essais
+#     du hub C sous ASan et UBSan qui se jouent en parallèle
 #     (make check SUITE=non, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici).
 #     « make verif-integration » n'est pas lancé par cette tâche : son jeu de relevés figés n'est pas
 #     dans le dépôt ;
@@ -99,6 +100,8 @@ jobs:
           npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
           echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Programmes du Hub et de c_port (options et fichiers ELF)
+        run: make -C c/rtkc-hub -j"$(nproc)" controle-elf
       - name: Essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check SUITE=non
       - name: Relevés en cas d'échec

@@ -16,6 +16,15 @@ WARN    := -std=$(CSTD) -Wall -Wextra -Wpedantic -Werror
 # -ffp-contract=off : aucune fusion multiplication-addition implicite, pour l'égalité au bit
 # près avec le Rust (qui n'en fait jamais implicitement ; les FMA voulues sont écrites fma()).
 OPT     ?= -O2
+include include/c_port/protections.mk
+# Les bibliothèques JNI en -fPIC gardent leur propre mode de liaison. Les compilations
+# Android, musl et hors Linux ont leurs options de plate-forme.
+ifneq (,$(findstring linux-gnu,$(CIBLE_COMPILATEUR)))
+ifeq (,$(filter -fPIC -fpic,$(OPT) $(EXTRA_CFLAGS)))
+CFLAGS  += $(HARDEN)
+LDFLAGS += $(LDHARDEN)
+endif
+endif
 CFLAGS  += $(WARN) $(OPT) -ffp-contract=off -Iinclude $(EXTRA_CFLAGS)
 LDLIBS  += -lm
 
@@ -99,6 +108,10 @@ $(BUILD)/vtobj/%.o: vrs/tests/%.c $(VHDRS)
 $(BUILD)/vbobj/%.o: vrs/bin/%.c $(VHDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+.PHONY: controle-elf
+controle-elf: $(VBIN)
+	python3 -I ../c/rtkc-hub/tools/controle_elf.py --cc="$(CC)" --compilation="$(CFLAGS)" --liens="$(LDFLAGS)" $<
 
 $(VBIN): $(BUILD)/vbobj/gnss_vrs.o $(VLIB) $(ELIB) $(LIB)
 	$(CC) $(CFLAGS) $(LDFLAGS) $< $(VLIB) $(ELIB) $(LIB) $(VLIBS) $(LDLIBS) -o $@

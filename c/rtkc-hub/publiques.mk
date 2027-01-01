@@ -21,8 +21,7 @@ B       = build
 STD     = c23
 WARN    = -std=$(STD) -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wconversion \
           -Wsign-conversion -Wvla -Walloca -Wstrict-prototypes -Wformat=2 -Werror -ffp-contract=off
-HARDEN  = -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE
-LDHARDEN = -pie -Wl,-z,relro,-z,now
+include ../../c_port/include/c_port/protections.mk
 CPPFLAGS += -Iinclude -Isrc -isystem /usr/include/postgresql
 SAN     = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 VG      = valgrind --leak-check=full --errors-for-leak-kinds=all --error-exitcode=99 -q
