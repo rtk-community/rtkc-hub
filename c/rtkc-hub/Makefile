@@ -661,7 +661,7 @@ $(B)/test-conservation-san: tests/test_conservation.c $(CONSERVATION_SRC) $(HUB_
 check: essai-rappels-rovers
 essai-rappels-rovers: $(B)/test-rappels-rovers-san
 	tools/base_jetable.sh $<
-RAPPEL_SRC = tests/test_rappels_rovers.c src/rappels_rovers.c src/db.c src/log.c
+RAPPEL_SRC = tests/test_rappels_rovers.c src/rappels_rovers.c src/db.c src/log.c src/buf.c
 $(B)/test-rappels-rovers-san: $(RAPPEL_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(RAPPEL_SRC) $(HUB_LIBS) -o $@
 
