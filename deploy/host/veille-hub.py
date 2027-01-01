@@ -9,6 +9,8 @@ locale et, après trois échecs de suite (deux à trois minutes), envoie UN mess
 déjà réglé dans .env (ALERT_WEBHOOK_URL, TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID), puis un seul
 « résolu » au retour. Aucun canal réglé : rien n'est sondé, et Vigie › Alertes le dit.
 
+  - Pendant les quinze premières minutes, même sans canal, un conteneur que Docker n'a pas
+    pu démarrer faute d'adresse locale est relancé quand toutes ses adresses sont revenues.
   - Un caster arrêté n'est pas signalé ici : le hub s'en charge (alerte caster:down).
   - Mise à jour ou restauration en cours (verrou de deploy/update.sh) : l'arrêt est attendu, 30 min au plus.
   - Un canal qui n'accepte pas le message est essayé de nouveau après 1, 2, 5, 15 puis 60 minutes.
@@ -28,6 +30,7 @@ import os
 import re
 import runpy
 import stat
+import subprocess
 import sys
 import time
 import urllib.error
@@ -134,6 +137,45 @@ def maj_en_cours(racine):
     except OSError:
         return False
     return re.search(rf'^\d+: FLOCK .* [0-9a-f]+:[0-9a-f]+:{inode} ', verrous, re.M) is not None
+
+
+def reprendre_reseau(racine, age):
+    """Au démarrage, seul le conteneur refusé par Docker faute d'adresse est à reprendre."""
+    if age > 15 * 60 or not (Path(racine) / 'docker-compose.yml').is_file() or maj_en_cours(racine):
+        return
+
+    def lire(*commande):
+        return subprocess.run(list(commande), cwd=racine, capture_output=True, check=True,
+                              text=True, timeout=5).stdout.strip()
+
+    try:
+        ident = lire('docker', 'compose', 'ps', '-aq', 'backoffice')
+        if not re.fullmatch('[a-f0-9]{64}', ident):
+            return
+        # Ne pas charger les variables d'environnement du conteneur.
+        lignes = lire('docker', 'inspect', '--format', '{{json .State}}\n{{json .HostConfig.PortBindings}}', ident)
+        etat, ports = map(json.loads, lignes.splitlines())
+        erreur = etat.get('Error', '')
+        if (etat.get('Status') != 'exited' or 'cannot assign requested address' not in erreur
+                or 'bind' not in erreur):
+            return
+        attendues = {p['HostIp'] for groupe in ports.values() for p in groupe}
+        if not attendues or attendues.intersection({'', '0.0.0.0', '::'}):
+            return
+        locales = {a['local'] for lien in json.loads(lire('ip', '-j', 'address', 'show'))
+                   for a in lien.get('addr_info', []) if 'local' in a}
+        if attendues - locales:
+            dire("Adresse du back-office absente. Si elle a changé, vérifiez HUB_LAN_ADDR, "
+                 "HUB_TLS_PUBLISH_LAN et HUB_TLS_PUBLISH_TUNNEL dans .env puis lancez "
+                 "sudo docker compose up -d --no-deps backoffice dans le dossier du hub.")
+            return
+        # Ne jamais recréer le service, ni changer les interfaces publiées ou démarrer une dépendance.
+        if not maj_en_cours(racine):
+            lire('docker', 'start', ident)
+            dire("Adresses revenues. Démarrage du back-office demandé à Docker.")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+        # Une erreur de Docker ne doit pas empêcher la veille de signaler la panne.
+        dire("Reprise réseau non vérifiée. Consultez sudo docker compose ps --all backoffice.")
 
 
 class SansRedirection(urllib.request.HTTPRedirectHandler):
@@ -344,6 +386,7 @@ def main(args):
         return 2
     verrou = verrouiller(secours.parent)  # noqa: F841 (tenu jusqu'à la fin)
     etat = lire_etat(secours) or lire_etat(chemin)
+    reprendre_reseau(racine, time.monotonic())
     if noms:
         cause = sonder(*adresse(env))
         tour(etat, cause, bool(cause) and maj_en_cours(racine), noms, lambda c, m, r: envoyer(env, c, m, r),
