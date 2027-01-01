@@ -61,7 +61,7 @@
       "selecteur": "main > section.p:nth-of-type(4)",
       "critere": "C1",
       "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page écrit la phrase de cet état dans le panneau concerné, seulement quand il n’y a rien (« Aucun service n’est suivi pour le moment. » dans Services, « Aucune station n’est inscrite pour le moment. » dans Stations en ligne ; essai etat_vigie de tests/test_publiques.c)",
-      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+      "decision": "maquette incohérente (panneau d’exemple), écart voulu"
     }
   ]
 }

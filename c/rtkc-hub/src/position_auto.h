@@ -10,7 +10,7 @@
  * de données, ni horloge, ni allocation. Batterie de séries simulées :
  * tests/donnees/position_auto_cas.json (tests/test_position_auto.c). Historique : parité au bit
  * près avec le moteur Rust prouvée sur 20 005 et 100 005 séries aléatoires, 0 écart (commit
- * 3948dc24), puis le Rust retiré (décision du propriétaire du 07/12/2026).
+ * 3948dc24), puis le Rust retiré.
  * Ce moteur n'existe qu'en C : il ne peut être branché que dans le hub C.
  */
 #ifndef MH_POSITION_AUTO_H

@@ -23,7 +23,7 @@
  *   silent_source_action  « signal » (défaut : le hub signale, ne coupe rien) ou « cut » : mh-poller
  *                    coupe (API d'administration du caster, /drop) la session d'une source locale
  *                    qui n'a rien envoyé depuis ce délai. « cut » n'est permis que si le hub est
- *                    lancé avec HUB_CASTER_COUPURE_AUTO=1 (accord du propriétaire : coupe des flux
+ *                    lancé avec HUB_CASTER_COUPURE_AUTO=1 (coupe des flux
  *                    réels) ; sans elle, mh-poller ne coupe jamais, quel que soit le réglage.
  *   log_detail       « off » (défaut), « 24h » ou « always » : le caster écrit à part l'adresse entière et la
  *                    position exacte des rovers (caster/docs/contrats/journaux.md § 4 ter). « 24h », pour un

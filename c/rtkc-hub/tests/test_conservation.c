@@ -94,7 +94,7 @@ static void reglage(void)
 	CHECK(!mh_conservation_reglage_lire("{\"jours\": 6\0}", 14, &j) && j == -7);
 }
 
-/* Alertes non résolues : plancher de 30 jours (décision du propriétaire du 10/12/2026), les six
+/* Alertes non résolues : plancher de 30 jours, les six
  * tables à identifiant gardent de 1 à 182 jours. */
 #define ALERTES(r, reg, al, pl)                                                                    \
 	do {                                                                                       \
@@ -119,7 +119,7 @@ static void plancher_alertes(void)
 	ALERTES(30, 183, 182, 182); /* réglage hors bornes ignoré */
 }
 
-/* Positions journalières des bases (décision du propriétaire du 16/12/2026) : de 120 à 3 650 jours,
+/* Positions journalières des bases : de 120 à 3 650 jours,
  * 1 095 par défaut ; seule durée au-delà du plafond de 182 jours. */
 static bool lit_pos(const char *s, int32_t *j)
 {
@@ -160,7 +160,7 @@ static bool lit_series(const char *s, int32_t *j)
 	return mh_conservation_series_lire(s, strlen(s), j);
 }
 
-/* Durée gardée des statistiques (décision du propriétaire du 16/12/2026) : de 7 à 182 jours, la
+/* Durée gardée des statistiques : de 7 à 182 jours, la
  * valeur en base remplace RETENTION_DAYS, qui reste le défaut. */
 static void series(void)
 {

@@ -59,7 +59,7 @@ PAGES = ['/aide', '/help']
 # « ecarts_voulus ») :
 #  - le manuel français, /aide du Rust, est à /manuel sur le hub C (même page, octet pour octet) ;
 #  - « / » : le hub Rust sert l'ancien back-office index.html ; le hub C mène à l'interface Vigie
-#    (302 vers /vigie/accueil.html, décision du 17/12/2026) : contrôlé à part (ACCUEIL_C) ;
+#    (302 vers /vigie/accueil.html) : contrôlé à part (ACCUEIL_C) ;
 #  - /help (manuel anglais) : son lien « Français » mène à /manuel?lang=fr sur le hub C, à /aide sur le Rust
 #    (src/routes_help.c) : un seul lien ;
 #  - /manuel et /help : le hub C remplace, dans la page rendue, l'ancien nom par celui du produit,
@@ -119,7 +119,10 @@ FICHIERS = ['/rover-app.js', '/rover-links.js', '/rover-sw.js', '/rover.webmanif
 # Écart voulu : fichiers corrigés depuis le gel du Rust. Le hub C doit servir, octet pour octet, celui du
 # dépôt ; et ce fichier doit bien différer du figé, sinon la déclaration est à retirer.
 #  - /rover-app.js : une hauteur inconnue n'est plus prise pour zéro.
-FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js'}
+#  - /rover-links.js et /charte.css : commentaires seulement.
+FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js',
+                     '/rover-links.js': ICI.parent.parent.parent / 'crates/hub/static/rover-links.js',
+                     '/charte.css': ICI.parent.parent.parent / 'crates/charte/charte.css'}
 # Réponses qui ne sont pas des fichiers : seuls le code et les en-têtes sont comparés ici (leurs
 # corps le sont par le banc d'équivalence, scénario par scénario).
 AUTRES = [('GET', '/health'), ('GET', '/api/v1/bases'), ('GET', '/api/v1/inconnue'), ('GET', '/inconnu'),

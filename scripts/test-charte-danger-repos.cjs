@@ -1,4 +1,4 @@
-// Règle commune hub et Station (11/11) : aucun bouton destructeur en rouge au repos ; le rouge
+// Règle commune hub et Station : aucun bouton destructeur en rouge au repos ; le rouge
 // seulement dans la confirmation, qui dit ce qui s'arrête. Vérifie, sans navigateur :
 // - la charte commune neutralise .btn.danger hors <dialog> et button.danger hors formulaire, en
 //   !important (les feuilles propres du hub et de la Station ne peuvent pas la contredire) ;

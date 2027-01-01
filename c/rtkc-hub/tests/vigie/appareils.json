@@ -156,7 +156,7 @@
    "selecteur": "main .g > section:nth-of-type(1) > div:first-child > span:nth-child(3)",
    "critere": "C2",
    "raison": "en-tête « Appareils reconnus » : la maquette écrit « 38 » pour trois appareils ; la page compte les appareils actifs de GET /api/v1/rover/devices (« 2 ») ; la marge automatique de ce texte, plus court, change",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   }
  ]
 }

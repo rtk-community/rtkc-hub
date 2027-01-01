@@ -53,7 +53,7 @@ mesure au § 2.9 de `docs/vbs-plus/resultats.md`. **Réglage livré : bruit de m
 2,5 cm.** Un autre réglage (12 mm et 2,0 cm) a été retenu par le propriétaire le 29/11/2026, mesuré du 30/11 au
 03/12/2026 (`docs/reel/resultats-3.md`), puis **refusé le 04/12/2026** : il ne tient pas la règle d'acceptation à la
 lettre et son gain sur 24 heures est faible. Il se rejoue par `--reglage sigma_if_m=0.012 --reglage base_plan_m=0.020`.
-Règle d'acceptation d'un réglage (décision du 29/11/2026) : aucune fausse fixation de plus, passage par passage, pour
+Règle d'acceptation d'un réglage : aucune fausse fixation de plus, passage par passage, pour
 les rovers à deux constellations ou plus ; moins de fausses fixations au total. Réglages livrés de la voie VBS+ du banc
 (`VP_OPTIONS_LIVREES`) : garde de courbure à 8 cm, niveau commun, plan des bases restantes (ancre à moins de 50 km) sous
 sa garde (pire satellite à 8 cm du plan), proximité en secours à
@@ -471,8 +471,8 @@ le banc rend les mêmes compteurs qu'avant (vérifié passage par passage).
   base, lui, est vu par la veille du réseau.
 - **Détecteur d'interférences : trop de fausses alarmes sur les rovers** (même épreuve) : 1,56 par récepteur et par
   jour à la lettre ; 0,36 en comptant à part les alarmes qui commencent sur une époque manquante du fichier
-  (« données manquantes », décision du 05/12/2026), pour 0,1 visé. Aucune sur les bases.
-- **Le détecteur n'est pas branché dans le service** (décision du 05/12/2026) : il n'existe que dans le banc
+  (« données manquantes »), pour 0,1 visé. Aucune sur les bases.
+- **Le détecteur n'est pas branché dans le service** : il n'existe que dans le banc
   (`jouer --brouillage`, `--perturber`). Au plus, plus tard et à part : un mode observation, journal seulement,
   désactivé par défaut.
 - **Base à horloge libre : le VBS+ la mélange mal avec les autres bases** (vu le 30/11/2026 sur les jours de
@@ -486,7 +486,7 @@ le banc rend les mêmes compteurs qu'avant (vérifié passage par passage).
   BeiDou et GLONASS non plus. Les mesures d'IGNP sont saines
   (phases propres contre MLVL, outil `phases`) : c'est le VBS+ qui ne ramène pas les mesures d'une telle base à
   l'instant nominal. **Non corrigé ici.** Les bases à bas coût (u-blox F9P) ont la même horloge libre.
-- **Dérive lente d'une base en hauteur : non détectée** (décision du propriétaire du 24/11/2026 : documentée comme
+- **Dérive lente d'une base en hauteur : non détectée** (documentée comme
   limite connue). Une base qui monte ou descend de 2 cm par heure n'est signalée avant 5 cm que dans 1 à 2 % des
   cas, par la veille livrée comme par le détecteur à troposphère commune (`src/vp_commune.c`) : la hauteur lue par
   le réseau varie d'elle-même d'autant (`docs/reel/resultats-2.md`, § 8). Un saut de 5 cm en plan est vu à l'époque même
@@ -495,7 +495,7 @@ le banc rend les mêmes compteurs qu'avant (vérifié passage par passage).
 - **Veille à seuils adaptatifs (`src/vp_adapt.c`) : éteinte par défaut** (même décision). Elle ne tient pas ses
   critères hors du réseau où elle a été réglée (§ 7 du même rapport). Elle a été mise au point avec l'ancien filtre
   de la veille (6 mm), qui est toujours le filtre livré.
-- **Réglage de la veille à 12 mm et 2,0 cm : mesuré, refusé** (décision du propriétaire du 04/12/2026 ; le réglage
+- **Réglage de la veille à 12 mm et 2,0 cm : mesuré, refusé** (le réglage
   livré reste 6 mm et 2,5 cm). Ce qui suit dit ce que ce réglage ferait, pour qui voudrait le reprendre.
   « Ancienne » veille : 6 mm et 2,5 cm, celle qui est livrée ; « nouvelle » : 12 mm et 2,0 cm.
 - **Avec ce réglage, les rovers GPS seul au bord du réseau perdent** (le propriétaire en avait fait un cas toléré

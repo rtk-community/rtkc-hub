@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Météo GNSS (décision du propriétaire du 14/12/2026) : client HTTP GET borné commun au contrôle
+# Météo GNSS : client HTTP GET borné commun au contrôle
 # EPN et à l'indice Kp (fichier identique dans les deux branches, à n'inclure qu'une fois).
 HUB_SRC += src/meteo_http.c
 $(B)/mh-backoffice: $(B)/meteo_http.o

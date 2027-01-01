@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Météo GNSS, fonction 3 (décision du propriétaire du 14/12/2026) : surveillance de l'ionosphère,
+ * Météo GNSS, fonction 3 : surveillance de l'ionosphère,
  * PROPRE AU HUB C. Partie pure (essais : tests/test_iono.c, fuzz/fuzz_iono.c).
  *
  * ROTI (Rate Of TEC change Index, Pi et al. 1997) calculé par nous à partir des phases bi-fréquence

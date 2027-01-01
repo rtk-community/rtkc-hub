@@ -1,4 +1,4 @@
-// Décision du propriétaire (10/11/2026) : les pages du hub ne chargent rien depuis un CDN.
+// Les pages du hub ne chargent rien depuis un CDN.
 // Vérifie index.html, rover.html et les scripts de l'application rover : aucune feuille de style,
 // aucun script, aucune police, aucun module pris sur un autre serveur ; et la bibliothèque de carte
 // embarquée (Leaflet) est bien celle de la version annoncée, avec sa licence.
