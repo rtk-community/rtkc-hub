@@ -38,8 +38,36 @@ static bool vide(const mh_places *t)
 	return true;
 }
 
+static void plafonds(void)
+{
+	CHECK(mh_places_capacite(4096, UINT64_MAX) == 4096);
+	CHECK(mh_places_capacite(8192, 4608) == 4096);
+	CHECK(mh_places_capacite(8192, 65536) == 8192);
+	CHECK(mh_places_capacite(1048576, 65536) == 65024);
+	CHECK(mh_places_capacite(4096, 600) == 300);
+	CHECK(mh_places_capacite(8, 600) == 8);
+	CHECK(mh_places_capacite(4096, 1024) == 512);
+	CHECK(mh_places_capacite(4096, 1025) == 513);
+	CHECK(mh_places_stations(4096) == 3072);
+	CHECK(mh_places_https_stations(4096) == 3064);
+	size_t n = 0, max = 0;
+	mh_occupation p = {.total = 4096, .ouvertes = 3276};
+	CHECK(!mh_places_signal(&p, &n, &max));
+	p.ouvertes++;
+	CHECK(mh_places_signal(&p, &n, &max) && n == 3277 && max == 4096);
+	p = (mh_occupation){.total = 20, .ouvertes = 15, .stations = 11};
+	CHECK(!mh_places_signal(&p, &n, &max));
+	p.stations++;
+	CHECK(mh_places_signal(&p, &n, &max) && n == 12 && max == 15);
+	p = (mh_occupation){.total = 8, .ouvertes = 4, .stations = 4, .https_stations = 3};
+	CHECK(!mh_places_signal(&p, &n, &max));
+	p.https_stations++;
+	CHECK(mh_places_signal(&p, &n, &max) && n == 4 && max == 5);
+}
+
 int main(void)
 {
+	plafonds();
 	mh_places t = {.max = 2};
 	mh_place *a = prendre(&t, "192.0.2.1"), *b = prendre(&t, "192.0.2.1");
 	CHECK(a && a == b);

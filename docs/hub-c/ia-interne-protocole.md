@@ -633,6 +633,7 @@ elle seule, dans la famille `autre`.
 | `hub:transform_stalled` | serveur | warning | hub |  | service des transformations sans nouvelles |
 | `hub:poller` | serveur | critical | hub |  | tâches de fond du hub arrêtées ou bloquées |
 | `hub:archives` | serveur | critical | hub |  | dossier des archives fermé en écriture |
+| `hub:connexions` | serveur | warning | hub |  | au moins 80 % des places du back-office ou des Stations sont prises |
 | `host:agent` | serveur | warning | serveur |  | machine sans nouvelles depuis 10 minutes |
 | `host:disk` | serveur | warning | serveur |  | disque à 90 % |
 | `host:reserve:<disque>` | serveur | critical | serveur |  | réserve d'un disque entamée : gros fichiers arrêtés |

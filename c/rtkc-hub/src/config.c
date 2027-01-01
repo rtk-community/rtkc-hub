@@ -696,7 +696,13 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 			fail(err, n, "MH_DB_POOL : 1 à 256");
 			goto bad;
 		}
-		uint64_t part = 128, delai = 60;
+		uint64_t total = 4096, part = 128, delai = 60;
+		if (var("HUB_MAX_CONNECTIONS") &&
+		    (!parse_u64_rust(var("HUB_MAX_CONNECTIONS"), 1048576, &total) || total < 8)) {
+			fail(err, n, "HUB_MAX_CONNECTIONS doit être compris entre 8 et 1048576");
+			goto bad;
+		}
+		c->max_connections = (unsigned)total;
 		if (var("HUB_MAX_CONNECTIONS_PER_IP") &&
 		    !parse_u64_rust(var("HUB_MAX_CONNECTIONS_PER_IP"), 4096, &part)) {
 			fail(err, n, "HUB_MAX_CONNECTIONS_PER_IP : 0 (sans limite) à 4096");

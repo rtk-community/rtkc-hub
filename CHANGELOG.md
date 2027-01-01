@@ -8,6 +8,8 @@
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).
+- **Connexions.** Le nombre de places du back-office se règle dans `.env`. Les Stations laissent des places aux pages et une alerte prévient à 80 %.
+
 - Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
 - Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.

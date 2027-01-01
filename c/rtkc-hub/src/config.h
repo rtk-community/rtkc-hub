@@ -112,6 +112,7 @@ typedef struct {
 	/* Propres au hub C */
 	/* Le back-office reste joignable (places.h) : connexions ouvertes par adresse (0 : sans limite) et
 	 * secondes laissées à un client pour chaque requête. */
+	unsigned max_connections; /* places communes demandées, avant la limite des fichiers ouverts */
 	unsigned max_connections_per_ip; /* HUB_MAX_CONNECTIONS_PER_IP, 128 par défaut */
 	unsigned request_timeout_s;	 /* HUB_REQUEST_TIMEOUT_S, 60 par défaut */
 	unsigned workers;  /* MH_WORKERS, 8 par défaut */

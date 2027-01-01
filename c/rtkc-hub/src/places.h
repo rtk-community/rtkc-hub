@@ -14,6 +14,20 @@
 #include "compat.h"
 
 #define MH_PLACES_CASES 1024
+enum { MH_FICHIERS_AUTRES = 512, MH_PLACES_LOCALES = 32 };
+
+/* Trois compteurs tenus par le fil réseau, copiés ensemble pour le suivi. */
+typedef struct {
+	size_t total, ouvertes, stations, https_stations;
+} mh_occupation;
+
+/* Descripteurs disponibles pour les ports du hub, après les autres usages. */
+NODISCARD size_t mh_places_capacite(size_t demande, uint64_t fichiers);
+NODISCARD size_t mh_places_stations(size_t total);
+NODISCARD size_t mh_places_https_stations(size_t total);
+/* Le premier plafond à signaler. La raison est fixe, sans donnée de client. */
+NODISCARD const char *mh_places_signal(const mh_occupation *p, size_t *prises, size_t *limite);
+
 
 typedef struct mh_place mh_place;
 

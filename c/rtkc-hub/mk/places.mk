@@ -2,7 +2,7 @@
 # Copyright (C) 2024-2026 RTK Community
 #
 # Le back-office reste joignable (propre au hub C) : part de connexions par adresse et délai de chaque
-# requête (src/places.c, src/server.c ; HUB_MAX_CONNECTIONS_PER_IP, HUB_REQUEST_TIMEOUT_S).
+# requête (src/places.c, src/server.c ; HUB_MAX_CONNECTIONS, HUB_MAX_CONNECTIONS_PER_IP, HUB_REQUEST_TIMEOUT_S).
 HUB_SRC += src/places.c
 ALL_C += tests/test_places.c
 $(B)/mh-backoffice: $(B)/places.o
@@ -24,3 +24,8 @@ places-valgrind: $(B)/test-places-vg
 # De bout en bout, hub C seul sur une base jetable (127.0.0.1).
 essai-places: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_places.py --c $(B)/mh-backoffice-san
+
+.PHONY: essai-places-reglage
+check: essai-places-reglage
+essai-places-reglage: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_places_reglage.py --c $(B)/mh-backoffice-san
