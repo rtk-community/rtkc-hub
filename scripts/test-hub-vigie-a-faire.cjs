@@ -399,6 +399,17 @@ function hubNeuf(cas, role) {
       ok(await s.dossier(0).locator('a[href="/manuel?lang=fr#exploitation"]').count() === 1, 'fiches absentes de l\'installation : pas proposées, le manuel reste');
       await s.fermer();
     }
+    for (const langue of ['fr', 'en']) {
+      const places = dos('simple', 'serveur', 'risque', 'dernier',
+        [al('hub:connexions', 'warning', 60, '', 'hub')], []);
+      const s = await ouvrir(hubNeuf(reponse([places]), 'admin'), { langue });
+      const d = s.dossier(0);
+      ok((await d.innerText()).includes(langue === 'fr' ? 'Peu de places de connexion' : 'Few connection slots'),
+        langue + ' : alerte sur les places');
+      ok((await d.innerText()).includes('HUB_MAX_CONNECTIONS'), langue + ' : réglage nommé dans le conseil');
+      eq(await d.locator('.af-liens a[href="serveur.html"]').count(), 1, langue + ' : accès au serveur');
+      await s.fermer();
+    }
     { // 6. droits : lecteur, propriétaire
       const l = await ouvrir(hubNeuf(Object.assign(CAS.muette(), { peut_acquitter: false }), 'viewer'));
       eq([await l.bloc.locator('button[data-vu]').count(), /Un opérateur ou un administrateur peut marquer/.test(await l.texte())], [0, true], 'lecteur : aucun bouton « J\'ai vu », et pourquoi');
