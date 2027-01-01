@@ -100,6 +100,51 @@ static void points(mh_ctx *c, const serie *s, double bucket, PGresult *r)
 	mh_resp_json(c, 200, o);
 }
 
+/* Les résumés QC portent leurs effectifs, y compris ceux des mesures facultatives.
+ * Un point de résumé est placé au début de son heure UTC. Le ciel garde les minutes :
+ * une moyenne par fenêtre, puis par tranche, exactement comme dans SQL_SKY_SERIES. */
+#define SQL_QC_AVEC_RESUMES \
+	"WITH mesures AS (" \
+	" SELECT q.*, q.health_detail->'resume_horaire_hub' AS r" \
+	" FROM stream_qc q WHERE q.mountpoint=$1 AND q.at > now()-make_interval(secs=>$2))," \
+	" detail AS (" \
+	" SELECT mesures.*, coalesce((r->>'lignes')::bigint, 1) AS n," \
+	"    coalesce((r->>'latence')::bigint, (latency_ms_avg IS NOT NULL)::int) AS nl," \
+	"    coalesce((r->>'ecart')::bigint, (pos_dev_m IS NOT NULL)::int) AS ne" \
+	" FROM mesures)" \
+	" SELECT coalesce(json_agg((to_jsonb(t)-'resume'-'samples') ||" \
+	"    CASE WHEN resume THEN jsonb_build_object('summarized',true,'samples',samples) ELSE '{}'::jsonb END" \
+	"    ORDER BY t.at), '[]'::json)" \
+	" FROM (SELECT CASE WHEN r IS NOT NULL THEN date_trunc('hour',at,'UTC')" \
+	"         ELSE to_timestamp(floor(extract(epoch FROM at)/$3)*$3) END AS at," \
+	"       round(sum(coalesce((r->>'note')::numeric, score) * n) / sum(n)) AS score," \
+	"       sum(latency_ms_avg * nl) / nullif(sum(nl),0) AS latency_ms, max(latency_ms_max) AS latency_ms_max," \
+	"       sum(bytes) AS bytes, sum(frames) AS frames, sum(crc_errors) AS crc_errors," \
+	"       sum(pos_dev_m * ne) / nullif(sum(ne),0) AS pos_dev_m," \
+	"       (array_agg(sats ORDER BY at DESC))[1] AS sats, (array_agg(bands ORDER BY at DESC))[1] AS bands," \
+	"       bool_or(r IS NOT NULL) AS resume, sum(n) AS samples" \
+	" FROM detail GROUP BY 1) t"
+
+#define SQL_CIEL_AVEC_RESUMES \
+	"WITH minutes AS (" \
+	" SELECT y.at, jsonb_array_length(sats) AS n_sats," \
+	"   (SELECT avg(v::text::float8) FROM jsonb_array_elements(sats) e, jsonb_each(e->'cnr') kv(k,v)) AS cnr_avg," \
+	"   (SELECT sum((e->>'slips')::int) FROM jsonb_array_elements(sats) e) AS slips," \
+	"   (suite->>'cadence_s')::float8 AS cadence_s, (suite->>'jitter_s')::float8 AS jitter_s, false AS resume" \
+	" FROM stream_sky y WHERE y.mountpoint=$1 AND y.at > now()-make_interval(secs=>$2)" \
+	"   AND NOT (y.suite ? 'resume_horaire_hub')" \
+	" UNION ALL" \
+	" SELECT p.at, p.n_sats, p.cnr_avg, p.slips, p.cadence_s, p.jitter_s, true" \
+	" FROM stream_sky y CROSS JOIN LATERAL jsonb_to_recordset(y.suite->'resume_horaire_hub')" \
+	"   AS p(at timestamptz, n_sats int, cnr_avg float8, slips bigint, cadence_s float8, jitter_s float8)" \
+	" WHERE y.mountpoint=$1 AND y.at > now()-make_interval(secs=>$2) AND p.at > now()-make_interval(secs=>$2))" \
+	" SELECT coalesce(json_agg((to_jsonb(t)-'resume') ||" \
+	"    CASE WHEN resume THEN '{\"summarized\":true}'::jsonb ELSE '{}'::jsonb END ORDER BY t.at), '[]'::json)" \
+	" FROM (SELECT to_timestamp(floor(extract(epoch FROM at)/$3)*$3) AS at," \
+	"       avg(n_sats) AS n_sats, avg(cnr_avg) AS cnr_avg, sum(slips) AS slips," \
+	"       avg(cadence_s) AS cadence_s, avg(jitter_s) AS jitter_s, bool_or(resume) AS resume" \
+	" FROM minutes GROUP BY 1) t"
+
 enum { QC, RTK, HYBRID };
 
 static void serie_generique(mh_ctx *c, int genre)
@@ -131,9 +176,13 @@ static void serie_generique(mh_ctx *c, int genre)
 	mh_f64s(bucket, bs);
 	const char *v[3] = {s.mp, secs, bs};
 	static const unsigned t[3] = {MH_OID_TEXT, MH_OID_FLOAT8, MH_OID_FLOAT8};
-	PGresult *r = genre == QC    ? mh_qt(s.db, SQL_QC_SERIES, 3, v, nullptr, t)
-		      : genre == RTK ? mh_qt(s.db, SQL_RTK_SERIES, 3, v, nullptr, t)
-				     : mh_qt(s.db, SQL_HYBRID_SERIES, 3, v, nullptr, t);
+	PGresult *r;
+	if (genre == QC)
+		r = hours <= 24.0 ? mh_qt(s.db, SQL_QC_SERIES, 3, v, nullptr, t)
+				  : mh_qt(s.db, SQL_QC_AVEC_RESUMES, 3, v, nullptr, t);
+	else
+		r = genre == RTK ? mh_qt(s.db, SQL_RTK_SERIES, 3, v, nullptr, t)
+				 : mh_qt(s.db, SQL_HYBRID_SERIES, 3, v, nullptr, t);
 	points(c, &s, bucket, r);
 out:
 	serie_fin(c, &s);
@@ -211,7 +260,8 @@ void mh_h_bases_sky(mh_ctx *c)
 	mh_f64s(bucket, bs);
 	const char *v[3] = {s.mp, secs, bs};
 	static const unsigned t[3] = {MH_OID_TEXT, MH_OID_FLOAT8, MH_OID_FLOAT8};
-	json_t *series = mh_json_cell(c, mh_qt(s.db, SQL_SKY_SERIES, 3, v, nullptr, t));
+	json_t *series = mh_json_cell(c, hours <= 24.0 ? mh_qt(s.db, SQL_SKY_SERIES, 3, v, nullptr, t)
+						      : mh_qt(s.db, SQL_CIEL_AVEC_RESUMES, 3, v, nullptr, t));
 	if (!series)
 		goto out;
 	o = json_object();

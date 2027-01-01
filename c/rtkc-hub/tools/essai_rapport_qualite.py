@@ -395,7 +395,18 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         for d in (2, 3):
             semer(q, 'RQBON', d, latence='CASE WHEN x.m BETWEEN 180 AND 184 THEN 9000 ELSE 400 END' if d == 3 else '400')
         q("UPDATE settings SET value = jsonb_set(value, '{since}', to_jsonb((now()::date - 40)::text)) WHERE key = 'bases:rapport_qualite'")
+        # Le rapport couvre la journée UTC par début de fenêtre. La minute finissant
+        # à minuit est stockée avec le lendemain et doit encore compter pour la veille.
+        purge(SKY_DETAIL_DAYS='1')
+        verifier(q("SELECT count(*) > 0 FROM stream_sky WHERE suite ? 'resume_horaire_hub'") == 't',
+                 'ciel résumé seul, y compris les premières minutes du lendemain')
+        q("CREATE TABLE avant_ciel AS SELECT mountpoint,day,verdict,report FROM base_quality_daily"
+          " WHERE mountpoint='RQBON' AND day IN (now()::date-2,now()::date-3)")
+        q("DELETE FROM base_quality_daily")
         purge(QC_DETAIL_DAYS='1')
+        verifier(q("SELECT count(*) FROM avant_ciel a JOIN base_quality_daily b USING(mountpoint,day)"
+                   " WHERE a.verdict=b.verdict AND a.report::jsonb=b.report::jsonb") == '2',
+                 'les deux journées UTC gardent exactement leurs critères et leur verdict après résumé du ciel')
         verdicts = lambda: q("SELECT string_agg(verdict, ',' ORDER BY day DESC) FROM base_quality_daily"  # noqa: E731
                              " WHERE mountpoint = 'RQBON'").split(',')
         v = verdicts()

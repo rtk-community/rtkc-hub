@@ -921,7 +921,7 @@ int32_t mh_qc_detail_days(const char *s, bool *bad)
 	"        bool_or(has_1230) AS has_1230, bool_or(has_eph) AS has_eph," \
 	"        sum(pos_dev_m * ne) / nullif(sum(ne), 0) AS pos_dev_m," \
 	"        sum(note * n) / sum(n) AS note, sum(n) AS n, sum(nl) AS nl, sum(ne) AS ne" \
-	"   FROM (SELECT q.*, date_trunc('hour', q.at) AS h, r.resume IS NOT NULL AS est_resume," \
+	"   FROM (SELECT q.*, date_trunc('hour', q.at, 'UTC') AS h, r.resume IS NOT NULL AS est_resume," \
 	"                coalesce((r.resume->>'lignes')::bigint, 1) AS n," \
 	"                coalesce((r.resume->>'latence')::bigint, (q.latency_ms_avg IS NOT NULL)::int) AS nl," \
 	"                coalesce((r.resume->>'ecart')::bigint, (q.pos_dev_m IS NOT NULL)::int) AS ne," \
@@ -930,7 +930,7 @@ int32_t mh_qc_detail_days(const char *s, bool *bad)
 	"           CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(q.health_detail) = 'object'" \
 	"                                            AND jsonb_typeof(q.health_detail->'resume_horaire_hub') = 'object'" \
 	"                                           THEN q.health_detail->'resume_horaire_hub' END AS resume) r" \
-	"          WHERE q.at < date_trunc('hour', now() - make_interval(days => $1))) l" \
+	"          WHERE q.at < date_trunc('hour', now() - $1 * interval '24 hours', 'UTC')) l" \
 	"  GROUP BY mountpoint, h" \
 	" HAVING (count(*) > 1 OR NOT bool_and(est_resume))" \
 	"    AND EXISTS (SELECT 1 FROM stream_qc s WHERE s.mountpoint = l.mountpoint" \
@@ -951,6 +951,40 @@ int32_t mh_qc_detail_days(const char *s, bool *bad)
 	" DELETE FROM stream_qc q USING agg a" \
 	"  WHERE q.mountpoint = a.mountpoint AND q.at >= a.h AND q.at < a.h + interval '1 hour'" \
 	"    AND q.id <> a.garde"
+
+/* Dans chaque heure UTC terminée, conserver la dernière ligne et y ranger les seuls
+ * indicateurs de chaque minute nécessaires aux courbes et au rapport. Une mesure
+ * tardive rejoint les minutes déjà résumées. Ne jamais toucher à la dernière heure
+ * d’une base, même arrêtée. Un seul instantané SQL pour le remplacement et le retrait. */
+#define SQL_CIEL_RESUME_HORAIRE \
+	"WITH ciel AS (" \
+	" SELECT z.* FROM (" \
+	" SELECT mountpoint, date_trunc('hour', at, 'UTC') AS h, (array_agg(id ORDER BY at DESC, id DESC))[1] AS garde" \
+	" FROM stream_sky s" \
+	" WHERE at < date_trunc('hour', now() - $1 * interval '24 hours', 'UTC')" \
+	" GROUP BY mountpoint, date_trunc('hour', at, 'UTC')" \
+	" HAVING (count(*) > 1 OR NOT bool_and(suite ? 'resume_horaire_hub'))" \
+	" ) z WHERE EXISTS (SELECT 1 FROM stream_sky autre WHERE autre.mountpoint = z.mountpoint" \
+	"     AND autre.at >= z.h + interval '1 hour'))," \
+	" agg AS (" \
+	" SELECT c.garde, c.h, least(sum((v->>'window_s')::int),2147483647)::int AS duree," \
+	"        jsonb_agg(v ORDER BY (v->>'at')::timestamptz, (v->>'id')::bigint) AS serie" \
+	" FROM ciel c JOIN stream_sky y ON y.mountpoint = c.mountpoint AND y.at >= c.h AND y.at < c.h + interval '1 hour'" \
+	" CROSS JOIN LATERAL jsonb_array_elements(coalesce(y.suite->'resume_horaire_hub'," \
+	"   jsonb_build_array(jsonb_build_object('at',y.at,'id',y.id,'window_s',y.window_s," \
+	"     'n_sats',jsonb_array_length(y.sats)," \
+	"     'cnr_avg',(SELECT avg(val::text::float8) FROM jsonb_array_elements(y.sats) e, jsonb_each(e->'cnr') kv(k,val))," \
+	"     'slips',(SELECT sum((e->>'slips')::int) FROM jsonb_array_elements(y.sats) e)," \
+	"     'cadence_s',y.suite->'cadence_s','jitter_s',y.suite->'jitter_s'," \
+	"     'sigqc',jsonb_build_object('mp_rms_sys_m',y.suite#>'{sigqc,mp_rms_sys_m}'," \
+	"         'slips',y.suite#>'{sigqc,slips}', 'phases',y.suite#>'{sigqc,phases}'," \
+	"         'observed',y.suite#>'{sigqc,observed}', 'expected',y.suite#>'{sigqc,expected}'))))) e(v)" \
+	" GROUP BY c.garde, c.h)," \
+	" maj AS (UPDATE stream_sky y SET window_s = a.duree, sats = '[]'," \
+	"    suite = jsonb_build_object('resume_horaire_hub', a.serie)" \
+	"    FROM agg a WHERE y.id = a.garde AND y.at >= a.h AND y.at < a.h + interval '1 hour' RETURNING y.id)" \
+	" DELETE FROM stream_sky y USING ciel c" \
+	" WHERE y.mountpoint = c.mountpoint AND y.at >= c.h AND y.at < c.h + interval '1 hour' AND y.id <> c.garde"
 
 /* Commande : lignes touchées ajoutées à *n ; 0 ou -1. Prend `r`. */
 static int count_rows(PGresult *r, uint64_t *n, char *err, size_t el)
@@ -1175,6 +1209,16 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 		snprintf(dd, sizeof dd, "%" PRId32, detail);
 		const char *vd[1] = {dd};
 		if (count_rows(mh_qt(db, SQL_QC_RESUME_HORAIRE, 1, vd, nullptr, I4), n, err, el) != 0)
+			return -1;
+	}
+	detail = mh_qc_detail_days(getenv("SKY_DETAIL_DAYS"), &bad);
+	if (bad)
+		mh_warn("SKY_DETAIL_DAYS illisible (entier de 0 à 36500 attendu) : ciel non résumé");
+	else if (detail >= 1 && detail < days) {
+		char dd[16];
+		snprintf(dd, sizeof dd, "%" PRId32, detail);
+		const char *vd[1] = {dd};
+		if (count_rows(mh_qt(db, SQL_CIEL_RESUME_HORAIRE, 1, vd, nullptr, I4), n, err, el) != 0)
 			return -1;
 	}
 	return 0;

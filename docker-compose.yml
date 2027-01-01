@@ -43,6 +43,8 @@ x-hub-env: &hub-env
   # Contrôle qualité : jours gardés en détail avant le résumé par heure (vide : pas de résumé).
   # Lu par le hub C seulement (docs/exploitation/conservation-controle-qualite.md).
   QC_DETAIL_DAYS: ${QC_DETAIL_DAYS:-}
+  # Ciel indépendant du contrôle qualité. Ne jamais activer le résumé lors d’une mise à jour.
+  SKY_DETAIL_DAYS: ${SKY_DETAIL_DAYS:-}
   # Archive RTCM des bases locales pour le RINEX de post-traitement (API des rovers, R9) :
   # 0 = désactivée ; le réglage de Vigie l'emporte ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
   # constellations), à peu près deux fois moins une fois les heures closes compressées.

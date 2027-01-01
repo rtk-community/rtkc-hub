@@ -281,6 +281,9 @@
       revenusT: "Alertes refermées dans les dernières 24 heures", revenusX: "Le hub ne sait pas si quelqu’un est intervenu.", ilYA: function (d) { return "il y a " + d; },
       sansSuiteT: function (n) { return n + " " + plf(n, "alerte ouverte qui ne demande rien", "alertes ouvertes qui ne demandent rien"); },
       sansSuiteX: "Des lignes de journal, ou des alertes que le hub laisse ouvertes alors que c’est réglé.",
+      stockage: "Réduire la place des mesures",
+      historique: "Les mesures restent détaillées. Pour garder deux jours de détail, ajoutez ces réglages au fichier .env du Hub, puis recréez les services.",
+      irrevers: "Les heures plus anciennes seront résumées à la prochaine purge. Le détail supprimé ne pourra pas être reconstitué. La durée totale de conservation ne change pas.",
       sansAlerteT: "Vu sans aucune alerte", sansAlerteX: "Les mesures du hub le montrent, mais il n’ouvre pas d’alerte pour cela.",
       inconnuT: "Donnée inconnue", inconnu: "Les dossiers n’ont pas pu être calculés. Cela ne veut pas dire qu’il n’y a rien à faire.", reessayer: "Réessayer"
     },
@@ -364,6 +367,9 @@
       revenusT: "Alerts closed in the last 24 hours", revenusX: "The hub does not know whether someone stepped in.", ilYA: function (d) { return d + " ago"; },
       sansSuiteT: function (n) { return n + " " + pl(n, "open alert that needs nothing", "open alerts that need nothing"); },
       sansSuiteX: "Log lines, or alerts the hub leaves open although the matter is settled.",
+      stockage: "Reduce measurement storage",
+      historique: "Measurements stay detailed. To keep two days of detail, add these settings to the Hub’s .env file, then recreate the services.",
+      irrevers: "The next cleanup will summarize older hours. Discarded details cannot be recovered. The overall retention period stays the same.",
       sansAlerteT: "Seen without any alert", sansAlerteX: "The hub’s measurements show it, but it opens no alert for this.",
       inconnuT: "Data unknown", inconnu: "The cases could not be computed. This does not mean there is nothing to do.", reessayer: "Try again"
     }
@@ -670,6 +676,13 @@
     var droite = pasVu(r, lg, t);
     if (r.sans_alerte.length) { // vrai, et aucune alerte ne le dit : avant la liste de ce qui n'a pas été vu
       droite = VA.carte("warn", t.sansAlerteT, "", VA.note(t.sansAlerteX) + r.sans_alerte.map(function (c) { return cause(c, lg); }).join(""), "", ' id="af-sans-alerte-' + lg + '"') + droite;
+    }
+    if (r.admin && Array.isArray(r.suggest_summary)) {
+      var choix = ["QC_DETAIL_DAYS", "SKY_DETAIL_DAYS"].filter(function (cle) { return r.suggest_summary.indexOf(cle) >= 0; });
+      if (choix.length) {
+        droite += VA.carte("list", t.stockage, "", VA.note(t.historique) +
+          choix.map(function (cle) { return "<p><code>" + cle + "=2</code></p>"; }).join("") + VA.note(t.irrevers), "", ' data-conseil-mesures');
+      }
     }
     if (r.n_revenus) {
       droite += VA.carte("check", t.revenusT, nb(r.n_revenus, lg), VA.note(t.revenusX) + '<ul style="list-style:none;margin:12px 0 0;padding:0">' + r.revenus.map(ligne).join("") + "</ul>" +
