@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Mouvement des bases, PROPRE AU HUB C (décision D7 du propriétaire du 16/12/2026, « coder le
- * manque » ; protocole gelé docs/hub-c/mouvement-bases-protocole.md, AGENTS.md § 4 ter).
+ * Mouvement des bases, PROPRE AU HUB C (protocole gelé docs/hub-c/mouvement-bases-protocole.md,
+ * AGENTS.md § 4 ter).
  *
  * Cœur pur (sans base de données ni réseau, fuzzé par fuzz/fuzz_mouvement.c) :
  *   - vitesse horizontale d'une base d'après ses positions journalières (médianes ECEF du jour),

@@ -591,7 +591,7 @@ mod stall_tests {
         assert!(!order_stalled("expired", old, opened, now));
         assert!(!order_stalled("downloading", old, opened, now));
         // Lu hier pour une fenêtre qui s'ouvre dans une heure, puis ouverte depuis 5 min : la
-        // station attend ou commence, pas « sans suite » (audit du 8/11).
+        // station attend ou commence, pas « sans suite ».
         let yesterday = Some(now - Duration::hours(20));
         assert!(!order_stalled(
             "served",

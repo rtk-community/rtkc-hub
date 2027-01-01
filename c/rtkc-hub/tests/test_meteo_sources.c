@@ -567,7 +567,7 @@ static void limites(void)
 	quota_source();
 }
 
-/* Décision du 18/12/2026 : une réponse 400 dit que la SOURCE refuse la demande (modèle ou variable
+/* Une réponse 400 dit que la SOURCE refuse la demande (modèle ou variable
  * inconnus, position hors grille) ; ce n'est pas une panne : comptée à part, motif sans le texte de la
  * source, et AUCUNE attente qui double (nouvelle tentative au débit normal). Les autres codes : inchangés. */
 /* Pause demandée par la source (429) : elle survit à l'extinction, au changement de réglage et à la
@@ -943,7 +943,7 @@ static void om_valides(void)
 		/* l'heure locale = UTC + décalage */
 		int64_t loc = tv + off;
 		int64_t jours = loc / 86400, sec = loc % 86400;
-		/* jours depuis 1970 vers la date : on part de T0 (14/12/2026) et on retranche */
+		/* jours depuis 1970 vers la date : on part de T0 et on retranche */
 		int64_t dj = jours - T0 / 86400;
 		snprintf(heure, sizeof heure, "2026-12-%02lld", (long long)(14 + dj));
 		char tx[48];
@@ -1276,7 +1276,7 @@ __attribute__((format(printf, 1, 2))) static char *F(const char *fmt, ...)
 	return s;
 }
 
-/* Décision du 18/12/2026 : sur un serveur LOCAL, le hub lit lui-même l'heure de la dernière exécution
+/* Sur un serveur LOCAL, le hub lit lui-même l'heure de la dernière exécution
  * du modèle (fichier meta.json publié par le serveur, même hôte que le gabarit) et alerte quand elle est
  * trop vieille. Éteint par défaut ; jamais le service public. */
 static void execution(void)

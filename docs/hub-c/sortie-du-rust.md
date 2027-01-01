@@ -9,7 +9,7 @@ propriétaire).
 Le dernier état comparé en direct avec le Rust est gardé dans
 [instantane-parite.md](instantane-parite.md).
 
-## En bref (22/12/2026)
+## En bref
 
 - **Gain de temps attendu en retirant le Rust de la tâche « Hub C contre hub Rust » : 41 à 47 s
   par passage** (moyenne 43,8 s sur six passages réussis du 20 au 22/12/2026), sur 48 à 65 min,
@@ -40,12 +40,12 @@ durées lues dans l'API de GitHub (début et fin de chaque étape), passages ré
 
 | Passage | Total | Outils et PostgreSQL | Rust (chaîne + cache + construction) | Normes | `make check` | `verif-csp` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 51001139278 (22/12) | 51 min 09 s | 45 s | 0 + 7 + 37 s = **44 s** | 3 min 17 s | 43 min 51 s | 2 min 21 s |
-| 50910931801 (21/12) | 51 min 23 s | 38 s | 0 + 4 + 39 s = **43 s** | 3 min 31 s | 44 min 04 s | 2 min 18 s |
-| 50902902039 (21/12) | 51 min 36 s | 44 s | 0 + 4 + 37 s = **41 s** | 3 min 22 s | 44 min 25 s | 2 min 18 s |
-| 50871593855 (21/12) | 48 min 14 s | 42 s | 0 + 6 + 38 s = **44 s** | 3 min 09 s | 41 min 09 s | 2 min 19 s |
-| 50843864761 (21/12) | 51 min 47 s | 31 s | 1 + 5 + 38 s = **44 s** | 3 min 21 s | 44 min 44 s | 2 min 16 s |
-| 50683645378 (20/12) | 65 min 13 s | 35 s | 1 + 8 + 38 s = **47 s** | 2 min 49 s | 58 min 24 s | 2 min 28 s |
+| 51001139278 | 51 min 09 s | 45 s | 0 + 7 + 37 s = **44 s** | 3 min 17 s | 43 min 51 s | 2 min 21 s |
+| 50910931801 | 51 min 23 s | 38 s | 0 + 4 + 39 s = **43 s** | 3 min 31 s | 44 min 04 s | 2 min 18 s |
+| 50902902039 | 51 min 36 s | 44 s | 0 + 4 + 37 s = **41 s** | 3 min 22 s | 44 min 25 s | 2 min 18 s |
+| 50871593855 | 48 min 14 s | 42 s | 0 + 6 + 38 s = **44 s** | 3 min 09 s | 41 min 09 s | 2 min 19 s |
+| 50843864761 | 51 min 47 s | 31 s | 1 + 5 + 38 s = **44 s** | 3 min 21 s | 44 min 44 s | 2 min 16 s |
+| 50683645378 | 65 min 13 s | 35 s | 1 + 8 + 38 s = **47 s** | 2 min 49 s | 58 min 24 s | 2 min 28 s |
 
 Journal du passage 51001139278 : `Compiling rtkc-hub … Finished dev profile in 37.34s` (le cache
 garde les dépendances ; seuls gnss-codec, ntrip, horodate, rtkc-pairing, gnss-engine et rtkc-hub
@@ -88,7 +88,7 @@ Et l'étape suivante de la tâche :
 
 | Cible | Ce qu'elle compare | Référence figée | Cas en direct | Cas aujourd'hui | Temps |
 | --- | --- | --- | --- | --- | ---: |
-| `verif-csp` | en-têtes de sécurité, parité des pages avec le Rust, Chromium en mode bloquant | `verif-csp` (26 réponses du Rust) | 726 vérifications, dont 180 dans Chromium (16/12) | 643, dont 204 dans Chromium | 2 min 47 s ici, 2 min 16 s à 2 min 28 s sur la CI |
+| `verif-csp` | en-têtes de sécurité, parité des pages avec le Rust, Chromium en mode bloquant | `verif-csp` (26 réponses du Rust) | 726 vérifications, dont 180 dans Chromium | 643, dont 204 dans Chromium | 2 min 47 s ici, 2 min 16 s à 2 min 28 s sur la CI |
 
 Écart de nombre pour `verif-csp`, expliqué : les contrôles du navigateur qui ne décrivent que le Rust
 (F-09 non corrigée dans le Rust) ne sont pas rejoués sans lui (ils n'essaient pas le C), et quatre
@@ -301,7 +301,7 @@ ajoutées à `make check` si on les y garde (1 min 53 s et 1 min 40 s ici, en s�
 `make sans-rust-check`, dans `make check`, garantit qu'aucune étape n'avait besoin du Rust. Les essais `crates/hub/**` du déclencheur `paths` restent tant que
 `crates/hub` existe.
 
-**Chaînes complètes (29/12/2026)** : plus aucun programme Rust dans cette tâche, et plus de série
+**Chaînes complètes** : plus aucun programme Rust dans cette tâche, et plus de série
 « Comparaisons au Rust » . Une seule pile tourne, tout en C, jugée par ses propres
 contrôles ; chaque banc part même quand un autre a échoué. Durées mesurées sur une machine de 4 cœurs,
 constructions non comprises :
@@ -351,12 +351,12 @@ Repris des fichiers du dépôt (Makefile, outils, `instantane-parite.md`) :
   `instantane-parite.md`.
 - **Étape 2** : l'image du hub ne contient plus de Rust (`deploy/docker/hub.Dockerfile`).
 - **Étape 3** : ce qui tient encore l'ancienne interface (`make ancienne-interface`).
-- **Étape 4** : résultats du Rust figés dans `tests/reference-rust` (le 16/12/2026) ; `verif-integration`, `verif-csp`,
+- **Étape 4** : résultats du Rust figés dans `tests/reference-rust` ; `verif-integration`, `verif-csp`,
   `verif-hub-complet` relisent la référence. Second essai : 25 écarts, rien de figé ; troisième
   essai : 0 écart, figé (détail dans `instantane-parite.md`). Migrations prévues dans
   `c/rtkc-hub/migrations`.
 - **Étape 5** : le banc rejoue la référence figée, hub C seul (`make banc`). **5 bis** : réponse
-  du C gardée quand le caster ne se recharge pas (décision du 16/12/2026, `banc/ecarts_c.json`).
+  du C gardée quand le caster ne se recharge pas (`banc/ecarts_c.json`).
 - **Étape 6** : côté Rust figé avec ses effets (`tools/rust_fige.py`, `make oracle-effets-figer`). Depuis, 8 réponses de
   `valgrind-survey` sont celles du C (raison et liste : LISEZ-MOI du jeu `oracle-effets`).
 - **Étape 7** : plus aucune ligne de `make valgrind` sautée : toutes rejouent le gel.

@@ -1,4 +1,4 @@
-//! Appairage d'une nouvelle base : validation automatique (demande du propriétaire, 11/11/2026).
+//! Appairage d'une nouvelle base : validation automatique.
 //!
 //! Désactivée par défaut. Réglée par un administrateur (clé `pairing:auto` de `settings`). Quand
 //! elle est active, une demande révélée (aléa conforme à l'engagement : le code est calculé et
@@ -360,7 +360,7 @@ async fn accept_inner(st: &AppState, id: &str, p: &AutoPolicy) -> anyhow::Result
     .fetch_one(&mut *tx)
     .await?;
     let mp = r.proposed.first().map(|m| m.trim().to_string());
-    // Plusieurs récepteurs (11/11) : chaque nom proposé doit être libre, pas seulement le premier.
+    // Plusieurs récepteurs : chaque nom proposé doit être libre, pas seulement le premier.
     let names: Vec<String> = r
         .proposed
         .iter()
@@ -492,7 +492,7 @@ pub async fn cancel(
             .execute(&mut *tx)
             .await?;
     }
-    // Plusieurs récepteurs (11/11) : chaque jeton révoqué, chaque base créée archivée.
+    // Plusieurs récepteurs : chaque jeton révoqué, chaque base créée archivée.
     sqlx::query(
         "UPDATE station_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND token_id IN
            (SELECT l->>'token_id' FROM pairing_requests, jsonb_array_elements(COALESCE(links, '[]'::jsonb)) l WHERE id = $1)",

@@ -161,7 +161,7 @@ def main():
         fail(f"curseur en avance accepté : {st}")
     if sess["requested_mountpoint"] != "NEAR" or not sess["served_mountpoint"] or sess["transport"] != "ntrip":
         fail(f"session inattendue : {sess}")
-    # Retard des corrections situé par le hub (4/11) : GGA « âge 1 s » ⇒ `ok`, latence de la base servie.
+    # Retard des corrections situé par le hub : GGA « âge 1 s » ⇒ `ok`, latence de la base servie.
     corr = sess.get("corrections") or {}
     if corr.get("verdict") not in ("ok", "unknown", "base", "transport"):
         fail(f"verdict des corrections absent : {sess}")

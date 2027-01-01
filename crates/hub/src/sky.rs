@@ -100,7 +100,7 @@ pub struct SkyAnalyzer {
     signals: std::collections::BTreeSet<String>,
     station_ids: std::collections::BTreeSet<u16>,
     /// Identifiant analysé (le premier vu) ; les autres sont seulement relevés : deux
-    /// récepteurs mêlés faussaient C/N0, complétude et multitrajet (audit du 8/11).
+    /// récepteurs mêlés faussaient C/N0, complétude et multitrajet.
     primary_id: Option<u16>,
 }
 

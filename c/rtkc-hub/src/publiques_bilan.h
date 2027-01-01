@@ -23,7 +23,7 @@
  *     06/12/2026, comme le compte des administrateurs parmi les comptes). C'est une part des
  *     cycles de sondes, pas du temps : la page le dit.
  * Le hub ne garde le trafic et les résultats des sondes que RETENTION_DAYS jours (30 par défaut).
- * Pour que le bilan porte sur toute l'année (décision du propriétaire du 06/12/2026), volume et
+ * Pour que le bilan porte sur toute l'année, volume et
  * sondes sont cumulés mois par mois dans la table settings, sous la clé
  * « pages_publiques.cumul.AAAA-MM » (mh_pub_cumul_mettre_a_jour, à appeler au moins une fois par
  * jour), et conservés jusqu'au 31 décembre de l'année suivante : au moins un an, et l'année

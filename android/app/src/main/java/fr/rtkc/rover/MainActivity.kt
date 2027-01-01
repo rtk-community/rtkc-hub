@@ -43,7 +43,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Écran unique, dans l'ordre de GNSS Master : état, liaison avec le récepteur, corrections (client
+ * Écran unique, dans cet ordre : état, liaison avec le récepteur, corrections (client
  * NTRIP et casters enregistrés), sorties (position fictive, serveur NMEA pour SW Maps et QField),
  * hauteur d'instrument, puis Démarrer, Tout reconnecter, Arrêter. Sans services Google.
  */
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         stopBtn = button("Arrêter") { RoverService.send(this, RoverService.ACTION_STOP) }
         root.addView(row(startBtn, reconnectBtn, stopBtn))
         root.addView(note("Les réglages s'appliquent au prochain démarrage."))
-        // Relevé façon SW Maps, libre : carte IGN, Lambert-93 et altitude NGF, couches, implantation.
+        // Relevé : carte IGN, Lambert-93 et altitude NGF, couches, implantation.
         root.addView(button("Relevé et carte") { startActivity(Intent(this, ReleveActivity::class.java)) }.apply { textSize = 17f })
         sky = SkyPlotView(this)
         root.addView(sky)
@@ -586,7 +586,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Caster qui recevra le flux du récepteur (sortie « NTRIP Server » de GNSS Master). */
+    /** Caster qui recevra le flux du récepteur (sortie « serveur NTRIP »). */
     private fun editSource() {
         val s = prefs.source
         val form = LinearLayout(this).apply {
