@@ -653,3 +653,14 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 @media(max-width:600px){
   .app .mj-livraison li{grid-template-columns:1fr;gap:4px}
 }
+
+/* Rovers connectés, première connexion. */
+#rv-premier dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 18px; margin:0 0 16px; }
+#rv-premier dt { color:var(--ink2); }
+#rv-premier dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+#rv-premier [role=status] { display:inline-block; margin-top:4px; }
+#rv-premier p { max-width:76ch; line-height:1.55; }
+@media (max-width:480px) {
+  #rv-premier dl { grid-template-columns:minmax(0,1fr); gap:3px; }
+  #rv-premier dd + dt { margin-top:6px; }
+}
