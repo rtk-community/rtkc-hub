@@ -733,7 +733,7 @@ typedef struct {
 	mh_buf cur, text;
 	size_t *off, *len, nl, capl;
 	size_t resp_bytes;
-	bool refus_identification;
+	mh_mail_refus refus;
 	bool has_code;
 	int code;
 } smtp_conn;
@@ -752,7 +752,9 @@ static void dire_echec(smtp_conn *s)
 	if (s->dit || s->ok)
 		return;
 	s->dit = true;
-	s->refus_identification = s->stage == S_AUTH && s->code == 535;
+	s->refus = s->stage == S_AUTH && s->code == 535		 ? MH_MAIL_REFUS_IDENTIFICATION
+		   : s->stage == S_RCPT && s->code >= 500 ? MH_MAIL_REFUS_DESTINATAIRE
+							  : MH_MAIL_AUTRE;
 	if (s->code >= 400 && s->stage == S_AUTH)
 		mh_warn("courriel non envoyé : identifiants refusés par le serveur (réponse %d)" VOIR_DOC, s->code);
 	else if (s->code >= 400)
@@ -1620,10 +1622,10 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 }
 
 static int envoyer(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
-		   bool utf8, bool *refus_identification)
+		   bool utf8, mh_mail_refus *refus)
 {
-	if (refus_identification)
-		*refus_identification = false;
+	if (refus)
+		*refus = MH_MAIL_AUTRE;
 	if (!cfg->smtp_url || !cfg->smtp_from)
 		return 1;
 	smtp_url_t u;
@@ -1702,8 +1704,8 @@ static int envoyer(const mh_config *cfg, const char *to_addr, const char *subjec
 	}
 	event_base_dispatch(sc.base);
 	rc = sc.ok ? 0 : -1;
-	if (refus_identification)
-		*refus_identification = sc.refus_identification;
+	if (refus)
+		*refus = sc.refus;
 out:
 	if (sc.bev)
 		bufferevent_free(sc.bev);
@@ -1729,7 +1731,7 @@ int mh_mail_send(const mh_config *cfg, const char *to_addr, const char *subject,
 }
 
 int mh_mail_alerte(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
-		   bool *refus_identification)
+		   mh_mail_refus *refus)
 {
-	return envoyer(cfg, to_addr, subject, body, true, refus_identification);
+	return envoyer(cfg, to_addr, subject, body, true, refus);
 }

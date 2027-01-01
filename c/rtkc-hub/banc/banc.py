@@ -948,8 +948,11 @@ class FauxSmtp:
                     env = {'de': cmd[10:], 'a': []}
                     c.sendall(self._brute('MAIL') or b'250 OK\r\n')
                 elif u.startswith('RCPT TO:'):
-                    env['a'].append(cmd[8:])
-                    c.sendall(self._brute('RCPT') or b'250 OK\r\n')
+                    # « rcpt_refus » : {adresse entre chevrons: réponse} pour un seul destinataire.
+                    refus = (o.get('rcpt_refus') or {}).get(cmd[8:])
+                    if refus is None:
+                        env['a'].append(cmd[8:])
+                    c.sendall(refus.encode() if refus else self._brute('RCPT') or b'250 OK\r\n')
                 elif u == 'DATA':
                     rep = self._brute('DATA') or b'354 fin par une ligne avec un point\r\n'
                     c.sendall(rep)

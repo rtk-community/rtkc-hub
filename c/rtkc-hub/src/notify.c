@@ -289,7 +289,8 @@ out:
 
 /* Issue d'un envoi : accepté, refusé (le service a répondu autre chose que 2xx : c'est peut-être cette
  * alerte-là qu'il n'aime pas), ou aucune réponse (c'est le canal qui est en panne). */
-typedef enum { ENVOI_OK, ENVOI_REFUS, ENVOI_PANNE, ENVOI_REPORTE } envoi_t;
+/* Partiel (courriel à plusieurs) : le canal marche, un destinataire manque ; les alertes suivantes partent. */
+typedef enum { ENVOI_OK, ENVOI_REFUS, ENVOI_PANNE, ENVOI_REPORTE, ENVOI_PARTIEL } envoi_t;
 
 /* `compte` : l'adresse vient d'un compte (webhook personnel), pas du réglage du serveur. Elle ne
  * peut viser que l'extérieur, sauf si l'exploitant l'a permis (ALERT_WEBHOOK_PRIVE=1, pour un
@@ -651,7 +652,7 @@ static int suites(mh_db *db, const envoi_ref *a, size_t c, envoi_t e, char *err,
 {
 	unsigned bit = CANAUX[c].bit;
 	mh_db_envoi_noter(db, a->id, CANAUX[c].canal, a->proprietaire != 0, a->resolved, e == ENVOI_OK);
-	if (e == ENVOI_REFUS)
+	if (e == ENVOI_REFUS || e == ENVOI_PARTIEL)
 		mh_deliv_refused(a->proprietaire != 0, a->id, bit, mono_ms());
 	if (e != ENVOI_OK)
 		return 0;
@@ -723,20 +724,35 @@ static envoi_t courriel_reseau(mh_db *db, const mh_config *cfg, const envoi_ref 
 		PQclear(r);
 		return ENVOI_PANNE;
 	}
+	/* Une adresse qui échoue ne retient pas les autres. Refusée pour de bon, elle est tenue pour servie dès
+	 * qu'un autre administrateur a reçu l'alerte ; sinon l'alerte reste en attente. */
 	envoi_t resultat = ENVOI_OK;
+	int64_t *refuses = nullptr;
+	int recus = 0, n_refuses = 0, echecs = 0;
+	char cle[128], err[256];
+	if (PQntuples(r) > 0) {
+		refuses = malloc((size_t)PQntuples(r) * sizeof *refuses);
+		if (!refuses) {
+			PQclear(r);
+			return ENVOI_PANNE;
+		}
+	}
 	for (int i = 0; i < PQntuples(r); i++) {
 		if (*reste <= 0 || mono_ms() - debut >= BUDGET_CANAL_MS) {
-			if (resultat == ENVOI_OK)
-				resultat = ENVOI_REPORTE;
+			resultat = ENVOI_REPORTE;
 			break;
 		}
 		(*reste)--;
+		mh_mail_refus refus;
 		if (mh_mail_alerte(cfg, PQgetvalue(r, i, 1), a->resolved ? "Hub de RTK Community · Résolu"
-								      : "Hub de RTK Community · Alerte", texte, nullptr) != 0) {
-			resultat = ENVOI_PANNE;
+								      : "Hub de RTK Community · Alerte", texte, &refus) != 0) {
+			if (refus == MH_MAIL_REFUS_DESTINATAIRE)
+				refuses[n_refuses++] = mh_db_i64(r, i, 0);
+			else
+				echecs++;
 			continue;
 		}
-		char cle[128], err[256];
+		recus++;
 		snprintf(cle, sizeof cle, "%s%" PRId64, prefixe, mh_db_i64(r, i, 0));
 		if (noter_cle(db, cle, err, sizeof err) != 0) {
 			resultat = ENVOI_PANNE;
@@ -753,6 +769,27 @@ static envoi_t courriel_reseau(mh_db *db, const mh_config *cfg, const envoi_ref 
 		}
 	}
 	PQclear(r);
+	if ((echecs || n_refuses) && resultat != ENVOI_PANNE) {
+		bool servi = recus > 0;
+		if (!servi) {
+			const char *p[1] = {prefixe};
+			PGresult *deja = mh_q(db,
+					      "SELECT 1 FROM settings s, jsonb_object_keys(s.value) k"
+					      " WHERE s.key='" CLE_SERVIS "' AND starts_with(k, $1) LIMIT 1",
+					      1, p, nullptr);
+			servi = mh_db_ok(deja) && PQntuples(deja) == 1;
+			PQclear(deja);
+		}
+		for (int i = 0; servi && i < n_refuses; i++) {
+			snprintf(cle, sizeof cle, "%s%" PRId64, prefixe, refuses[i]);
+			if (noter_cle(db, cle, err, sizeof err) != 0)
+				servi = false;
+		}
+		/* Le canal marche (quelqu'un a reçu) : cette alerte repasse après les autres. Personne : panne. */
+		if (echecs || !servi)
+			resultat = servi ? ENVOI_PARTIEL : n_refuses ? ENVOI_REFUS : ENVOI_PANNE;
+	}
+	free(refuses);
 	return resultat;
 }
 
@@ -849,7 +886,10 @@ static int servir_reseau(mh_db *db, const mh_config *cfg, size_t c, char *err, s
 			break;
 		}
 		rc = suites(db, &a, c, e, err, el);
-		if (e != ENVOI_OK) {
+		if (e == ENVOI_PARTIEL) {
+			mh_warn("notification d'alerte : un destinataire du %s n'a pas été servi (nouvel essai plus tard)",
+				mh_envoi_canal_nom(CANAUX[c].canal));
+		} else if (e != ENVOI_OK) {
 			mh_warn("notification d'alerte non délivrée par %s (nouvel essai au prochain cycle, l'autre canal "
 				"n'est pas retardé)",
 				mh_envoi_canal_nom(CANAUX[c].canal));
@@ -931,7 +971,7 @@ static int servir_proprietaires(mh_db *db, const mh_config *cfg, size_t c, char 
 			   "         CASE $1::text WHEN 'webhook' THEN u.webhook_url WHEN 'telegram' THEN u.telegram_chat_id\n"
 			   "              ELSE u.email END AS dest, COALESCE(a.resolved_at, a.opened_at) AS depuis\n"
 			   "    FROM alerts a JOIN bases b ON b.mountpoint = a.mountpoint JOIN users u ON u.id = b.owner_id\n"
-			   "   WHERE a.owner_notified_at IS NULL AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE "\n"
+			   "   WHERE a.owner_notified_at IS NULL AND a.level <> 'info' AND NOT u.disabled AND " SOURCES_PROPRIETAIRE "\n"
 			   "     AND NOT " RECENTE " AND (a.notified_at IS NOT NULL OR a.resolve_notified_at IS NULL)\n"
 			   "     AND " PROPRIETAIRES_AVERTIS " AND NOT (u.id = ANY($2::int8[]))\n"
 			   "     AND NOT " SERVI_P("$1::text") "),\n"
@@ -1055,9 +1095,10 @@ static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, boo
 			 " WHERE b.mountpoint = a.mountpoint AND u.id = b.owner_id AND a.owner_notified_at IS NULL"
 			 " AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE " AND " PROPRIETAIRES_AVERTIS
 			 " AND (u.telegram_chat_id IS NOT NULL OR u.webhook_url IS NOT NULL OR (u.email IS NOT NULL AND $2::boolean))"
-			 " AND (COALESCE(u.webhook_url, '') !~ '\\S' OR " SERVI_P("'webhook'") ")"
+			 /* Compte désactivé : rien ne part, et rien n'attend son retour. */
+			 " AND (u.disabled OR ((COALESCE(u.webhook_url, '') !~ '\\S' OR " SERVI_P("'webhook'") ")"
 			 " AND (NOT $1::boolean OR COALESCE(u.telegram_chat_id, '') !~ '\\S' OR " SERVI_P("'telegram'") ")"
-			 " AND (NOT $2::boolean OR COALESCE(u.email, '') NOT LIKE '%@%' OR " SERVI_P("'email'") ")",
+			 " AND (NOT $2::boolean OR COALESCE(u.email, '') NOT LIKE '%@%' OR " SERVI_P("'email'") ")))",
 			 2, pro, nullptr),
 		    &change, err, el) != 0)
 		return -1;
@@ -1374,6 +1415,27 @@ static int servir(mh_db *db, const mh_config *cfg, const bool *regle, size_t qui
 	return 0;
 }
 
+/* Le courriel aux administrateurs commence sur un hub qui tourne peut-être depuis longtemps : les alertes déjà
+ * tenues pour annoncées ne lui ont jamais été envoyées, leur fin ne doit pas l'être non plus. Une fois à
+ * l'arrivée du canal ; le repère s'efface quand le canal disparaît. */
+static int reprendre_courriel(mh_db *db, bool admin, char *err, size_t el)
+{
+	if (!admin)
+		return exec0(mh_q(db, "DELETE FROM settings WHERE key = 'alertes:courriel_reseau'", 0, nullptr, nullptr), err, el);
+	return exec0(mh_q(db,
+			  "WITH m AS (INSERT INTO settings (key, value, updated_at)"
+			  "            VALUES ('alertes:courriel_reseau', 'true'::jsonb, now()) ON CONFLICT (key) DO NOTHING"
+			  "            RETURNING 1),"
+			  " k AS (SELECT jsonb_object_agg('email:r:f:' || a.id || ':' || a.level, true) AS o FROM alerts a, m"
+			  "        WHERE a.notified_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'"
+			  "          AND NOT " SERVI("'email'", "r", "o") ")"
+			  " INSERT INTO settings (key, value, updated_at)"
+			  " SELECT '" CLE_SERVIS "', o, now() FROM k WHERE o IS NOT NULL"
+			  " ON CONFLICT (key) DO UPDATE SET value = settings.value || excluded.value, updated_at = now()",
+			  0, nullptr, nullptr),
+		     err, el);
+}
+
 int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 {
 	bool mail = cfg->smtp_url && cfg->smtp_from, tg = cfg->telegram_token && cfg->telegram_chat_id;
@@ -1387,6 +1449,8 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	}
 	const bool reseau[N_CANAUX] = {cfg->webhook_url != nullptr, tg, admin};
 	const bool proprietaires[N_CANAUX] = {true, cfg->telegram_token != nullptr, mail};
+	if (reprendre_courriel(db, admin, err, el) != 0)
+		return -1;
 	/* Regroupement impossible : les alertes partent une par une, comme avant. */
 	if (finir_instabilites(db, err, el) != 0 || retenir_doublons(db, err, el) != 0 ||
 	    regrouper(db, err, el) != 0)

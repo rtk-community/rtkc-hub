@@ -90,14 +90,14 @@ void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c)
 	} else if (!PQntuples(r)) {
 		mh_resp_json(c, 400, json_pack("{s:s}", "code", "email_unset"));
 	} else {
-		bool refus;
+		mh_mail_refus refus;
 		int rc = mh_mail_alerte(cfg, PQgetvalue(r, 0, 0), "Hub de RTK Community · Essai des alertes",
 					"Vous avez demandé cet essai depuis la page Alertes du hub. "
 					"Ce courriel confirme que le message vous est parvenu.", &refus);
 		if (rc == 0)
 			mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
 		else
-			mh_resp_json(c, 502, json_pack("{s:s}", "code", refus ? "smtp_auth" : "smtp_failed"));
+			mh_resp_json(c, 502, json_pack("{s:s}", "code", refus == MH_MAIL_REFUS_IDENTIFICATION ? "smtp_auth" : "smtp_failed"));
 	}
 	PQclear(r);
 }

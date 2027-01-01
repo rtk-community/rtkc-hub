@@ -65,6 +65,13 @@ def jouer(url, racine, hub, distribution, serveur):
         sql(f"UPDATE users SET email='{BOITE}' WHERE username='admin'")
         sql("INSERT INTO users (username,password_hash,email,role,disabled)"
             " VALUES ('ancien','x','ancien@reseau.invalid','admin',true)")
+        # Un hub sans webhook ni Telegram, avant le courriel : les alertes sont marquées « annoncées »
+        # sans avoir été envoyées à personne.
+        sql("INSERT INTO alerts (key,level,source,message,notified_at,opened_at,resolved_at) VALUES"
+            " ('essai:hier','warning','host','vieille panne',now()-interval '3 days',now()-interval '3 days',"
+            " now()-interval '2 days')")
+        sql("INSERT INTO alerts (key,level,source,message,notified_at,opened_at) VALUES"
+            " ('essai:encours','warning','host','panne jamais envoyée',now()-interval '1 day',now()-interval '1 day')")
     finally:
         arreter(h)
     h = lancer()
@@ -92,6 +99,17 @@ def jouer(url, racine, hub, distribution, serveur):
                  'lien reçu à l’adresse de Vigie')
     finally:
         arreter(h)
+
+    # Arrivée du courriel sur un hub déjà en service : aucun « résolu » pour une panne jamais envoyée.
+    avant = len(lettres())
+    distribuer()
+    sql("UPDATE alerts SET resolved_at=now() WHERE key='essai:encours'")
+    distribuer()
+    distribuer()
+    verifier(len(lettres()) == avant and
+             sql("SELECT count(*) FROM alerts WHERE key IN ('essai:hier','essai:encours')"
+                 " AND resolve_notified_at IS NULL") == '0',
+             'aucun « résolu » pour des pannes jamais envoyées par courriel, et elles sont closes')
 
     # La mesure porte uniquement sur les trois notifications produites ci-dessous.
     avant = len(lettres())
@@ -182,6 +200,49 @@ def jouer(url, racine, hub, distribution, serveur):
              sql("SELECT notified_at IS NOT NULL FROM alerts WHERE key='host:essai'") == 't',
              'seul le destinataire manquant est repris après redémarrage')
 
+
+    def vers(adresse, depuis):
+        return [corps for a, corps in lettres()[depuis:] if a == [f'<{adresse}>']]
+
+    def attente(motif):
+        return sql(f"SELECT count(*) FROM alerts WHERE message LIKE '{motif}%' AND notified_at IS NULL")
+
+    # Une adresse que le serveur de courriel refuse pour de bon ne bloque pas les autres alertes.
+    avant = len(lettres())
+    serveur.options['rcpt_refus'] = {'<ancien@reseau.invalid>': '550 boite inconnue\r\n'}
+    sql("INSERT INTO alerts (key,level,source,message) VALUES ('essai:r1','warning','host','refus un'),"
+        " ('essai:r2','warning','host','refus deux')")
+    for _ in range(3):
+        distribuer()
+    recus = vers(BOITE, avant)
+    verifier(len(recus) == 2 and attente('refus') == '0',
+             f'adresse refusée : les deux alertes partent aux autres, une fois ({len(recus)}, {attente("refus")})')
+    # Un destinataire indisponible pour un moment : les autres reçoivent tout, lui plus tard.
+    avant = len(lettres())
+    serveur.options['rcpt_refus'] = {'<ancien@reseau.invalid>': '450 plus tard\r\n'}
+    sql("INSERT INTO alerts (key,level,source,message) VALUES ('essai:t1','warning','host','tard un'),"
+        " ('essai:t2','warning','host','tard deux')")
+    for _ in range(4):
+        distribuer()
+    verifier(len(vers(BOITE, avant)) == 2 and attente('tard') == '2',
+             f'destinataire indisponible : les autres alertes ne l’attendent pas ({len(vers(BOITE, avant))})')
+    del serveur.options['rcpt_refus']
+    for _ in range(3):
+        distribuer()
+    verifier(len(vers('ancien@reseau.invalid', avant)) == 2 and len(vers(BOITE, avant)) == 2 and attente('tard') == '0',
+             'le destinataire revenu reçoit ses deux alertes, sans doublon chez les autres')
+
+    # Le propriétaire d'une base dont le compte est désactivé ne reçoit plus rien.
+    sql("INSERT INTO users (username,password_hash,email,role,disabled)"
+        " VALUES ('parti','x','parti@reseau.invalid','owner',true)")
+    sql("INSERT INTO bases (mountpoint,origin,state,country,owner_id)"
+        " SELECT 'PARTI','local','active','FRA',id FROM users WHERE username='parti'")
+    sql("INSERT INTO alerts (key,level,source,mountpoint,message)"
+        " VALUES ('base:essai:PARTI','warning','base','PARTI','compte fermé')")
+    avant = len(lettres())
+    distribuer()
+    distribuer()
+    verifier(vers('parti@reseau.invalid', avant) == [], 'aucun courriel à un compte désactivé')
 
     # Une reprise après une longue panne reste limitée à trois courriels par tour.
     avant = len(lettres())
