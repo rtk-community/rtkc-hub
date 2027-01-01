@@ -2,7 +2,7 @@
 //! propre au hub et un certificat serveur à durée courte, renouvelé automatiquement. La clé privée
 //! de l'AC ne quitte jamais le hub ; seul son certificat (public) est remis aux stations.
 //!
-//! Durcissement (revue du 1/11/2026) :
+//! Durcissement :
 //! - une seule source de vérité par élément, écrite d'un bloc : `ca-bundle.json` (certificat et clé
 //!   de l'AC, 0600) et `server-bundle.json` (certificat, clé, adresses, empreinte de l'AC, 0600) ;
 //!   `ca.pem` n'est qu'une copie publique, réécrite à chaque démarrage depuis le lot ;

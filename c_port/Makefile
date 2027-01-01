@@ -319,7 +319,7 @@ clean:
 	rm -rf build build-asan build-vg build-normes build-fuzz
 
 # Version de Rust des références de la Station (oracles et Station Rust des bancs) : celle que
-# fixe le rust-toolchain.toml du dépôt Station (décision du propriétaire du 08/12/2026), lu ici
+# fixe le rust-toolchain.toml du dépôt Station, lu ici
 # pour n'avoir qu'une source. Dans ce dépôt : scripts/separation-station/depot/ ; dans le dépôt
 # Station exporté : sa racine. Une partie de la parité dépend de la bibliothèque standard de Rust
 # (tables Unicode de st_unicode et st_debug_str, read_to_end/io::copy de smj_mu_rte) : construits

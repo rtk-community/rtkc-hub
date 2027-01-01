@@ -152,7 +152,7 @@ def tls(port, name, payload):
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     # Client depuis 127.0.0.2 : distinct de l'adresse du frontal lui-même (127.0.0.1), sinon une
-    # adresse perdue en route passerait inaperçue (audit du 8/11).
+    # adresse perdue en route passerait inaperçue.
     with socket.create_connection(("127.0.0.1", port), timeout=5, source_address=(CLIENT, 0)) as raw:
         with ctx.wrap_socket(raw, server_hostname=name) as s:
             peer = s.getpeercert(binary_form=True)

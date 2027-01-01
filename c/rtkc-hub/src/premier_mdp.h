@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Mot de passe généré du compte « admin » au premier démarrage (propre au hub C ; audit de
- * conservation, écart G3, décision D5 du propriétaire du 08/12/2026) : il est écrit dans un
+ * conservation, écart G3) : il est écrit dans un
  * fichier privé (0600, propriétaire : le compte du service), jamais sur la sortie d'erreur ni dans
  * le journal, et ce fichier est effacé à la première connexion réussie du compte « admin ».
  */

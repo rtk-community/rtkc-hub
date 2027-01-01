@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Météo GNSS, fonction 1 (décision du propriétaire du 14/12/2026) : export SINEX-TRO des délais
+# Météo GNSS, fonction 1 : export SINEX-TRO des délais
 # troposphériques des bases, PROPRE AU HUB C, éteint par défaut. Inclus à la fin du Makefile :
 # sources ajoutées au hub, essais ajoutés à check, valgrind, fuzz et normes.
 TRO_PUR = src/tro.c

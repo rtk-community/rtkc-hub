@@ -19,14 +19,14 @@ name: Preuves du port C23 (bout en bout)
 #   - « appairage » (mêmes jours que « chaînes », dans une tâche à part) : l'appairage et la première
 #     diffusion d'une vraie Station (make essai-appairage-station) ;
 #   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
-#     workflow_dispatch : décision du propriétaire du 29/11/2026), tout en C : la Station seule, la Station
+#     workflow_dispatch), tout en C : la Station seule, la Station
 #     et le rover avec le hub (appairage, télémétrie, mise à jour, passerelle), la chaîne des corrections
 #     avec la station virtuelle, et le hub complet avec le vrai caster. Un échec y est un défaut à corriger.
 #     Ces bancs durent : ils ne partent pas à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
 #   - « relevés » (mêmes conditions que « chaînes ») : calculs et services GNSS du hub C contre des réponses
 #     enregistrées, sous valgrind ; ce qui n'y est pas est dit au-dessus de la tâche.
 #
-# PostgreSQL 19 (décision du propriétaire) vient d'apt.postgresql.org, clé vérifiée par son empreinte.
+# PostgreSQL 19 vient d'apt.postgresql.org, clé vérifiée par son empreinte.
 
 on:
   pull_request:
@@ -55,7 +55,7 @@ on:
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
   # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement les tâches « appairage », « chaînes » et « relevés ».
-  # Chaque jour (03 h 17 UTC) : seulement la tâche « banc » (décision du propriétaire du 14/12/2026).
+  # Chaque jour (03 h 17 UTC) : seulement la tâche « banc ».
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
@@ -295,7 +295,7 @@ jobs:
   # les relevés du Rust figés dans c/rtkc-hub/tests/reference-rust/banc (libfaketime remet
   # chaque scénario à l'heure de l'enregistrement) : plus de hub Rust à construire. Ajouté le
   # 14/12/2026 : 34 écarts dans 16 scénarios étaient sur main depuis la mise à jour de lettre
-  # (10/12/2026) sans que rien ne le signale, aucune CI ne lançant le banc. Il dure (70 min pour 133 scénarios sur
+  #  sans que rien ne le signale, aucune CI ne lançant le banc. Il dure (70 min pour 133 scénarios sur
   # une machine de 4 cœurs) : chaque jour si main a changé depuis la veille, et à la main
   # (workflow_dispatch), jamais à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
   banc:

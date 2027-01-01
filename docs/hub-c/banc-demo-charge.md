@@ -80,7 +80,7 @@ pas un seuil après coup.
 - un téléphone (seulement 1440 × 900) ;
 - plusieurs lecteurs en même temps.
 
-## 4. Résultats (21/12/2026)
+## 4. Résultats
 
 Mesures prises sur la machine du banc (4 cœurs, 16 Go), une seule fois par taille, avec
 `make banc-demo-charge TAILLES="12,20 10000,100000"`. Le passage « avant » a été relancé une fois :

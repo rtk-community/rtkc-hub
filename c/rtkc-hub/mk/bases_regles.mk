@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Règles automatiques des bases (décision D7 du propriétaire du 16/12/2026 ; page Vigie Bases ›
+# Règles automatiques des bases (page Vigie Bases ›
 # Modération), PROPRES AU HUB C : cœur pur (src/bases_regles.c) et routes du back-office
 # (src/routes_bases_regles.c ; migration 0164). Le respect par mh-poller (règle « muette »,
 # poller.c), la surveillance (« position déplacée », watch_db.c), le VBS et Ginan (« base mobile »,

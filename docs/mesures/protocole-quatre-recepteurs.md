@@ -17,8 +17,7 @@ protocole, sans modification entre le réglage et l'épreuve.
 
 ## 2. Données
 
-- Flux : **STN, STN2 et STN3** de crtk.net, en lecture seule (décision du propriétaire du
-  15/12/2026). **STN4 n'est jamais lu ni branché.** Aucun autre point de montage.
+- Flux : **STN, STN2 et STN3** de crtk.net, en lecture seule. **STN4 n'est jamais lu ni branché.** Aucun autre point de montage.
 - Au plus 3 connexions à la fois (une par flux), client NTRIP générique, arrêt au premier refus
   des exploitants ; source citée « Centipede-RTK ».
 - Les fichiers restent **hors de tout dépôt** (par exemple `~/mesures-hors-depot/`) ; seuls les

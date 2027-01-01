@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / 'veille-hub.py'
@@ -423,6 +424,84 @@ class VeilleurExterieur(unittest.TestCase):
                 Path(f'{faux}.envois').write_text('')
                 subprocess.run(['sh', '-c', ligne], env={'PATH': f'{d}:{os.environ["PATH"]}'}, timeout=30)
                 self.assertEqual(len(Path(f'{faux}.envois').read_text().splitlines()), envois, corps)
+
+
+class RetourReseau(unittest.TestCase):
+    def setUp(self):
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        self.racine = Path(self.dossier.name)
+        (self.racine / 'docker-compose.yml').touch()
+        self.etat = {'Status': 'exited', 'Error': 'failed to bind host port 192.0.2.29:80/tcp: cannot assign requested address'}
+        self.ports = {'8080/tcp': [{'HostIp': '127.0.0.1'}, {'HostIp': '192.0.2.29'}],
+                      '8443/tcp': [{'HostIp': '192.0.2.30'}]}
+        self.locales = ['127.0.0.1', '192.0.2.29', '192.0.2.30']
+        self.ids = 'a' * 64
+        self.actions = []
+        self.boucle = True
+
+    def lancer(self, commande, **kw):
+        self.assertEqual(kw['cwd'], self.racine)
+        self.assertGreater(kw['timeout'], 0)
+        if commande == ['docker', 'compose', 'ps', '-aq', 'backoffice']:
+            retour = self.ids
+        elif commande[:2] == ['docker', 'inspect']:
+            retour = json.dumps(self.etat) + '\n' + json.dumps(self.ports)
+        elif commande == ['ip', '-j', 'route', 'get', '127.0.0.3']:
+            retour = json.dumps([{'type': 'local' if self.boucle else 'unicast', 'dst': '127.0.0.3'}])
+        elif commande == ['ip', '-j', 'address', 'show']:
+            retour = json.dumps([{'addr_info': [{'local': ip} for ip in self.locales]}])
+        else:
+            self.actions.append(commande)
+            retour = ''
+        return subprocess.CompletedProcess(commande, 0, stdout=retour)
+
+    def passage(self, age=200, maj=False):
+        with mock.patch.object(subprocess, 'run', side_effect=self.lancer), \
+             mock.patch.object(veille, 'maj_en_cours', return_value=maj), \
+             mock.patch.object(veille, 'dire') as message:
+            veille.reprendre_reseau(self.racine, age)
+        return ' '.join(x.args[0] for x in message.call_args_list)
+
+    def test_retour_de_la_derniere_adresse(self):
+        self.locales.pop()
+        self.assertIn('HUB_TLS_PUBLISH_TUNNEL', self.passage())
+        self.assertEqual([], self.actions)
+        self.locales.append('192.0.2.30')
+        self.passage()
+        self.assertEqual([['docker', 'start', 'a' * 64]], self.actions)
+
+    def test_boucle_locale_sans_alias_explicite(self):
+        self.ports['8443/tcp'].append({'HostIp': '127.0.0.3'})
+        self.boucle = False
+        self.passage()
+        self.assertEqual([], self.actions)
+        self.boucle = True
+        self.passage()
+        self.assertEqual([['docker', 'start', 'a' * 64]], self.actions)
+
+    def test_adresse_changee(self):
+        self.locales[1] = '192.0.2.42'
+        message = self.passage()
+        self.assertIn('HUB_LAN_ADDR', message)
+        self.assertIn('docker compose up -d --no-deps backoffice', message)
+        self.assertEqual([], self.actions)
+
+    def test_ne_relance_pas_un_arret_ou_un_autre_defaut(self):
+        self.passage(maj=True)
+        self.passage(age=3600)
+        self.etat['Status'] = 'running'
+        self.passage()
+        self.etat['Status'] = 'exited'
+        for erreur in ('', 'port is already allocated', 'cannot assign requested address'):
+            self.etat['Error'] = erreur
+            self.passage()
+        self.assertEqual([], self.actions)
+
+    def test_docker_indisponible(self):
+        with mock.patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('docker', 5)):
+            veille.reprendre_reseau(self.racine, 200)
+        self.assertEqual([], self.actions)
 
 
 class Installation(unittest.TestCase):
