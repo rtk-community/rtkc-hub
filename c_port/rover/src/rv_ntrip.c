@@ -665,7 +665,7 @@ typedef struct {
     struct event *gga_timer;
     rv_sub *epoch_sub;
     gc_framer framer;
-    int64_t since_mono, next_gga_mono;
+    int64_t since_mono;
     char *gga;
     bool waiting, framer_on;
 } corr_t;
@@ -681,6 +681,7 @@ static void corr_retry(evutil_socket_t fd, short what, void *arg)
 
 static void corr_after(corr_t *k, rv_cause cause)
 {
+    if (k->gga_timer) event_del(k->gga_timer);
     rv_decision d = rv_backoff_next(&k->backoff, cause, rv_jitter());
     rv_corr_status *cs = &k->s->corr;
     cs->state = state_of(cause);
@@ -727,7 +728,14 @@ static void corr_connected(void *arg)
     rv_log(RV_INFO, "rover_core::corrections", "ntrip %s : connecté", k->mount);
     gc_framer_init(&k->framer);
     k->framer_on = true;
-    k->next_gga_mono = rv_mono_ms() + k->gga_interval_ms;
+    if (k->send_gga) {
+        if (!k->gga_timer)
+            k->gga_timer = event_new(k->s->base, -1, EV_PERSIST, corr_gga_tick, k);
+        const struct timeval tv = {(time_t)(k->gga_interval_ms / 1000),
+                                   (suseconds_t)((k->gga_interval_ms % 1000) * 1000)};
+        if (!k->gga_timer || event_add(k->gga_timer, &tv) != 0)
+            rv_log(RV_ERROR, "rover_core::corrections", "ntrip %s : impossible de programmer l'envoi des GGA", k->mount);
+    }
 }
 
 static void corr_data(void *arg, const uint8_t *p, size_t n)
@@ -777,18 +785,6 @@ static void corr_data(void *arg, const uint8_t *p, size_t n)
         cs->base_ecef[0] = base.x;
         cs->base_ecef[1] = base.y;
         cs->base_ecef[2] = base.z;
-    }
-    if (k->send_gga && rv_mono_ms() >= k->next_gga_mono) {
-        k->next_gga_mono = rv_mono_ms() + k->gga_interval_ms;
-        ge_ds g = {0};
-        if (rv_shared_caster_gga(s, &g)) {
-            ge_sv t = ge_sv_trim_end((ge_sv){g.s, g.len});
-            ntc_send_raw(k->c, t.p, t.n);
-            ntc_send_raw(k->c, "\r\n", 2);
-            cs->gga_sent++;
-            cs->last_gga_ms = (rv_oi){true, rv_now_ms()};
-        }
-        ge_ds_free(&g);
     }
 }
 
@@ -880,7 +876,15 @@ static void corr_gga_tick(evutil_socket_t fd, short what, void *arg)
 {
     (void)fd;
     (void)what;
-    (void)arg;
+    corr_t *k = arg;
+    if (!k->send_gga || !k->c) return;
+    /* NEAR peut attendre une position alors que sa connexion ne livre encore aucun RTCM. */
+    ge_ds g = {0};
+    if (rv_shared_caster_gga(k->s, &g) && bufferevent_write(k->c->bev, g.s, g.len) == 0) {
+        k->s->corr.gga_sent++;
+        k->s->corr.last_gga_ms = (rv_oi){true, rv_now_ms()};
+    }
+    ge_ds_free(&g);
 }
 
 static void corr_dtor(void *p)
@@ -908,7 +912,6 @@ void rv_corrections_start(rv_shared *s, rv_endpoint ep, const char *mount, uint8
     k->relay = relay;
     k->gga_interval_ms = (int64_t)gga_interval_s * 1000;
     k->wait_position_s = wait_position_s;
-    (void)corr_gga_tick;
     rv_reg(k, corr_dtor);
     corr_loop(k);
 }
