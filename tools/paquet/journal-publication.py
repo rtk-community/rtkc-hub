@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Journal de publication d'une version (décision du propriétaire du 19/12/2026 : « faire un journal
-de publication après chaque déploiement de nouvelle mise à jour ») et entrée du canal des mises à jour.
+"""Journal de publication d'une version
+ et entrée du canal des mises à jour.
 
     python3 -I tools/paquet/journal-publication.py notes hub|station X.Y.Z [--journal CHANGELOG.md] [--tout]
     python3 -I tools/paquet/journal-publication.py canal hub|station X.Y.Z --cible CIBLE \\

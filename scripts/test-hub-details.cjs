@@ -89,7 +89,7 @@ const contrast = (page, sel) => page.$eval(sel, (el) => {
       assert(await contrast(page, '#essai-bp') >= 4.5, 'contraste du bouton principal au survol'); checks++;
       await page.$eval('#essai-bp', (e) => e.parentElement.remove());
       await page.mouse.move(0, 0);
-      // Animations (décision du 08/12/2026). Un grand chiffre qui change s'éclaire ; le même chiffre, non.
+      // Animations. Un grand chiffre qui change s'éclaire ; le même chiffre, non.
       const chg = await page.evaluate(() => {
         const box = document.createElement('div'); document.querySelector('#view').append(box);
         const tile = (v) => html`<div class="tile"><div class="val">${v}</div></div><p><input></p>`;

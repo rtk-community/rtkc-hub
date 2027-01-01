@@ -339,7 +339,7 @@ pub const NETWORK_WINDOW_MIN: i32 = 30;
 pub const PAIR_TOLERANCE_S: f64 = 0.02;
 
 // ------------------------------------------------------------------------------------------
-// Mouvement rapide (comme le « Rapid Motion Engine » de Trimble Pivot) : chaque liaison suit ses
+// Mouvement rapide : chaque liaison suit ses
 // solutions fixées seconde par seconde (`gnss_engine::motion::Track`, même règle que la Station :
 // trois solutions d'affilée à plus de 3 cm de la minute précédente). Le coupable est déduit des
 // liaisons qui voient le même mouvement : la base, vue depuis deux références ; la référence, vue

@@ -43,7 +43,7 @@ crates/hub/static/geo/** -text
 # de ligne, pour rester identique au commit nommé par caster/EXPORT (contrôle d'empreintes).
 caster/** -text -eol
 
-# Statistiques de langages de GitHub (Linguist), copie publiée seulement (demande du propriétaire du 14/12/2026) :
+# Statistiques de langages de GitHub (Linguist), copie publiée seulement :
 # les oracles d'essai Rust et la copie de la Station (crates/station*, gardée pour les essais de
 # liaison Station-hub, dépôt propre : rtkc-station) ne sont jamais livrés par le hub ; ils restent
 # dans le dépôt, lus et essayés comme avant. Le hub Rust (crates/hub…), encore en service, compte.

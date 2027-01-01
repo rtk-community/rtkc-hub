@@ -277,7 +277,7 @@ static void serve(mh_ctx *c, size_t f, const char *mime, const char *cache)
 		mh_resp_header(&c->resp, "cache-control", cache);
 }
 
-/* GET / : l'interface Vigie (décision du 17/12/2026, recette de l'interface ; ÉCART VOULU avec le
+/* GET / : l'interface Vigie (recette de l'interface ; ÉCART VOULU avec le
  * Rust, qui sert l'ancien back-office index.html). Renvoi vers /vigie/accueil.html, qui mène à la
  * page de connexion Vigie sans session ; l'ancre d'une ancienne adresse (« /#/bases ») est gardée
  * par le navigateur et la coquille Vigie ouvre la page correspondante. index.html reste lu au
@@ -447,7 +447,7 @@ void mh_h_c_seul_geo(mh_ctx *c)
 
 /* GET /vie-privee (privacy::page) : la page Vigie des utilisateurs si elle est allumée, sinon 404
  * avec la page « fonction éteinte » (routes_publiques.h). L'ancienne page (privacy.rs) n'est plus
- * servie (décision du 16/12/2026). */
+ * servie. */
 void mh_h_privacy_page(mh_ctx *c)
 {
 	mh_publiques_vie_privee(c);

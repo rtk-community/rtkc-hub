@@ -83,7 +83,7 @@ static void essais_lecture(void)
 
 	/* Refus : le fichier entier est refusé, rien n'est pris à moitié. */
 	CHECK(refuse("inconnue=1\n"));
-	/* Plafond de 182 jours, borne stricte (décision D1 du 08/12/2026) : 183 est refusé. */
+	/* Plafond de 182 jours, borne stricte : 183 est refusé. */
 	CHECK(refuse("conservation_jours=183\n"));
 	CHECK(refuse("conservation_jours=184\n"));
 	CHECK(refuse("actif=oui\nconservation_jours=183\n"));

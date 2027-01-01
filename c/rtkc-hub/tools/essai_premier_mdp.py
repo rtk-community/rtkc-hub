@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Mot de passe généré au premier démarrage du hub C, de bout en bout (audit de conservation,
-écart G3, décision D5 du propriétaire du 08/12/2026).
+écart G3).
 
 Le hub C démarre sur une base VIDE, sans ADMIN_PASSWORD, sur 127.0.0.1. On vérifie que :
 

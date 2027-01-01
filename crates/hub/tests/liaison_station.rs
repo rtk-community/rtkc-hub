@@ -2459,7 +2459,7 @@ async fn base_tout_juste_reliee_sans_flux_analyse_la_station_se_dit_reliee() {
     b.stop().await;
 }
 
-/// Appairage d'une nouvelle base sans humain (demande du 11/11/2026) : validation automatique
+/// Appairage d'une nouvelle base sans humain : validation automatique
 /// désactivée par défaut ; active, elle accepte une nouvelle base qui tient tous les critères,
 /// laisse les autres à l'administrateur avec le critère manqué, journalise, alerte, et s'annule.
 /// La Station lit l'état en clair (`message`, `decided_by`, `reason`).

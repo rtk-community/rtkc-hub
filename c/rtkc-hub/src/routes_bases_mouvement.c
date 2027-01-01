@@ -2,14 +2,14 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Mouvement des bases, PROPRE AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le hub Rust répond
- * 404). Décision D7 du propriétaire du 16/12/2026 ; protocole gelé
+ * 404). Protocole gelé
  * docs/hub-c/mouvement-bases-protocole.md.
  *
  *   GET /api/v1/bases-motion[?mountpoint=CODE]   tout compte connecté (un propriétaire : ses bases)
  *
  * Source : positions journalières des bases (base_position_daily : médiane par base et par jour UTC
  * terminé, 12 lignes au moins, résumée de base_ppp par la purge horaire, gardée de 120 à 3 650
- * jours, 1 095 par défaut ; décision du propriétaire du 16/12/2026), complétées par les jours de
+ * jours, 1 095 par défaut), complétées par les jours de
  * base_ppp pas encore résumés, chacun une seule fois. Rien n'est écrit ici. Le calcul (mouvement.h) porte sur toutes les bases non archivées (les voisines d'une base
  * peuvent appartenir à d'autres) ; il est gardé en mémoire une heure au plus, et refait dès que le
  * jour UTC, la liste des bases, leur situation ou les positions journalières résumées changent. Plaque : pays de la position médiane

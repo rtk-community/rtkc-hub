@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Demande de nouvelle moyenne par la Station, PROPRE AU HUB C (décision du propriétaire du
- * 17/12/2026, contrat docs/contrat-api/23-demande-moyenne.md) : lecture du corps envoyé par la
+ * Demande de nouvelle moyenne par la Station, PROPRE AU HUB C (contrat
+ * docs/contrat-api/23-demande-moyenne.md) : lecture du corps envoyé par la
  * Station, textes saisis, débit, droits de l'opérateur. Fonctions pures (fuzzées,
  * fuzz/fuzz_demande_moyenne.c) ; les routes sont dans routes_demande_moyenne.c.
  */

@@ -522,7 +522,7 @@ json_t *mh_host_suggest(const json_t *last, const json_t *state, bool avg_row, c
 	return v;
 }
 
-/* Champs du relevé propres à l'agent du hub C (commit 1ae526d92, décision du 16/12/2026) :
+/* Champs du relevé propres à l'agent du hub C (commit 1ae526d92) :
  * data.clock, data.containers[].image_version, data.storage.disks[].transport. Règle du hub C : un
  * champ propre au C ne sort qu'avec un paramètre de requête, ici « detail=c » ; sans lui, la
  * réponse garde la forme de celle du hub Rust. Le paramètre est lu à la main (le Rust n'avait pas

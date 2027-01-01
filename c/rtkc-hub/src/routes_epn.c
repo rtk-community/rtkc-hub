@@ -3,7 +3,7 @@
 /*
  * Météo GNSS, fonction 2 : contrôle croisé des délais troposphériques d'une base avec une
  * station de référence voisine de l'EPN, PROPRE AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ;
- * le hub Rust répond 404). Décision du propriétaire du 14/12/2026 ; calcul : tro_epn.h.
+ * le hub Rust répond 404). Calcul : tro_epn.h.
  *
  * ÉTEINT PAR DÉFAUT, aucun téléchargement tant qu'un administrateur ne l'a pas allumé ET n'a pas
  * donné l'adresse des produits (modèle réglable, aucune adresse écrite dans le code) :

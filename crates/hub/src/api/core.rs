@@ -134,7 +134,7 @@ pub async fn login(
         new_admin_address(&st, id, &b.username, &ip).await;
     }
     // Jeton JWT de 12 h pour les scripts (en-tête Authorization), et session du navigateur par
-    // cookie, valable jusqu'à « Se déconnecter » (décision du propriétaire, 12/11/2026).
+    // cookie, valable jusqu'à « Se déconnecter ».
     let token = auth::issue_session_token(&st.cfg.jwt_secret, id, &b.username, role, 12, gen)?;
     let agent = headers
         .get(header::USER_AGENT)
@@ -713,7 +713,7 @@ async fn ws_loop(
 }
 
 /// `GET /.well-known/rtkc-hub` (public, HTTP et HTTPS) : ce qu'une Station du réseau local
-/// a besoin pour se relier sans connaître le port (11/11) : nom affiché et adresse HTTPS
+/// a besoin pour se relier sans connaître le port : nom affiché et adresse HTTPS
 /// d'appairage (port des stations). Rien de secret ; l'appairage vérifie ensuite le certificat et
 /// le code comparé par un humain.
 pub async fn well_known(State(st): State<AppState>) -> impl IntoResponse {
@@ -914,7 +914,7 @@ pub async fn rover_sw() -> axum::response::Response {
     )
 }
 
-/// Bibliothèque de carte Leaflet, embarquée dans le hub (décision du propriétaire, 10/11/2026) : la
+/// Bibliothèque de carte Leaflet, embarquée dans le hub : la
 /// page Carte ne télécharge plus rien sur un CDN. Fichiers de la version publiée, non modifiés
 /// (`crates/hub/static/vendor/leaflet/`, licence BSD à deux clauses dans `LICENSE`). L'adresse porte
 /// la version (`?v=`) : le navigateur peut les garder une semaine.

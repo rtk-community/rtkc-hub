@@ -3,8 +3,7 @@
 > **Le hub ne va pas sur un Raspberry Pi** : il s'installe sur un serveur ou un PC. Configuration conseillée :
 > [README, configuration de la machine](../../README.md#configuration-de-la-machine).
 
-> **Mise à jour du 6/11 : tout le calcul est centralisé sur le hub.** Décision du propriétaire
-> (« centralise tout dans le hub et dimensionner le VPS ») : le SSR régional (Ginan), le PPP et
+> **Tout le calcul est centralisé sur le hub** : le SSR régional (Ginan), le PPP et
 > le contrôle des bases tournent sur le serveur du hub, un VPS x86 qui sert toute la région.
 > Plus de carte de 16 Go dans les bases, plus de machine Ginan à la maison. **Une base, même
 > la base SSR à deux récepteurs, tient sur une carte de 1 à 2 Go** (station mesurée : moins de 5 %

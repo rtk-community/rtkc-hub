@@ -335,7 +335,7 @@ const BASES = [
   await main(p).locator('h1').waitFor();
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 360, 'téléphone : rien ne déborde à 360 px');
   ok(await carte(p, 'Bases muettes').locator('table').count() === 0, 'téléphone : bases muettes en liste (maquette téléphone)');
-  // Appairages : la colonne du nom (Station) garde une largeur lisible (recette du 17/12 : écrasée).
+  // Appairages : la colonne du nom (Station) garde une largeur lisible (écrasée).
   const largeurs = await carte(p, 'Appairages en attente').evaluate((c) =>
     [...c.querySelectorAll('div[style*="border-top"] > div')].map((d) => Math.round(d.getBoundingClientRect().width)));
   ok(largeurs.length === 2 && largeurs.every((w) => w >= 100), 'téléphone : colonne du nom des appairages lisible (' + largeurs.join(', ') + ' px, 100 au moins : largeur de la maquette téléphone)');
