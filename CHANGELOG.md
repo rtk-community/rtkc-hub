@@ -6,6 +6,8 @@
 - Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
 
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
+- Caster. Le journal conserve l’annonce du premier paquet et résume ensuite la diffusion une fois par minute. Si la sortie se bloque, les corrections continuent et le journal signale le nombre de lignes perdues à la reprise.
+
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).

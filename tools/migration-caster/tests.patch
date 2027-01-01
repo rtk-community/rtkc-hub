@@ -810,17 +810,36 @@ index fe636f3..db3b8ad 100644
 @@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_sans_fautes);
 diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
-index 29e5118..53b2b8f 100644
+index 29e5118..d873185 100644
 --- a/docs/contrats/journaux.md
 +++ b/docs/contrats/journaux.md
-@@ -185,0 +186 @@ Niveau INFO sauf mention. Les lignes de démarrage et d'arrêt sont aussi celles
+@@ -24,0 +25,15 @@ par une sonde. Code : `src/journal/journal.c` ; textes dans `src/ntrip/`.
++En service, les trois journaux utilisent une file commune de 16 384 lignes pour les fichiers.
++Le texte occupe au plus 4 Mio, quelle que soit la longueur des lignes. Cette réserve couvre
++les 1 500 connexions initiales du scénario de continuité, même si le fil d'écriture n'a
++pas encore repris. Une ligne qui ne tient pas est refusée en entier.
++Le fil d’écriture conserve la destination de chaque ligne si les fichiers changent entre-temps.
++Un tube nommé est ouvert en mode non bloquant. Quand la sortie refuse une ligne ou que la
++file est pleine, la diffusion continue. Le journal général annonce le nombre de lignes perdues
++dès qu’il peut de nouveau écrire. Il réessaie aussi chaque minute sans ajouter ses propres
++échecs au total. Ce compteur est en mémoire et disparaît à l’arrêt.
++
++La ligne « RTCM: minute » totalise les paquets reçus quand au moins un rover était abonné et
++les remises aux files de sortie des rovers après filtrage. Une remise peut contenir des
++fragments regroupés. Elle ne prouve pas une réception par le rover. Le résumé inclut les
++bases parties pendant la minute. Il est absent quand les deux compteurs valent zéro.
++
+@@ -181 +196 @@ Niveau INFO sauf mention. Les lignes de démarrage et d'arrêt sont aussi celles
+-| paquets relayés | `RTCM: 1 packets sent, current one to 1 subscribers for BASE1` au 1ᵉʳ paquet de la base puis tous les 100, **seulement s'il y a au moins un abonné** (le paquet compte même sans abonné) | banc 08 ; p20 |
++| paquets relayés | `RTCM: 1 packets sent, current one to 1 subscribers for BASE1` au premier paquet de la base s’il y a au moins un abonné. Le résumé commun de la minute remplace la répétition tous les 100 paquets | banc 08 ; p20 |
+@@ -185,0 +201 @@ Niveau INFO sauf mention. Les lignes de démarrage et d'arrêt sont aussi celles
 +| VBS : places limitées (ligne propre à ce caster, INFO, une par minute au plus, sans adresse, compte ni position ; `ntrip.md` § 6.2) | `VBS: places limited, 3 request(s) refused since the last line, 16 connection(s) open` | — |
-@@ -360,2 +361,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
+@@ -360,2 +376,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
 -35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. Aucune autre
 -ligne, aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
 +35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. En dehors des
 +lignes VBS, aucune autre ligne ni aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
-@@ -366,2 +367,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+@@ -366,2 +382,43 @@
 -03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
 -VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
 +28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
@@ -866,7 +885,7 @@ index 29e5118..53b2b8f 100644
 +  ligne ne reste jamais plus longtemps que ce qui était promis quand elle a été écrite.
 +- Disque plein : une ligne qui ne tient pas est perdue, le caster continue. Fichier effacé ou remplacé
 +  pendant la marche : un autre s'ouvre dans la minute ; un lien est effacé, jamais suivi.
-@@ -374,4 +416,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
+@@ -374,4 +431,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
 -packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Gardées telles quelles pour
 -que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO, effacement après 6
 -mois : § 6 et § 6.1). Les retirer ou les arrondir serait un écart voulu au banc 10, avec un nouvel

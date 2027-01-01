@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
 
+from collections import Counter
 import json
 import os
 import re
@@ -919,8 +920,19 @@ def horloge_en_avance(travail, proc):
             rovers[-1].sendall(f"GET /NEAR HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\nNtrip-GGA: {gga}\r\n\r\n".encode())
         for prise in rovers:
             assert prise.recv(4096).startswith(b"HTTP/1.1 200 OK")
-        pire, avant = 0, len(trajet(travail))
+        # Les 1 500 réponses HTTP sont déjà arrivées. Le journal est écrit par un
+        # autre fil. Vérifier son rattrapage avant la première époque, sans mélanger
+        # cette attente au temps de calcul ni tolérer la moindre perte de ligne.
+        fin = time.monotonic() + 1
+        premiers = trajet(travail)
+        while len(premiers) < NB_ROVERS and time.monotonic() < fin:
+            time.sleep(0.01)
+            premiers = trajet(travail)
+        pire, avant = 0, len(premiers)
         s.verifie(avant == NB_ROVERS, "réseau de 300 bases : tous les rovers servis")
+        s.verifie(Counter(premiers) == Counter(f"R{i % NB_BASES}" for i in range(NB_ROVERS)),
+                  "cinq rovers par base, sans doublon ni oubli")
+        s.verifie(" lines lost" not in s.journal(travail), "aucune perte à l'ouverture des connexions")
         for i in range(24):
             debut, depart = time.monotonic(), calcul(proc)
             for k, prise in enumerate(sources):

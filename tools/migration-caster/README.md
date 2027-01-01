@@ -41,6 +41,17 @@ Le script `preparer.sh` reçoit le dossier source, un dossier de destination vid
 
 Lancer `sh tools/migration-caster/essai.sh` pour contrôler la préparation, le refus d’une source déjà modifiée, les essais unitaires de tous les fichiers changés par `tests.patch` (la liste en est tirée : rien à ajouter ici), le schéma, la reprise, le service entier du caster adapté, puis tous les scénarios NEAR, MSM, VBS et d’accès (limites de connexions, bannissements) de ce dossier (environ six minutes). La chaîne `scripts/essai-caster-c23.sh` inclut ces contrôles. Les essais prennent le premier bloc de 800 ports libre à partir de 25600, et le gardent jusqu’à la fin ; `CASTER_ESSAI_PORT` impose le premier port. Un port déjà pris par un autre programme arrête le scénario avec un message qui le nomme. Pour ne rejouer que certains scénarios, `python3 -I tools/migration-caster/essai_continuite.py DOSSIER_PRÉPARÉ NOM…`, après `make build/test/caster` dans ce dossier. Les essais de la copie épinglée restent indépendants.
 
+### Journal pendant la diffusion
+
+Le premier paquet d’une base suivie reste visible. Une synthèse par minute pour tout le
+caster remplace ensuite les annonces tous les cent paquets. Elle compte séparément les
+paquets ayant des abonnés et les remises aux files des rovers après filtrage.
+
+Le test `essai_journal.py` remplit un tube sans bloquer la réception des corrections,
+vérifie la reprise et recompte les lignes perdues. Le programme `essai_file.c` immobilise
+une écriture de fichier, remplit séparément les 4 Mio et les 16 384 places, puis vérifie la destination après
+réouverture et l’annonce des 17 refus. Les deux essais font partie de `essai.sh`.
+
 ## Mise à jour
 
 Lors d’une nouvelle version du composant, vérifier d’abord si les changements sont déjà intégrés. Pour ceux qui restent nécessaires, les reporter dans un dossier de travail distinct de la copie épinglée et relire le résultat. Les correctifs correspondent aux différences Git sans contexte (`git diff --relative=caster -U0`), séparées entre `src` et `tests`. Pour chaque jeu, calculer les empreintes SHA-256 des fichiers concernés, chemins relatifs à la racine du composant, avant et après modification. Respecter les fins de ligne LF. Mettre à jour ensemble les correctifs et les empreintes, puis rejouer les essais sur les deux versions.

@@ -785,6 +785,10 @@ def journaux_reduits(travail, proc):
 
     recharger("log_detail_file: detail.log\n")
     s.verifie(detail.stat().st_mode & 0o777 == 0o600, "journal détaillé : réservé au compte du caster")
+    # Le rechargement confirme le nouveau réglage, pas le passage du fil
+    # d'écriture. Exiger la ligne de l'appareil déjà présent avant tout nouvel accès.
+    s.verifie(s.attendre_journal(travail, "client 203.0.113.77", delai=1, nom="detail.log"),
+              "l'adresse déjà connue doit être inscrite")
     s.verifie(re.search(r"connection \d+: client 203\.0\.113\.77", detail.read_text()), "détail : appareil déjà connecté")
     d = mobile("NEAR", 46.4567891, "192.0.2.44")
     s.verifie(s.attendre_journal(travail, "dist_table from (46.456", nom="detail.log"), "détail : position exacte")
@@ -798,6 +802,8 @@ def journaux_reduits(travail, proc):
     time.sleep(10.5)  # un choix toutes les dix secondes au plus
     e.sendall(s.gga_vbs(47.1234567, 4.8765432))
     s.verifie(s.attendre_journal(travail, "VBS: leaving (nearest base out of window)"), "sortie du VBS : sans distance")
+    s.verifie(s.attendre_journal(travail, "VBS: leaving (nearest base ", delai=1, nom="detail.log"),
+              "ligne détaillée de sortie du VBS reçue")
     s.verifie(re.search(r"VBS: leaving \(nearest base \d+\.\d km", detail.read_text()), "détail : sortie du VBS, distance")
     calcul.close()
     j = journaux()
@@ -807,8 +813,10 @@ def journaux_reduits(travail, proc):
     s.verifie(detail.read_text().startswith(garde), "un rechargement ne le vide pas")
     recharger("")
     s.verifie(not detail.exists(), "détail retiré : effacé")
+    s.attendre_journal(travail, "Detailed log erased", delai=1)
     s.verifie("Detailed log erased" in s.journal(travail), "détail retiré : annoncé")
     recharger("log_detail_file: absent/detail.log\n")
+    s.attendre_journal(travail, "Detailed log: ", delai=1)
     s.verifie("Detailed log: " in s.journal(travail), "fichier impossible : annoncé, le caster continue")
     config = config.replace("log_private: true\n", "")
     recharger("log_detail_file: detail.log\n")
@@ -819,6 +827,7 @@ def journaux_reduits(travail, proc):
     proc.terminate()
     proc.wait(20)
     s.verifie(not detail.exists(), "journal détaillé effacé à l'arrêt")
+    s.verifie(" lines lost" not in s.journal(travail), "aucune perte pendant les rechargements")
 
 
 @scenario("log_private: true\nlog_detail_file: detail.log\nlog_detail_keep: true\n")
