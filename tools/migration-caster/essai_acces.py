@@ -798,8 +798,14 @@ def journaux_reduits(travail, proc):
     calcul, _ = v.accept()
     s.lire(calcul, 3, jusqua=b"\r\n\r\n")
     calcul.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + s.trame(1077, 25, 3))
-    s.lire(e, 3, n=31)
-    time.sleep(10.5)  # un choix toutes les dix secondes au plus
+    s.verifie(s.trame(1077, 25, 3) in s.lire(e, 3, jusqua=s.trame(1077, 25, 3))[0], "première trame du VBS")
+    # Cet essai fait sortir le rover par sa position, pas par silence du moteur.
+    # Garder le calcul actif pendant les 10,5 s qui séparent les deux choix.
+    time.sleep(5.25)
+    suivante = s.trame(1077, 26, 3)
+    calcul.sendall(suivante)
+    s.verifie(suivante in s.lire(e, 3, jusqua=suivante)[0], "le calcul répond avant le déplacement")
+    time.sleep(5.25)
     e.sendall(s.gga_vbs(47.1234567, 4.8765432))
     s.verifie(s.attendre_journal(travail, "VBS: leaving (nearest base out of window)"), "sortie du VBS : sans distance")
     s.verifie(s.attendre_journal(travail, "VBS: leaving (nearest base ", delai=1, nom="detail.log"),

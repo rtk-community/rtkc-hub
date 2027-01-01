@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..af59166 100644
+index 32f7e96..f9377a7 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -15,0 +16 @@ import datetime
@@ -120,10 +120,17 @@ index 32f7e96..af59166 100644
 +            print("---- journaux (%s, scénario interrompu) ----" % nom)
 +            print("".join(journal(travail, n) for n in ("caster.log", "access.log", "sortie.txt")), flush=True)
 +        raise
-@@ -863,0 +892,52 @@ def ecoute_vbs(backlog=64):
-+# Même rapport entre les deux délais qu'avec les réglages d'origine (60 s chacun).
+@@ -659,0 +688 @@ vbs:
++    silence_timeout: 2
+@@ -827 +856,2 @@ CONFIG_VBS_LONG = CONFIG_VBS.replace("ntripcli_default_read_timeout: 2\nntripcli
+-    .replace("ntripsrv_default_read_timeout: 2\n", "ntripsrv_default_read_timeout: 120\n")
++    .replace("ntripsrv_default_read_timeout: 2\n", "ntripsrv_default_read_timeout: 120\n") \
++    .replace("silence_timeout: 2", "silence_timeout: 120")
+@@ -863,0 +894,53 @@ def ecoute_vbs(backlog=64):
++# Les deux délais expirent ensemble, comme dans le scénario de continuité initial.
 +CONFIG_VBS_CONTINUITE = CONFIG_VBS.replace("idle_max_delay: 30", "idle_max_delay: 6").replace(
-+    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6")
++    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6").replace(
++        "silence_timeout: 2", "silence_timeout: 6")
 +
 +
 +def scenarios_vbs_continuite(travail, proc):
@@ -173,32 +180,35 @@ index 32f7e96..af59166 100644
 +                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
 +
 +
-@@ -894 +974 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -885 +968 @@ CONFIG_VBS_REESSAI = CONFIG_VBS_LONG.replace("idle_max_delay: 30\n", "idle_max_d
+-    "  - host: 127.0.0.1\n    port: %d\n    vbs_min_km: 13\n    vbs_max_km: 60\n    vbs_mountpoint: VBS2\n" % (
++    "  - host: 127.0.0.1\n    port: %d\n    vbs_min_km: 13\n    vbs_max_km: 60\n    vbs_mountpoint: VBS2\n    silence_timeout: 120\n" % (
+@@ -894 +977 @@ def scenarios_vbs_reessai(travail, proc):
 -    t = trame(1077, 30, 5)
 +    t = msm_essai(1077, False, station=5)
-@@ -948 +1028 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -948 +1031 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
-@@ -1197,2 +1277,2 @@ def une_vbs_noms(binaire, lanceur):
+@@ -1197,2 +1280,2 @@ def une_vbs_noms(binaire, lanceur):
 -# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (30 s) qui échoue
 -# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=30). Relecture de main (08ebe90) : un rover servi par le
 +# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (2 s) qui échoue
 +# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=2). Relecture de main (08ebe90) : un rover servi par le
-@@ -1206 +1286 @@ def une_vbs_minuterie(binaire, lanceur):
+@@ -1206 +1289 @@ def une_vbs_minuterie(binaire, lanceur):
 -    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "30"},
 +    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "2"},
-@@ -1217,2 +1297,2 @@ def scenarios_vbs_minuterie(travail, proc):
+@@ -1217,2 +1300,2 @@ def scenarios_vbs_minuterie(travail, proc):
 -    serveur (30 s), et le caster sert encore (le code de sortie de l'arrêt est vérifié par
 -    executer)."""
 +    serveur (2 s ; l'essai n'attend qu'une seconde), et le caster sert encore (le code de sortie de
 +    l'arrêt est vérifié par executer)."""
-@@ -1235 +1315 @@ def scenarios_vbs_minuterie(travail, proc):
+@@ -1235 +1318 @@ def scenarios_vbs_minuterie(travail, proc):
 -    verifie(attendre_journal(travail, "not running", 2),
 +    verifie(attendre_journal(travail, "not running", 1),
-@@ -2555,0 +2636,2 @@ def principal():
+@@ -2555,0 +2639,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
-@@ -4531,0 +4614,41 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4617,41 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -240,16 +250,29 @@ index 32f7e96..af59166 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4710 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..033cd93 100644
+index 862ed25..a711c2a 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
-@@ -1176 +1176 @@
+@@ -626,0 +627,12 @@
++          },
++          "silence_timeout": {
++            "type": "integer",
++            "minimum": 1,
++            "maximum": 86400,
++            "default": 10,
++            "description": "Après ce nombre de secondes sans lecture du moteur VBS, le rover revient à la base la plus proche.",
++            "x-groupe": "near_vbs",
++            "x-onglet": "flux",
++            "x-sous-onglet": "near_vbs",
++            "x-application": "rechargement",
++            "x-unite": "s"
+@@ -1176 +1188 @@
 -      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
 +      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
-@@ -1181,0 +1182,18 @@
+@@ -1181,0 +1194,18 @@
 +    "original_stream_accounts": {
 +      "type": "array",
 +      "items": {
@@ -268,7 +291,7 @@ index 862ed25..033cd93 100644
 +      "x-raison": "Aucun compte ne déroge au retrait GPS L2 par défaut.",
 +      "x-application": "rechargement"
 +    },
-@@ -1308,0 +1327,27 @@
+@@ -1308,0 +1339,27 @@
 +    "log_private": {
 +      "type": "boolean",
 +      "default": false,
@@ -296,7 +319,7 @@ index 862ed25..033cd93 100644
 +      "x-sous-onglet": "fichiers",
 +      "x-application": "rechargement"
 +    },
-@@ -1320,0 +1366,20 @@
+@@ -1320,0 +1378,20 @@
 +    "gps_l2py_correction": {
 +      "type": "boolean",
 +      "default": false,
@@ -317,7 +340,10 @@ index 862ed25..033cd93 100644
 +      "x-sous-onglet": "filtres_rtcm",
 +      "x-application": "rechargement"
 +    },
-@@ -1549,0 +1615,12 @@
+@@ -1423 +1500 @@
+-      "description": "Délai de lecture des connexions sortantes (VBS). 0 : 60 s.",
++      "description": "Délai de lecture du relais avant le début du flux. 0 vaut 60 s.",
+@@ -1549,0 +1627,12 @@
 +    "ban_address_failures": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -330,7 +356,7 @@ index 862ed25..033cd93 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1639,102 @@
+@@ -1561,0 +1651,102 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -486,7 +512,7 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..d0ddab2 100644
+index cb2543c..a264e68 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
 @@ -398,0 +399,3 @@ static void essai_defauts(void)
@@ -531,6 +557,27 @@ index cb2543c..d0ddab2 100644
 +	REFUSE(ECOUTE "connections_memory_max: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "session_takeover: 2\n", 3, "");
+@@ -865,0 +904,2 @@ static void essai_vbs_retry_delay(void)
++		VERIFIE_ENTIERS(c.vbs[0].silence_timeout, 10);
++		VERIFIE_ENTIERS(c.ntripcli_default_read_timeout, 60);
+@@ -890,0 +931,17 @@ static void essai_vbs_retry_delay(void)
++	t = ECOUTE VBS_RD "    silence_timeout: 1\n"
++		"  - host: h\n    vbs_min_km: 1\n    vbs_max_km: 2\n    vbs_mountpoint: W\n"
++		"    silence_timeout: 86400\nntripcli_default_read_timeout: 42\n";
++	VERIFIE(config_lire_texte(t, strlen(t), &c, &err));
++	if (c.listen != nullptr) {
++		VERIFIE_ENTIERS(c.nb_vbs, 2);
++		if (c.nb_vbs == 2) {
++			VERIFIE_ENTIERS(c.vbs[0].silence_timeout, 1);
++			VERIFIE_ENTIERS(c.vbs[1].silence_timeout, 86400);
++		}
++		VERIFIE_ENTIERS(c.ntripcli_default_read_timeout, 42);
++		VERIFIE_ENTIERS(c.nb_avertissements, 0);
++		config_liberer(&c);
++	}
++	REFUSE(ECOUTE VBS_RD "    silence_timeout: 0\n", 8, "hors des bornes");
++	REFUSE(ECOUTE VBS_RD "    silence_timeout: 86401\n", 8, "hors des bornes");
++	REFUSE(ECOUTE VBS_RD "    silence_timeout: 1.5\n", 8, "nombre entier attendu");
 diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
 index a0ce649..26a7984 100644
 --- a/docs/contrats/admin-api.md
@@ -556,7 +603,7 @@ index a0ce649..26a7984 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..6855562 100644
+index 1b876bc..0efd619 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -76,0 +77,2 @@ supposé, non confirmé par un document.
@@ -566,6 +613,9 @@ index 1b876bc..6855562 100644
 +| `vbs_connections_per_client` | entier, 0 à 1 024 | 0 : sans limite | extension : le nombre de places VBS est limité. Rovers servis par le VBS en même temps pour une adresse (un /64 en IPv6) si le point de montage est public, sinon pour un compte ; au-delà, base la plus proche ([`ntrip.md`](ntrip.md) § 6.2). Relue au rechargement ; 16 dans la configuration livrée par le hub | — |
 +| `vbs_new_tiles_per_client` | entier, 0 à 10 000 | 0 : sans limite | extension : tuiles VBS nouvelles d'un coup, pour la même adresse ou le même compte. Relue au rechargement ; 12 dans la configuration livrée par le hub | — |
 +| `vbs_new_tile_delay` | entier (s), 1 à 3 600 | 10 | extension : temps pour retrouver une tuile nouvelle ; sans effet si `vbs_new_tiles_per_client` vaut 0 | — |
+@@ -83 +88 @@ supposé, non confirmé par un document.
+-| `ntripcli_default_read_timeout`, `ntripcli_default_write_timeout` | entier (s), 0 à 86 400 | 60 **provisoire** (non mesuré ; 0 vaut 60) | délais de lecture et d'écriture (connexion comprise) des connexions sortantes : VBS (étape 6), relais amont (`relay`, jusqu'au début du flux ; ensuite `silence_timeout`), puis nœuds | ex, dep |
++| `ntripcli_default_read_timeout`, `ntripcli_default_write_timeout` | entier (s), 0 à 86 400 | 60 **provisoire** (non mesuré ; 0 vaut 60) | lecture du relais avant le début du flux, écriture pour les relais et le VBS (connexion comprise) | ex, dep |
 @@ -107,0 +113 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
 @@ -108,0 +115,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
@@ -578,6 +628,8 @@ index 1b876bc..6855562 100644
 +| `log_private` | booléen | absente : non (journaux de l'ancien caster) | les journaux ne gardent ni l'adresse entière des clients (réseau /24 en IPv4, /48 en IPv6), ni la position exacte des rovers (dixième de degré) : [`journaux.md`](journaux.md) § 4 ter ; relue au rechargement, connexions ouvertes comprises |
 +| `log_detail_file` | chemin | absente : rien | avec `log_private`, fichier où vont à part l'adresse entière et la position exacte, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée et à l'arrêt ; même §. À mettre sur un disque qui n'est pas sauvegardé |
 +| `log_detail_keep` | booléen | absente : non (24 h au plus, comme ci-dessus) | avec `log_detail_file`, ce journal est gardé en permanence, dans des fichiers « nom.AAAAMMJJTHHMMSSZ » : chaque ligne 30 jours au plus, 256 Mio en tout, repris après un arrêt ; changer cette clé ou retirer `log_detail_file` efface tout ; même § |
+@@ -267,0 +283 @@ classique. L'adresse de `host` est exemptée du quota par IP.
++| `silence_timeout` | entier (s), 1 à 86 400 | 10 | délai sans lecture avant repli sur la base la plus proche, propre à ce moteur. Après rechargement, les nouvelles connexions prennent la nouvelle valeur | — |
 diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
 index 549bebc..b7f877d 100644
 --- a/docs/contrats/evenements.md
@@ -595,7 +647,7 @@ index 549bebc..b7f877d 100644
 -| `memoire` | `ntrip` | toute ligne `out of memory` |
 +| `memoire` | `ntrip` | toute ligne `out of memory`, `connections memory over …`, `… close to …` et `… almost full …` (`connections_memory_max`) |
 diff --git a/docs/contrats/ntrip.md b/docs/contrats/ntrip.md
-index 3bb7cc0..ff24279 100644
+index 3bb7cc0..bd15a1a 100644
 --- a/docs/contrats/ntrip.md
 +++ b/docs/contrats/ntrip.md
 @@ -93,0 +94,12 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
@@ -622,7 +674,18 @@ index 3bb7cc0..ff24279 100644
 -   fermée au plus **30 s** après le départ du rover (durée de l'ancien caster non observée).
 +   fermée au plus **2 s** après le départ du rover (30 s auparavant ; durée de l'ancien caster non
 +   observée). Écart voulu : elle ne servirait plus à personne, un rover qui revient en ouvre une autre.
-@@ -460,21 +474,30 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
+@@ -383,3 +397,7 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
+-  réponse illisible ou en-têtes trop longs, connexion refusée, coupure, délai
+-  `ntripcli_default_read_timeout` ou `ntripcli_default_write_timeout` : 60 s par défaut, 0 vaut
+-  60) ramène le rover à la base la plus proche, sans nouvel essai VBS pendant **`vbs.retry_delay`
++  réponse illisible ou en-têtes trop longs, connexion refusée, coupure, silence du moteur
++  pendant `vbs.silence_timeout` secondes (10 par défaut, par élément, dès la connexion,
++  réarmé à chaque lecture), délai d'écriture `ntripcli_default_write_timeout` atteint (60 s
++  par défaut, 0 vaut 60)) ramène le rover à la base la plus proche. La connexion VBS conserve le
++  délai lu à son ouverture. Les relais ordinaires gardent `ntripcli_default_read_timeout`
++  avant le flux et `relay.silence_timeout` ensuite (60 s chacun par défaut).
++  Le rover reste sans nouvel essai VBS pendant **`vbs.retry_delay`
+@@ -460,21 +478,30 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
 -- **`Stopping source_fetcher (0x…)`** : l'ancien caster écrit une adresse mémoire (normalisée au banc) ;
 -  ici un identifiant opaque de 12 chiffres hexadécimaux (le numéro de la connexion), pour ne rien
 -  dire de la disposition du processus.
@@ -1569,14 +1632,19 @@ index 76d2fa618..8e0893eb6 100644
 +	ESSAI(essai_lieux);
 +	ESSAI(essai_clients);
 diff --git a/banc/gel/10-vbs.txt b/banc/gel/10-vbs.txt
-index a406939..723a895 100644
+index a406939..1c08f72 100644
 --- a/banc/gel/10-vbs.txt
 +++ b/banc/gel/10-vbs.txt
 @@ -36 +36 @@ $GPGGA,120000.00,4600.0000000,N,00450.4000000,E,4,12,0.90,100.000,M,47.000,M,,*5
 -recv u1 : [DÉLAI, toujours ouverte]
 +recv u1 : [EOF]
-@@ -117 +116,0 @@ journal caster.log (lignes triées) :
+@@ -116,2 +116 @@ journal caster.log (lignes triées) :
+-<horodatage> 127.0.0.1:24103 4 Connection closed, duration <durée> ms, bytes received 79 sent 260 left 0.
 -<horodatage> 127.0.0.1:24103 4 Server EOF
++<horodatage> 127.0.0.1:24103 4 Connection closed, duration <durée> ms, bytes received 79 sent 264 left 0.
+@@ -122 +121 @@ journal caster.log (lignes triées) :
+-<horodatage> 127.0.0.1:24103 7 Connection closed, duration <durée> ms, bytes received 24 sent 177 left 40.
++<horodatage> 127.0.0.1:24103 7 Connection closed, duration <durée> ms, bytes received 24 sent 181 left 40.
 diff --git a/tests/test_msm.c b/tests/test_msm.c
 index 1875d67..422cbf8 100644
 --- a/tests/test_msm.c
@@ -1835,3 +1903,37 @@ index 4fe47e8..f0656e5 100644
 -Bornes de ce caster : fichier 4 Mio, ligne 1 024 octets, 100 000 règles.
 +Le fichier de blocage accepte 16 Mio, les lignes 1 024 octets et la liste 100 000 règles.
 +Les fichiers des sources, des hôtes et des comptes acceptent également 16 Mio chacun.
+diff --git a/banc/gel/regles.txt b/banc/gel/regles.txt
+index 077f23f..b52d26b 100644
+--- a/banc/gel/regles.txt
++++ b/banc/gel/regles.txt
+@@ -10,2 +10,4 @@
+-# tests/test_amont.c ; ici, seule la forme de la ligne est comparée.
+-^User-Agent: NTRIP [A-Za-z]+ Client [0-9.]+\\r\\n	=>	User-Agent: <agent client de ce caster>\\r\\n
++# tests/test_amont.c ; ici, seule la ligne exacte est remplacée. Le nom comporte
++# deux mots. Les deux compteurs envoyés de 10-vbs.txt restent en octets réels, vérifiés
++# dans essai_temoin_vbs.py (181 pour chaque requête, plus 83 pour la GGA de la première).
++^User-Agent: NTRIP RTK Community Client 0\.8\.1\\r\\n$	=>	User-Agent: <agent client de ce caster>\\r\\n
+diff --git a/tests/test_schema.c b/tests/test_schema.c
+index f918e85..d6ffe06 100644
+--- a/tests/test_schema.c
++++ b/tests/test_schema.c
+@@ -640,0 +641,16 @@ static void essai_vbs_retry_delay(void)
++static void essai_vbs_silence_timeout(void)
++{
++	json_t *p = propriete("vbs.silence_timeout");
++	VERIFIE(p != nullptr);
++	if (p == nullptr) {
++		return;
++	}
++	VERIFIE_CHAINES(type_de(p), "integer");
++	VERIFIE_ENTIERS(json_integer_value(json_object_get(p, "default")), 10);
++	VERIFIE_ENTIERS(json_integer_value(json_object_get(p, "minimum")), 1);
++	VERIFIE_ENTIERS(json_integer_value(json_object_get(p, "maximum")), 86400);
++	VERIFIE_CHAINES(json_string_value(json_object_get(p, "x-application")), "rechargement");
++	VERIFIE_CHAINES(json_string_value(json_object_get(p, "x-unite")), "s");
++	VERIFIE_CHAINES(json_string_value(json_object_get(p, "x-groupe")), "near_vbs");
++}
++
+@@ -1147,0 +1164 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_vbs_silence_timeout);
