@@ -395,7 +395,8 @@ function ok(cond, quoi) {
       ok(await fiche.locator('[data-envoi-rappel]').isDisabled(),'rappel : aucun envoi sans action');
       ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth &&
          document.getElementById('rc-fiche').scrollWidth<=document.getElementById('rc-fiche').clientWidth), 'rappel : sans débordement');
-      await capture(p,'rappel-fiche-'+lang+'-'+width);
+      await fiche.locator('[data-avis-rappel]').scrollIntoViewIfNeeded();
+      if (captures) await p.screenshot({path:path.join(captures,'rappel-fiche-'+lang+'-'+width+'.png')});
     }
     await fiche.locator('#rc-destinataire').fill(configRappel.email);
     ok(await fiche.locator('[data-envoi-rappel]').isDisabled(), 'rappel : destinataire seul insuffisant');

@@ -550,7 +550,7 @@
     return h + (a.all_mounts ? note(L(lg,"Ce compte a droit à toutes les bases. Pour lui retirer NEAR, choisissez d’abord ses bases.",
       "This account may use all bases. To take NEAR away, first choose its bases.")) : "");
   }
-  function enteteCompte(lg,a,v,autres,reserves) {
+  function enteteCompte(lg,a,v,autres,reserves,avis) {
     var ad = admin();
     var haut = droitCompte(lg,a) + '<div class="near-zone"><strong>' + L(lg,"Bases permises par leur nom","Bases allowed by name") + '</strong><div class="pus">' +
       sansNear(a.mounts).map(function (mp) { return "<i>" + esc(mp) + "</i>"; }).join("") +
@@ -562,7 +562,9 @@
       (ad ? VR.btn(L(lg,"Enregistrer","Save"),"check",true,' data-rcd="enregistrer"') : "") + "</div>";
     return '<div class="g near-ui" id="rc-fiche">' + VR.card("user",esc(a.username),etat(a.state,lg),haut,"c7") +
       '<section class="p c5 meme"><h2>' + L(lg,"Garder toujours la même base","Always keep the same base") + "</h2>" + baseFixe(lg,a,v,reserves) +
-      '</section><section class="p c12"><details class="plus"><summary>' + L(lg,"Autres réglages du compte","Other account settings") +
+      '</section>' + (avis ? '<section class="p c12" data-avis-rappel>' + avis +
+        '<div data-erreur-rappel role="alert"></div></section>' : "") +
+      '<section class="p c12"><details class="plus"><summary>' + L(lg,"Autres réglages du compte","Other account settings") +
       "</summary>" + autres + "</details></section></div>";
   }
   function fiche(lg,d) {
@@ -573,7 +575,6 @@
         VR.kv(L(lg, "Fin", "End"), a.expires_at ? jour(a.expires_at, lg) : L(lg, "sans fin", "none")) + VR.kv(L(lg, "Créé", "Created"), VR.depuis(a.created_at, lg)) +
         VR.kv(L(lg, "Modifié", "Changed"), VR.depuis(a.updated_at, lg)) + "</div>";
       if (ad) {
-        h += rappel(lg, a, d.rappel) + '<div data-erreur-rappel role="alert"></div>';
         h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Modifier", "Change") + "</h3>" + formulaire(a, lg) +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer-suite"') + "</div>" +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(a.suspended ? L(lg, "Reprendre", "Resume") : L(lg, "Suspendre", "Suspend"), null, false, ' data-rcd="' + (a.suspended ? "reprendre" : "suspendre") + '"') +
@@ -592,7 +593,7 @@
         return "<tr><td>" + VR.quand(x.at, lg) + "</td><td>" + esc(x.actor || "—") + "</td><td>" + (t ? L(lg, t[0], t[1]) : esc(x.action)) +
           (x.details && Array.isArray(x.details.fields) ? " (" + esc(x.details.fields.join(", ")) + ")" : "") + "</td></tr>";
       }), 440) : "<p>" + L(lg, "Aucun changement noté.", "No change recorded.") + "</p>");
-      return enteteCompte(lg, a, d.virtuel, h, d.liste.reserved);
+      return enteteCompte(lg, a, d.virtuel, h, d.liste.reserved, ad ? rappel(lg, a, d.rappel) : "");
   }
   function actionCompte(o, lg, a, act, dlg, bt) {
     var chemin = "/api/v1/rover-accounts/" + encodeURIComponent(a.id), nom = esc(a.username);
@@ -728,7 +729,8 @@
 
   function rappel(lg, a, r) {
     if (!a.expires_at) { return ""; }
-    var titre = "<h3>" + L(lg, "Rappel au titulaire", "Notify the account holder") + "</h3>";
+    var titre = "<h2>" + L(lg, "Rappel au titulaire", "Notify the account holder") + "</h2>" +
+      VR.kv(L(lg, "Fin de l’accès", "Access ends"), jour(a.expires_at, lg));
     if (!r || r.erreur || r.expires_at !== a.expires_at) {
       return titre + note(L(lg, "Rappel indisponible. Relisez la fiche.", "Reminder unavailable. Reload the account."));
     }
