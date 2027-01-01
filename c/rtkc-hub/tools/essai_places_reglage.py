@@ -36,9 +36,11 @@ def attendre_alerte(st, ouvert):
 
 def essai(c, st, racine):
     port, tls = p.banc.port_libre(), p.banc.port_libre()
+    # Dans le binaire d'essai, les pairs locaux jouent des Stations hors
+    # tunnel. Une vraie adresse de boucle serait comptée avec le VPN.
     hub = p.banc.Hub('reglage', p.lanceur(racine, '-n 600', c),
                      p.banc.env_hub(st, 'essai', port, racine), port, racine,
-                     extra_env={'HUB_MAX_CONNECTIONS': '8', 'HUB_TLS_BIND': f'127.0.0.1:{tls}'})
+                     extra_env={'HUB_MAX_CONNECTIONS': '8', 'ESSAI_HORS_TUNNEL': '1', 'HUB_TLS_BIND': f'127.0.0.1:{tls}'})
     clients = []
 
     def station(chiffree, refus=False):
@@ -64,6 +66,8 @@ def essai(c, st, racine):
             station(True)
         print('Quatre places HTTPS des Stations sur cinq, soit exactement 80 %.', flush=True)
         attendre_alerte(st, True)
+        motif = sql(st, 'essai', "SELECT message FROM alerts WHERE key='hub:connexions' AND resolved_at IS NULL")
+        assert 'Stations en HTTPS public, 4 places occupées sur 5.' in motif, 'Seuil HTTPS des Stations'
         station(True)
         station(True, refus=True)
         with p.ouvrir(tls, '127.0.0.2', tls=True) as page:
