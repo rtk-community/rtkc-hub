@@ -475,6 +475,73 @@ function ok(cond, quoi) {
     await p.waitForURL(/acces-stations\.html#ESC1$/);
     await main(p).locator('#as-jetons').waitFor();
     ok((await main(p).locator('#as-jetons').textContent()).includes(id1), 'fiche › lien : page des accès de ESC1');
+    // Import CSV. Le cas à 500 lignes reste un aperçu, sans créer de parc.
+    const importer = '/api/v1/rover-access/import', exporter = '/api/v1/rover-access/accounts.csv';
+    const entete = 'username,max_sessions,mounts,expires_at,suspended';
+    const lignes = Array.from({length: 500}, (_, i) => 'membre' + (i + 1) + ',1,ESC1,,false');
+    lignes[0] = 'avec espace,1,ESC1,,false';
+    lignes[99] = 'membre100,0,ESC1,,false';
+    lignes[499] = 'membre500,1,ESC1,2000-01-01T00:00:00Z,false';
+    const total = () => sql('SELECT count(*) FROM rover_accounts');
+    const avantCsv = total();
+    const mauvais = await api(p, 'POST', importer, {rows:lignes, apply:false});
+    eq(mauvais.s, 200, 'CSV : aperçu disponible');
+    eq(mauvais.j.errors.map(x => [x.line, x.code]), [[2,'username'],[101,'sessions'],[501,'expires']], 'CSV : trois erreurs, lignes et causes');
+    eq(mauvais.j.valid, 497, 'CSV : les 497 autres lignes sont valides');
+    eq((await api(p, 'POST', importer, {rows:lignes, apply:true})).s, 400, 'CSV : lot invalide refusé à l’écriture');
+    eq(total(), avantCsv, 'CSV : aucune création partielle');
+    eq((await api(p, 'POST', importer, {rows:lignes.concat(lignes[1]), apply:false})).s, 400, 'CSV : 501 comptes refusés');
+    const correct = ['groupe.a,1,ESC1|ESC2,,false','groupe.b,2,*,2099-12-01T00:00:00Z,true','+groupe.c,-1,ESC2,,false'];
+    const doublons = await api(p, 'POST', importer, {rows:[correct[0],correct[0],'hub-services,1,*,,' + 'false'], apply:false});
+    eq(doublons.j.errors.map(x=>x.code), ['duplicate','username'], 'CSV : nom en double et nom réservé');
+    async function apercu(lg, largeur) {
+      await p.setViewportSize({width:largeur,height:largeur===390?844:920});
+      await p.evaluate(l=>localStorage.setItem('rtkc.lang',l), lg);
+      await aller(p, 'rovers-comptes.html');
+      await main(p).locator('[data-rc="import"]').click();
+      const f = dlg(p).locator('[type=file]');
+      const charger = async (rows) => f.setInputFiles({name:'rover.csv',mimeType:'text/csv',buffer:Buffer.from('\ufeff'+[entete,...rows,''].join('\r\n'))});
+      await charger(lignes);
+      await dlg(p).locator('[data-erreur-csv]').nth(2).waitFor();
+      eq(await dlg(p).locator('[data-erreur-csv]').count(),3,'CSV : trois erreurs visibles');
+      ok(await dlg(p).locator('[data-creer-csv]').isDisabled(), 'CSV : blocage tant que le fichier est invalide');
+      ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth &&
+         document.querySelector('.dlg').scrollWidth<=document.querySelector('.dlg').clientWidth), 'CSV : tient dans la largeur');
+      await capture(p,'csv-erreurs-'+lg+'-'+largeur);
+      await charger(correct);
+      await dlg(p).locator('[data-creer-csv]:enabled').waitFor();
+      eq(total(), avantCsv, 'CSV : aucune création sans confirmation');
+      await capture(p,'csv-apercu-'+lg+'-'+largeur);
+    }
+    sql("ALTER TABLE rover_accounts ADD CONSTRAINT essai_lot CHECK(username <> '+groupe.c')");
+    try {
+      eq((await api(p, 'POST', importer, {rows:correct, apply:true})).s,400,'CSV : refus de la dernière ligne en base');
+      eq(total(),avantCsv,'CSV : toute la transaction annulée');
+      eq(sql("SELECT count(*) FROM moderation_log WHERE details->>'username'='groupe.a'"),'0','CSV : aucune trace de création pour le lot annulé');
+    } finally { sql('ALTER TABLE rover_accounts DROP CONSTRAINT essai_lot'); }
+    for (const [lg,largeur] of [['fr',390],['en',390],['en',1440],['fr',1440]]) await apercu(lg,largeur);
+    const attenteCsv = p.waitForResponse(r=>new URL(r.url()).pathname===importer && r.request().postDataJSON().apply===true);
+    await dlg(p).locator('[data-creer-csv]').click();
+    const retourCsv = await attenteCsv;
+    eq(retourCsv.status(),201,'CSV : création des trois comptes');
+    ok((retourCsv.headers()['cache-control']||'').includes('no-store'),'CSV : réponse non conservée');
+    const crees = await retourCsv.json();
+    eq(crees.accounts.length,3,'CSV : trois mots de passe rendus une seule fois');
+    ok(crees.accounts.every(x=>typeof x.password==='string' && x.password.length===20),'CSV : un mot de passe généré par compte');
+    eq(sql("SELECT max_sessions,all_mounts,suspended,expires_at::date FROM rover_accounts WHERE username='groupe.b'"),'2|t|t|2099-12-01','CSV : sessions, droits, suspension et date');
+    eq(sql("SELECT array_to_string(mounts,',') FROM rover_accounts WHERE username='groupe.a'"),'ESC1,ESC2','CSV : deux bases');
+    eq(sql("SELECT count(*) FROM moderation_log WHERE action='rover_account_create' AND details->>'username' IN ('groupe.a','groupe.b','+groupe.c')"),'3','CSV : journal de création par compte');
+    const [secretsCsv] = await Promise.all([p.waitForEvent('download'),dlg(p).locator('[data-retrait-csv]').click()]);
+    const livraison=fs.readFileSync(await secretsCsv.path(),'utf8');
+    ok(crees.accounts.every(x=>livraison.includes(x.password)), 'CSV : accès présents dans la remise unique');
+    eq(await dlg(p).locator('[data-retrait-csv]:enabled').count(),0,'CSV : aucun second retrait');
+    await dlg(p).locator('[data-fermer]').last().click();
+    const [publicCsv] = await Promise.all([p.waitForEvent('download'),main(p).locator('[data-rc="export"]').click()]);
+    const recu=fs.readFileSync(await publicCsv.path(),'utf8');
+    ok(recu.startsWith(entete) && recu.includes("'+groupe.c") && !recu.includes('password') &&
+       !crees.accounts.some(x=>recu.includes(x.password)), 'CSV : export sans secret, noms conservés pour tableur');
+    eq((await api(p,'POST',importer,{rows:correct,apply:true})).s,400,'CSV : aucun remplacement de compte');
+    eq(Number(total()),Number(avantCsv)+3,'CSV : trois ajouts exactement');
     await ctx.close();
 
     // ================= Droits =================
@@ -522,6 +589,9 @@ function ok(cond, quoi) {
       ok((await main(px).locator('#rc-liste').textContent()).includes('geometre.essai'), `${role} : voit la liste des comptes`);
       eq(await main(px).locator('[data-rc="nouveau"], [data-rc="acces"], [data-rc="journal"], [data-rc="totaux"], [data-rc="libre"]').count(), 0, `${role} : aucun bouton d'écriture (administrateur seulement, comme l'ancienne interface)`);
       eq((await api(px, 'PUT', '/api/v1/rover-access', { reserve_all: true })).s, 403, `${role} : le hub refuse aussi l'écriture`);
+      eq(await main(px).locator('[data-rc="import"],[data-rc="export"]').count(), 0, 'CSV : outils réservés à l’administration');
+      eq((await api(px,'GET',exporter)).s,403,'CSV : liste refusée hors administration');
+      eq((await api(px,'POST',importer,{rows:correct,apply:false})).s,403,'CSV : aperçu refusé hors administration');
       await aller(px, 'acces-stations.html#ESC1');
       if (role === 'viewer') {
         ok((await main(px).textContent()).includes('Réservé aux opérateurs'), 'lecteur : accès des Stations réservé aux opérateurs');

@@ -34,6 +34,7 @@
 #include <time.h>
 
 #include "castercfg.h"
+#include "chrono.h"
 #include "comptes.h"
 #include "db.h"
 #include "log.h"
@@ -751,6 +752,244 @@ static void csv_texte(mh_buf *b, const char *s)
 		mh_buf_putc(b, *s == '\r' || *s == '\n' ? ' ' : *s);
 	}
 	mh_buf_putc(b, '"');
+}
+
+/* Administration des comptes par lot. Les lignes sont validées avant tout tirage
+ * de mot de passe. La contrainte UNIQUE tranche encore si le catalogue a changé
+ * depuis l'aperçu. La réponse de confirmation est la seule remise des accès. */
+enum { MAX_IMPORT_ROVERS = 500 };
+
+struct import_rover {
+	char *nom, *sessions, *montages, *suspendu;
+	bool tous;
+	char fin[32], empreinte[MH_RC_EMPREINTE_MAX], secret[MH_RC_MDP_GENERE + 1];
+};
+
+/* Aucun des cinq champs n'admet de virgule ou de guillemet dans sa valeur.
+ * Accepter les guillemets extérieurs des tableurs et de notre export. */
+static const char *analyser_csv(struct import_rover *ligne, char *s, size_t taille)
+{
+	if (strlen(s) != taille || strpbrk(s, "\r\n"))
+		return "columns";
+	char *champs[5];
+	for (int k = 0; k < 5; k++) {
+		char *sep = strchr(s, ',');
+		if ((k < 4) != (sep != nullptr))
+			return "columns";
+		if (sep)
+			*sep = 0;
+		size_t n = strlen(s);
+		if (n >= 2 && *s == '"' && s[n - 1] == '"') {
+			s[n - 1] = 0;
+			s++;
+		}
+		if (strchr(s, '"'))
+			return "columns";
+		if (*s == '\'' && s[1] && strchr("=+-@", s[1]))
+			s++; /* apostrophe de protection des tableurs */
+		champs[k] = s;
+		if (sep)
+			s = sep + 1;
+	}
+	ligne->nom = champs[0];
+	if (!mh_rc_nom_ok(ligne->nom, strlen(ligne->nom)) || !strcmp(ligne->nom, MH_RC_SERVICE))
+		return "username";
+	ligne->sessions = champs[1];
+	if (strcmp(champs[1], "-1") && (!*champs[1] || strlen(champs[1]) > 4 ||
+	    strspn(champs[1], "0123456789") != strlen(champs[1]) ||
+	    strtol(champs[1], nullptr, 10) < 1 || strtol(champs[1], nullptr, 10) > MH_RC_SESSIONS_MAX))
+		return "sessions";
+	char *mp = champs[2];
+	ligne->tous = !strcmp(mp, "*") || !strncmp(mp, "*|", 2);
+	if (ligne->tous)
+		mp += mp[1] ? 2 : 1;
+	ligne->montages = mp;
+	if (!ligne->tous || *mp || champs[2][1] == '|') {
+		unsigned nb = 0;
+		for (;;) {
+			size_t n = strcspn(mp, "|");
+			if (!mh_valid_mountpoint(mp, n) || ++nb > MH_RC_DROITS_MAX)
+				return "mounts";
+			if (!mp[n])
+				break;
+			mp += n + 1;
+		}
+	}
+	if (*champs[3]) {
+		int64_t secondes;
+		int32_t nanos;
+		if (mh_chrono_parse(champs[3], strlen(champs[3]), &secondes, &nanos) ||
+		    secondes <= (int64_t)time(nullptr) || nanos != 0)
+			return "expires";
+		mh_i64s(secondes, ligne->fin);
+	}
+	ligne->suspendu = champs[4];
+	return strcmp(champs[4], "true") && strcmp(champs[4], "false") ? "suspended" : nullptr;
+}
+
+static int sauver_import(mh_db *db, const struct import_rover *l, int64_t acteur)
+{
+	const char *v[] = {l->nom, l->empreinte, l->sessions, l->tous ? "true" : "false",
+			   l->montages, l->fin[0] ? l->fin : nullptr, l->suspendu};
+	PGresult *r = mh_q(db, "INSERT INTO rover_accounts(username,password_hash,max_sessions,all_mounts,"
+			   "mounts,expires_at,suspended) VALUES ($1,$2,$3::int,$4::bool,"
+			   "ARRAY(SELECT DISTINCT m COLLATE \"C\" FROM unnest(string_to_array($5,'|')) m ORDER BY 1),"
+			   "to_timestamp($6::bigint),$7::bool) RETURNING id", 7, v, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+		PQclear(r);
+		return -1;
+	}
+	char cible[64];
+	snprintf(cible, sizeof cible, "rover_account:%s", PQgetvalue(r, 0, 0));
+	PQclear(r);
+	json_t *det = json_pack("{s:s,s:b,s:b}", "username", l->nom, "generated_password", true, "csv", true);
+	int rc = det ? journal(db, acteur, "rover_account_create", cible, det) : -1;
+	json_decref(det);
+	return rc;
+}
+
+void mh_h_c_seul_rover_import(mh_ctx *c)
+{
+	int64_t acteur;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	mh_no_store(c);
+	mh_field f[2] = {{.name = "rows", .type = MH_T_STRVEC}, {.name = "apply", .type = MH_T_BOOL}};
+	if (mh_body_deny(c, "RoverImport", f, 2) != 0) {
+		mh_db_release(c->app->db, db);
+		return;
+	}
+	size_t n = f[0].nsv;
+	struct import_rover *lignes = nullptr;
+	json_t *doc = json_pack("{s:[],s:[]}", "errors", "accounts");
+	if (n < 1 || n > MAX_IMPORT_ROVERS) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "1 à 500 comptes par fichier", 0);
+		goto fin;
+	}
+	lignes = calloc(n, sizeof *lignes);
+	if (!lignes || !doc)
+		goto erreur;
+	json_t *erreurs = json_object_get(doc, "errors");
+	/* Une seule lecture du catalogue, dans l'ordre des lignes du fichier.
+	 * Le séparateur et le marqueur des lignes invalides sont interdits dans un nom. */
+	const char *causes[MAX_IMPORT_ROVERS] = {};
+	mh_buf noms;
+	mh_buf_init(&noms, 0);
+	for (size_t i = 0; i < n; i++) {
+		causes[i] = analyser_csv(&lignes[i], f[0].sv[i], f[0].svl[i]);
+		if (i)
+			mh_buf_putc(&noms, '|');
+		mh_buf_puts(&noms, causes[i] ? "?" : lignes[i].nom);
+	}
+	PGresult *r = nullptr;
+	if (!mh_buf_failed(&noms))
+		r = mh_q(db, "SELECT row_number() OVER (PARTITION BY nom ORDER BY numero)>1,"
+			 "a.username IS NOT NULL FROM unnest(string_to_array($1,'|')) WITH ORDINALITY AS l(nom,numero)"
+			 " LEFT JOIN rover_accounts a ON a.username=l.nom ORDER BY numero",
+			 1, (const char *[]){noms.data}, nullptr);
+	mh_buf_free(&noms);
+	if (!r || !mh_db_ok(r) || PQntuples(r) != (int)n) {
+		PQclear(r);
+		goto erreur;
+	}
+	for (size_t i = 0; i < n; i++) {
+		const char *cause = causes[i];
+		if (!cause && mh_db_bool(r, (int)i, 0))
+			cause = "duplicate";
+		if (!cause && mh_db_bool(r, (int)i, 1))
+			cause = "exists";
+		if (cause && json_array_append_new(erreurs, json_pack("{s:i,s:s}", "line", (int)i + 2, "code", cause))) {
+			PQclear(r);
+			goto erreur;
+		}
+	}
+	PQclear(r);
+	if (!f[1].b) {
+		if (json_object_set_new(doc, "valid", json_integer((json_int_t)(n - json_array_size(erreurs)))))
+			goto erreur;
+		mh_resp_json(c, 200, doc);
+		doc = nullptr;
+		goto fin;
+	}
+	if (json_array_size(erreurs)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "lot refusé, vérifier l’aperçu", 0);
+		goto fin;
+	}
+	/* Préparer la remise et les empreintes hors transaction. */
+	mh_db_release(c->app->db, db);
+	db = nullptr;
+	for (size_t i = 0; i < n; i++) {
+		struct import_rover *l = &lignes[i];
+		if (mh_rc_generer(l->secret) ||
+		    mh_rc_empreinte(l->secret, MH_RC_MDP_GENERE, l->empreinte) ||
+		    json_array_append_new(json_object_get(doc, "accounts"),
+					  json_pack("{s:s,s:s}", "username", l->nom, "password", l->secret)))
+			goto erreur;
+	}
+	db = mh_db_or_500(c);
+	if (!db)
+		goto fin;
+	if (mh_db_begin(db))
+		goto erreur;
+	for (size_t i = 0; i < n; i++) {
+		if (sauver_import(db, &lignes[i], acteur)) {
+			mh_db_rollback(db);
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "lot annulé, relire les comptes", 0);
+			goto fin;
+		}
+	}
+	if (mh_db_commit(db))
+		goto erreur;
+	recharger(c, db, doc);
+	mh_resp_json(c, 201, doc);
+	doc = nullptr;
+	goto fin;
+erreur:
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+fin:
+	json_decref(doc);
+	if (lignes)
+		mh_wipe(lignes, n * sizeof *lignes);
+	free(lignes);
+	mh_fields_free(f, 2);
+	if (db)
+		mh_db_release(c->app->db, db);
+}
+
+void mh_h_c_seul_rover_export(mh_ctx *c)
+{
+	int64_t acteur;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	mh_no_store(c);
+	PGresult *r = mh_q(db, "SELECT username,max_sessions,concat_ws('|',CASE WHEN all_mounts THEN '*' END,"
+			   "nullif(array_to_string(mounts,'|'),'')),"
+			   "coalesce(to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),''),"
+			   "suspended::text FROM rover_accounts ORDER BY username COLLATE \"C\"", 0, nullptr, nullptr);
+	mh_db_release(c->app->db, db);
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	mh_buf_puts(&b, "username,max_sessions,mounts,expires_at,suspended\r\n");
+	if (mh_db_ok(r)) {
+		for (int i = 0; i < PQntuples(r) && !mh_buf_failed(&b); i++) {
+			for (int k = 0; k < 5; k++) {
+				if (k)
+					mh_buf_putc(&b, ',');
+				csv_texte(&b, PQgetvalue(r, i, k));
+			}
+			mh_buf_puts(&b, "\r\n");
+		}
+	}
+	if (!mh_db_ok(r) || mh_buf_failed(&b))
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "export indisponible", 0);
+	else {
+		mh_resp_text(c, 200, "text/csv; charset=utf-8", b.data, b.len);
+		mh_resp_header(&c->resp, "content-disposition", "attachment; filename=\"comptes-rovers.csv\"");
+	}
+	PQclear(r);
+	mh_buf_free(&b);
 }
 
 void mh_h_c_seul_rover_usage_csv(mh_ctx *c)

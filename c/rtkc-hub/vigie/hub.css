@@ -240,6 +240,11 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .dlg h2{margin:0;font-family:'Bricolage Grotesque','IBM Plex Sans',sans-serif;font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
 .dlg p{margin:10px 0 0;font-size:14px;line-height:1.6;color:var(--ink2)}
 .dlg .pied{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:20px}
+.dlg .rc-fichier{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:18px 0 12px;font-size:14px}
+.dlg .rc-fichier input{max-width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink)}
+.dlg .rc-apercu:not(:empty){border-left:3px solid var(--ink2);padding:4px 12px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.dlg .rc-apercu ul{max-height:30vh;overflow:auto;padding-left:18px;margin:8px 0}
+.dlg .rc-apercu summary{cursor:pointer;padding:10px 0}
 .dlg .res{display:flex;gap:12px;align-items:flex-start}
 .dlg .ri{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .maq{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;padding:8px 12px;border:1px dashed var(--line);border-radius:12px;font-size:12.5px;color:var(--mut)}
