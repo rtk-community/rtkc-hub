@@ -65,7 +65,7 @@ def docker(pg_port, pg_bin, args):
                 and re.fullmatch(r'[0-9.]+(?:-rc\.[0-9]+)?', commande[1]) and commande[2].isdigit()):
             os.execv(BUILD / 'mh-sauvegarde', commande)
         if (len(commande) == 2 and commande[0] == '/usr/local/bin/mh-sauvegarde-sql'
-                and commande[1] in ('--inventaire', '--donnees')):
+                and commande[1] in ('--inventaire', '--donnees', '--jours')):
             os.execv(BUILD / 'mh-sauvegarde-sql', commande)
     if (args[:6] == ['compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl', 'migrate-restore']
             and len(args) == 8 and args[6] in ('prepare', 'finish') and args[7].isdigit()):

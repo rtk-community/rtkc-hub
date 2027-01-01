@@ -374,7 +374,9 @@ def verifier(archive, migration):
 def reconstruire(version, migration):
     # Pour une copie ancienne, retrouver le catalogue de sa version à partir des seuls
     # fichiers SQL locaux. Cette base vide ne sert qu'à produire le schéma.
-    ancienne = version < migration
+    # Deux hubs de même version peuvent avoir des partitions de jours différents.
+    # Dans ce cas aussi, bâtir un modèle jetable et laisser la base en service intacte.
+    ancienne = version < migration or version >= 221
     if ancienne:
         admin = DB + ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', 'postgres', '-c']
         commande(admin + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)', '-c',
@@ -395,6 +397,17 @@ def assembler(base, version):
     sql = DB + ['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', base, '-c']
     dump = DB + ['pg_dump', '-U', 'hub', '-d', base, '--no-owner']
     source = TRAVAIL / 'contenu/base.sql.gz'
+    if version >= 221:
+        exiger(base == 'hub_restauration')
+        jours = tuyau([['gzip', '-dc', source], IMAGE + ['/usr/local/bin/mh-sauvegarde-sql', '--jours']])
+        # COPY ne reçoit que des dates et des booléens contrôlés. Les commandes et
+        # tous les noms de tables sont locaux. Le filtre complet exige ensuite chaque
+        # table et chaque séquence du calendrier, sans exception pour les partitions.
+        exiger(len(jours) <= 512 * 13 and re.fullmatch(rb'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}\t[tf]\n)+', jours))
+        commande(sql + ['CREATE TEMP TABLE dates_modele (jour date, ancien boolean, PRIMARY KEY(jour,ancien))',
+                        '-c', 'COPY dates_modele FROM STDIN',
+                        '-c', 'SELECT mesures_modele((SELECT jour FROM dates_modele WHERE ancien),'
+                              'ARRAY(SELECT jour FROM dates_modele WHERE NOT ancien ORDER BY jour))'], input=jours)
     catalogue = TRAVAIL / 'catalogue'
     catalogue.write_bytes(commande(sql + [CATALOGUE]) + b'\n')
     donnees = TRAVAIL / 'donnees.gz'

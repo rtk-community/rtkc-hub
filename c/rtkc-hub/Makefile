@@ -1448,6 +1448,11 @@ essai-vbs-vigie: $(B)/mh-backoffice-san
 essai-alertes-envois: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_alertes_envois.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
 
+.PHONY: essai-mesures-jours
+check: essai-mesures-jours
+essai-mesures-jours: $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_mesures_jours.py $(B)/mh-hubctl-san
+
 .PHONY: essai-mesures-resumees
 check: essai-mesures-resumees
 essai-mesures-resumees: $(B)/mh-backoffice-san $(B)/mh-hubctl-san

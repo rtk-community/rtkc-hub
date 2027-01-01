@@ -35,6 +35,15 @@ def main():
     b = comptes + b'42\talice\n' + fin
     m = migrations + b'2\tdebut\n196\tfin\n103\tmilieu\n' + fin
     dump = a + b + m
+    debut = b'COPY public.mesures_jours (jour, historique) FROM stdin;\n'
+    pivot = b'2026-12-30\tt\n'
+    jour = b'2026-12-31\tf\n'
+    verifier('calendrier', dump + debut + pivot + jour + fin, pivot + jour, '--jours')
+    for texte in (b'', debut + jour + fin, debut + pivot + pivot + fin,
+                  debut + pivot + b'2026-1-2\tf\n' + fin,
+                  debut + pivot + b'2026-12-01\tb\n' + fin,
+                  debut + pivot + jour * 512 + fin, (debut + pivot + fin) * 2):
+        verifier('calendrier absent ou incohérent', dump + texte, None, '--jours')
     catalogue = ordre + comptes + bases + migrations + b'\n'
     complet = catalogue + dump + sequence
 

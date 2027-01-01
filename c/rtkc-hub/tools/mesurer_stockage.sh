@@ -26,8 +26,8 @@ SQL
 taille() {
   local table=$1
   sql -c "VACUUM FULL $table" -c "ANALYZE $table"
-  sql -c "SELECT '$table', count(*), min(at), max(at), pg_total_relation_size('$table'),
-           round(pg_total_relation_size('$table')::numeric / ($BASES * $JOURS * 1048576),5) FROM $table"
+  sql -c "SELECT '$table', count(*), min(at), max(at), coalesce((SELECT sum(pg_total_relation_size(relid)) FROM pg_partition_tree('$table') WHERE isleaf), pg_total_relation_size('$table')),
+           round(coalesce((SELECT sum(pg_total_relation_size(relid)) FROM pg_partition_tree('$table') WHERE isleaf), pg_total_relation_size('$table'))::numeric / ($BASES * $JOURS * 1048576),5) FROM $table"
 }
 echo "table|lignes|début|fin|octets|Mio/base/jour"
 taille stream_qc
