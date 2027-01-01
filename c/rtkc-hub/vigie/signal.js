@@ -49,6 +49,7 @@
       surH: function (mp, h) { return mp + " sur " + h; },
       heures: { 1: "1 heure", 6: "6 heures", 24: "24 heures", 168: "7 jours" },
       cnrMoyen: "C/N0 moyen", pertesDemi: "Pertes par minute ÷ 2",
+      heuresResumees: "Certaines heures sont résumées. Les courbes gardent les moyennes et les pertes de chaque minute, sans le détail par satellite.",
       courbesAria: function (mp, h) { return "C/N0 et pertes de verrouillage de " + mp + " sur " + h; },
       courbesVideT: "Aucune mesure sur la période", courbesVideX: "Le hub n’a reçu aucune minute analysée de cette base sur la période choisie.",
       hier: "hier",
@@ -127,6 +128,7 @@
       surH: function (mp, h) { return mp + " over " + h; },
       heures: { 1: "1 hour", 6: "6 hours", 24: "24 hours", 168: "7 days" },
       cnrMoyen: "Mean C/N0", pertesDemi: "Losses per minute ÷ 2",
+      heuresResumees: "Some hours are summarized. The charts retain minute averages and loss counts without individual satellite details.",
       courbesAria: function (mp, h) { return "C/N0 and loss of lock of " + mp + " over " + h; },
       courbesVideT: "No measurement over the period", courbesVideX: "The hub received no analysed minute from this base over the chosen period.",
       hier: "yesterday",
@@ -452,6 +454,10 @@
       return { x: (tm - t0) / (t1 - t0) * 1000, v: v === null ? null : f ? f(v, b) : v, saut: 3 * b * 1000 / (t1 - t0) * 1000 };
     }).filter(function (p) { return p.x >= -1 && p.x <= 1001; });
   }
+  function precisionMesures(t, c) {
+    return c.series.some(function (p) { return p.summarized === true; }) ?
+      '<div data-heures-resumees>' + note(t.heuresResumees) + "</div>" : "";
+  }
   function panneauCourbes(t, d, l) {
     var h = t.heures[d.heures] || d.heures + " h", mp = VB.esc(d.mp || "—");
     var c = d.ciel, t1 = Date.now(), t0 = t1 - d.heures * 3600e3;
@@ -460,7 +466,7 @@
     }
     var cn = pointsDe(c, "cnr_avg", t0, t1), pe = pointsDe(c, "slips", t0, t1, function (v, b) { return v / (b / 60) / 2; });
     return carte("flux", t.surH(mp, h), null, courbe([{ nom: t.cnrMoyen, points: cn, coul: "var(--G)", tirets: "" }, { nom: t.pertesDemi, points: pe, coul: "var(--warn)", tirets: "6 4" }],
-      190, 0, 50, ["50", "25", "0"], t.courbesAria(mp, h), t0, t1, l), "c7");
+      190, 0, 50, ["50", "25", "0"], t.courbesAria(mp, h), t0, t1, l) + precisionMesures(t, c), "c7");
   }
 
   // ---- flux du réseau
@@ -611,7 +617,7 @@
     var h = t.heures[d.heures] || d.heures + " h", t1 = Date.now(), t0 = t1 - d.heures * 3600e3;
     var ns = Array.isArray(c.series) && c.series.length ? courbe([{ nom: t.nsat, points: pointsDe(c, "n_sats", t0, t1), coul: "var(--E)", tirets: "" }], 120, 0, 60, ["60", "30", "0"],
       t.nsatAria(VB.esc(d.mp), h), t0, t1, l) : "";
-    return '<section class="p c6">' + tete("eye", t.cnrEl, t.cnrElX) + corps + (ns ? '<div style="margin-top:18px">' + tete("flux", t.nsat, h) + ns + "</div>" : "") + "</section>";
+    return '<section class="p c6">' + tete("eye", t.cnrEl, t.cnrElX) + corps + (ns ? '<div style="margin-top:18px">' + tete("flux", t.nsat, h) + ns + precisionMesures(t, c) + "</div>" : "") + "</section>";
   }
   function resume(t, d, l) {
     var f = d.liste.filter(frais), geo = f.filter(function (b) { return num(b.n_geo) > 0; });

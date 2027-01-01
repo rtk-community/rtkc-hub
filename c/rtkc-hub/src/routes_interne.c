@@ -26,6 +26,7 @@
  *   suivies          bases actives, dégradées ou en quarantaine de tout le hub (règle de panne de groupe)
  *   mes_bases        celles que ce compte voit
  *   alertes          alertes ouvertes que ce compte voit
+ *   suggest_summary (administrateur seulement) réglages du détail encore absents
  *   dossiers_ouverts, a_voir  (pas encore vus)
  *   vus_en_cours     dossiers déjà vus où des rovers sont encore touchés, ou la machine en danger. Sans la sécurité :
  *                    le hub ne ferme jamais ces alertes, elles ne disent pas si l'attaque dure encore
@@ -55,6 +56,7 @@
 
 #include "alertes_escalade_db.h"
 #include "comptes.h"
+#include "conservation_db.h"
 #include "db.h"
 #include "interne_lecture.h"
 #include "interne_texte.h"
@@ -482,6 +484,28 @@ static bool lire_escalade(mh_db *db, mh_escalade *e)
 }
 
 /* GET /api/v1/ia-interne/a-faire */
+/* Un choix déjà fait, même zéro, a priorité. Ne pas proposer deux jours
+ * de détail si la durée totale ne le permet pas. Ce conseil n'est pas une alerte. */
+static void proposer_resume(mh_db *db, int64_t jours, json_t *doc)
+{
+	const char *qc = getenv("QC_DETAIL_DAYS"), *sky = getenv("SKY_DETAIL_DAYS");
+	if (qc && *qc && sky && *sky)
+		return;
+	mh_conservation cons;
+	int32_t reglage;
+	bool illisible;
+	char err[256];
+	if (mh_db_conservation(db, jours, &cons, &reglage, &illisible, err, sizeof err) != 0 ||
+	    illisible || cons.series <= 2)
+		return;
+	json_t *liste = json_array();
+	if (!qc || !*qc)
+		json_array_append_new(liste, json_string("QC_DETAIL_DAYS"));
+	if (!sky || !*sky)
+		json_array_append_new(liste, json_string("SKY_DETAIL_DAYS"));
+	json_object_set_new(doc, "suggest_summary", liste);
+}
+
 void mh_h_c_seul_ia_interne_a_faire(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -509,6 +533,8 @@ void mh_h_c_seul_ia_interne_a_faire(mh_ctx *c)
 					  : json_null();
 		if (escalade)
 			doc = repondre(&l, &s, &u, escalade);
+		if (doc && u.role == MH_ROLE_ADMIN)
+			proposer_resume(db, c->app->cfg.retention_days, doc);
 	}
 	free(s.par_base);
 	mh_db_rollback(db); /* rien à écrire */

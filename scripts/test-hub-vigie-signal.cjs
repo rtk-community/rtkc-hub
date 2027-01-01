@@ -152,6 +152,25 @@ const fr = (v, d) => {
     await req;
     await attendre('SIG1 sur 6 heures');
     ok(true, 'période des courbes : 6 heures demandées au hub');
+    async function heuresResumees(langue) {
+      eq(await main().locator('[data-heures-resumees]').count(), 0, langue + ' : pas de résumé sur les heures récentes');
+      const semaine = (await api('GET', '/api/v1/bases/SIG1/sky?hours=168')).j;
+      eq(semaine.series.filter((x) => x.summarized).reduce((n, x) => n + x.slips, 0), 60, 'les pertes de l’heure résumée');
+      await p.selectOption('#sg-h', '168');
+      const indication = main().locator('[data-heures-resumees]');
+      await indication.first().waitFor({ timeout: 15000 });
+      eq(await indication.count(), 2, langue + ' : résumé signalé sous les deux graphiques');
+      ok((await indication.first().innerText()).includes(langue === 'fr' ? 'heures sont résumées' : 'hours are summarized'),
+        langue + ' : contenu résumé traduit');
+      for (const largeur of [390, 1440]) {
+        await p.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 950 });
+        await p.evaluate(() => document.fonts.ready);
+        ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'graphiques sans débordement');
+      }
+    }
+    await heuresResumees('fr');
+    await p.selectOption('#sg-h', '6');
+    await attendre('SIG1 sur 6 heures');
     // Recherche.
     await p.fill('#sg-q', 'sig2');
     await p.waitForTimeout(300);
@@ -187,6 +206,7 @@ const fr = (v, d) => {
     await attendre('SIG1');
     ok(await main().locator('.signal-liste table').count() === 0, 'téléphone : liste sans tableau');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : aucun défilement de côté');
+    await heuresResumees('en');
     await A.ctx.close();
 
     // Lecteur et propriétaire de base, chacun dans sa session.

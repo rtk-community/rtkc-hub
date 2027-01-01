@@ -175,6 +175,20 @@ function hubNeuf(cas, role) {
 
   try {
     for (const langue of ['fr', 'en']) {
+      for (const [role, largeur] of [['admin', 390], ['admin', 1440], ['operator', 390]]) {
+        const h = hubNeuf({ ...reponse([]), suggest_summary: ['QC_DETAIL_DAYS', 'SKY_DETAIL_DAYS'] }, role);
+        const s = await ouvrir(h, { langue, largeur, theme: largeur === 390 ? 'dark' : 'light' });
+        const proposition = s.bloc.locator('[data-conseil-mesures]');
+        eq(await proposition.count(), role === 'admin' ? 1 : 0, langue + ' : conseil réservé à l’administration');
+        if (role === 'admin') {
+          eq(await proposition.locator('code').allTextContents(), ['QC_DETAIL_DAYS=2', 'SKY_DETAIL_DAYS=2'], 'deux réglages indépendants');
+          ok((await proposition.innerText()).includes(langue === 'fr' ? 'ne pourra pas être reconstitué' : 'cannot be recovered'), 'perte de détail annoncée');
+          eq(await s.dossiers.count(), 0, 'le conseil ne crée aucune alerte');
+          ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'conseil sans débordement');
+        }
+        eq(h.ecritures, [], 'aucun réglage automatique');
+        await s.fermer();
+      }
       const fr = langue === 'fr', seule = PANNES.muette(), groupe = PANNES.groupe();
       groupe.cause = cau('panne_groupe', 'possible');
       seule.continuite.bases[0].mobiles = ['812'];

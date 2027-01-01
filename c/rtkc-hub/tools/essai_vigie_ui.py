@@ -607,6 +607,15 @@ def groupe_signal(base_url):
         st, _ = requete(h.port, 'PUT', '/api/v1/collectes/rtcm', {'enabled': True}, jeton=jeton)
         verifier(st == 200, f'collecte « rtcm » allumée par l\'API ({st})')
         socle.psql(base_url, base, SIGNAL_ESSAI)
+        # Une heure ancienne résumée. La consultation sur 24 heures ne doit rien en montrer.
+        socle.psql(base_url, base, """
+            INSERT INTO stream_sky (mountpoint, at, window_s, sats, suite)
+            SELECT 'SIG1', max(instant), 3600, '[]',
+                   jsonb_build_object('resume_horaire_hub', jsonb_agg(jsonb_build_object(
+                     'at', instant, 'n_sats', 12, 'cnr_avg', 41, 'slips', 1, 'window_s', 60) ORDER BY instant))
+            FROM generate_series(date_trunc('hour',now()) - interval '72 hours',
+                 date_trunc('hour',now()) - interval '71 hours 1 min', interval '1 minute') instant
+        """)
         socle.psql(base_url, base, """
             INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts,
                                    sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score)
