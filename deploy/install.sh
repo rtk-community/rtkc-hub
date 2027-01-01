@@ -473,9 +473,11 @@ exec 9>&-
 say "Attente du back-office"
 HUB_UP=0
 # Adresse que Docker publie pour la machine elle-même (docker-compose.yml), comme la veille.
-hp="$(sed -n 's/^HUB_HTTP_BIND=//p' .env | tail -1)"
-if [ -z "$hp" ]; then hp="$(envget HUB_HTTP_PORT)"; hp="127.0.0.1:${hp:-80}"; fi
-case "$hp" in 0.0.0.0:*) hp="127.0.0.1:${hp#*:}" ;; esac
+# .env est lu par le code de la veille (guillemets, commentaires, port seul, IPv6).
+hp="$(python3 -I -c 'import runpy
+v = runpy.run_path("deploy/host/veille-hub.py")
+h, p = v["adresse"](v["lire_env"](".env"))
+print("%s:%d" % ("[%s]" % h if ":" in h else h, p))')" || hp=127.0.0.1:80
 # /health peut attendre la base et le caster dix secondes chacun. Même règle que la veille :
 # une réponse HTTP 200 du hub avec sa base disponible. Un autre site ou un renvoi ne suffit pas.
 fin=$((SECONDS + 300))

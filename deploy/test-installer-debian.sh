@@ -61,6 +61,9 @@ export T="$t" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=
 # --- dépôt et versions publiées d'essai ---
 mkdir -p "$t/source/deploy" "$t/source/tools" "$t/cles"
 cp "$racine/tools/archive_publication.sh" "$t/source/tools/"
+# Le passage d’attente lit .env avec le code de la veille.
+mkdir "$t/source/deploy/host"
+cp "$racine/deploy/host/veille-hub.py" "$t/source/deploy/host/"
 cat > "$t/source/deploy/install.sh" <<'FIN'
 #!/bin/sh
 # Témoin : ce que deploy/install.sh reçoit.
