@@ -612,6 +612,8 @@ def projection_c(c, lancement, releve):
     # Entrées de banc/ecarts_c.json appliquées ici aux deux lectures et à MCP :
     # scores (marque score_etat, c072680), elements (valeur osnma, 121d269)
     # et tables.alerts (clé host:backup:offsite, d29d30d11).
+    # Résumé MCP : le texte venu de l'extérieur est rangé sous texte_exterieur et coupé à
+    # 300 caractères, « … » compris (ffc6fc0f, docs/hub-c/assistant-ia.md). L'API le garde entier.
     releves = deepcopy(c.releve)
     lectures = dict(releves)
 
@@ -624,18 +626,26 @@ def projection_c(c, lancement, releve):
         for base, mp in zip(bases, ('B1', 'B2')):
             score(base, mp)
 
+    entiers = set()
+
     def alerte(liste, brief=False):
         lignes = [x for x in liste if x['key'] == SAUVEGARDE]
         exiger(len(lignes) == 1, 'alerte de sauvegarde unique dans l’API ou MCP')
-        message = lignes[0]['message']
-        exiger(isinstance(message, str) and hashlib.sha256(message.encode()).hexdigest() == EMPREINTE_SAUVEGARDE,
-               'message de l’alerte de sauvegarde dans l’API ou MCP')
-        attendu = dict(key=SAUVEGARDE, id='<id>', level='warning', message=message, source='serveur', mountpoint=None)
+        attendu = dict(key=SAUVEGARDE, id='<id>', level='warning', source='serveur', mountpoint=None)
         if brief:
-            attendu.update(acked=False, opened_at_utc='<horodatage>')
+            # Le résumé se compare au texte entier déjà vérifié à sa source (empreinte).
+            exiger(len(entiers) == 1, 'message entier de la sauvegarde lu dans l’API')
+            message, = entiers
+            court = message if len(message) <= 300 else message[:299] + '…'
+            attendu.update(acked=False, opened_at_utc='<horodatage>', texte_exterieur={'message': court})
             exiger(lignes[0]['acked'] is False, 'acquittement de la sauvegarde dans MCP')
         else:
-            attendu.update(acked_at=None, acked_by=None, data=None, opened_at='<horodatage>', resolved_at=None)
+            message = lignes[0].get('message')
+            exiger(isinstance(message, str) and hashlib.sha256(message.encode()).hexdigest() == EMPREINTE_SAUVEGARDE,
+                   'message de l’alerte de sauvegarde dans l’API ou MCP')
+            entiers.add(message)
+            attendu.update(message=message, acked_at=None, acked_by=None, data=None, opened_at='<horodatage>',
+                           resolved_at=None)
         exiger(lignes[0] == attendu, 'contenu de l’alerte de sauvegarde dans l’API ou MCP')
         liste.remove(lignes[0])
 

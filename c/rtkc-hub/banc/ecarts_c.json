@@ -1368,6 +1368,18 @@
    "raison": "La base DEC1 a des coordonnées sans origine (ref_source vide, posée par le scénario ; aucun chemin du hub ne l'écrit) : le hub C ne donne une position fixe à une base Decipede que si elle est contrôlée, sinon la base reste en relevé. Le Rust la donnait comme fixe",
    "decision": "docs/hub-c/point-reference.md, « Bases Decipede » (src/decipede_position.c)",
    "commit": "f4a953f2"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "script des rovers"
+   ],
+   "corps_depot": "crates/hub/static/rover-app.js",
+   "raison": "le script des rovers a été corrigé depuis le gel du Rust (une hauteur inconnue n'est plus prise pour zéro) : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
+   "decision": "« Rover web et Android · préserver les hauteurs inconnues » ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
+   "commit": "0a4d6ff2"
   }
  ],
  "commandes": [
