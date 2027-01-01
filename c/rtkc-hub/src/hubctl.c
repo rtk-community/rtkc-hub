@@ -11,6 +11,7 @@
  *   hubctl reset-password <nom> [--generer] mot de passe oublié : nouveau mot de passe demandé
  *                                          sans écho (ou généré et affiché une fois), sessions
  *                                          du compte déconnectées
+ *   hubctl import-bases [--apply]          vérifie un TSV sur stdin puis, sur demande, crée les bases
  *   hubctl caster-sync                     régénère sourcetable.dat / source.auth et recharge le caster
  *   hubctl purge                           purge les séries au-delà de la rétention
  *   hubctl check                           vérifie base de données et caster (code 1 si l'un des
@@ -49,6 +50,7 @@
 #include "mh_auth.h"
 #include "migrate.h"
 #include "rapport_qualite_db.h"
+#include "reprise_bases.h"
 #include "sql_rust.h"
 #include "storage_lease.h"
 #include "text.h"
@@ -446,6 +448,11 @@ static int with_db(int n, char **a, mh_db *db, const mh_config *cfg)
 		PQclear(r);
 		printf("double authentification retirée pour %s\n", a[2]);
 		return 0;
+	}
+	if (n > 0 && eq(a[0], "import-bases")) {
+		if (n == 1 || (n == 2 && eq(a[1], "--apply")))
+			return mh_reprise_bases(db, cfg, n == 2);
+		return fail("usage : hubctl import-bases [--apply] < bases.tsv");
 	}
 	if (n == 1 && eq(a[0], "caster-sync")) {
 		int changed = mh_caster_sync_forced(db, cfg, err, sizeof err);

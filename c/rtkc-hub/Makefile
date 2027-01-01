@@ -520,7 +520,7 @@ $(B)/mh-qc-san: $(QC_MAIN_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(QC_MAIN_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
 # mh-hubctl : outil d'exploitation (bin/hubctl.rs) ; mêmes modules que mh-poller, plus les
 # migrations, les contrôleurs locaux (bascule) et les baux de stockage (storage_lease.rs).
-HUBCTL_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/hubctl.c src/storage_lease.c src/migrate.c src/local_ctl.c
+HUBCTL_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/hubctl.c src/reprise_bases.c src/storage_lease.c src/migrate.c src/local_ctl.c
 $(B)/mh-hubctl: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(HUBCTL_SRC)))
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 # Compilé avec les assainisseurs : c'est lui que le banc compare au hubctl Rust.
@@ -2130,6 +2130,10 @@ essai-vbs-administration: $(B)/mh-backoffice-san $(B)/test-vbs-reprise-san $(B)/
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_administration.py --c $(B)/mh-backoffice-san --boucle $(B)/test-vbs-reprise-san --qc $(B)/mh-qc-san
 essai-vbs-actif: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_actif.py --c $(B)/mh-backoffice-san
+.PHONY: essai-reprise-bases
+essai-reprise-bases: caster-c23 $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_reprise_bases.py $(B)/mh-hubctl-san $(CASTER)
+
 # Bloc « vbs: » du caster suivi par l'interrupteur (propre au hub C) : vrai caster C23 (CASTER, comme
 # essai-comptes-rovers), vrai entrypoint du conteneur du caster, faux vbsd. VBS éteint : aucun essai
 # de vbsd, même d'un rover NEAR dans la fenêtre ; allumé : bloc écrit et caster rechargé sans
