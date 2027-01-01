@@ -316,7 +316,8 @@ DONNEES=$(date +%s)
 empreinte hub > "$R/empreinte-reference.tsv"
 ok "empreinte de référence relevée, services d'écriture arrêtés ($(wc -l < "$R/empreinte-reference.tsv") tables)"
 t=$(maintenant)
-if ! (cd "$M" && timeout 600 docker compose run --rm -T --no-deps backup maintenant) > "$R/backup.log" 2>&1 \
+# On compare les empreintes de toutes les tables, y compris les mesures détaillées.
+if ! (cd "$M" && HUB_BACKUP_DETAIL=1 timeout 600 docker compose run --rm -T --no-deps backup maintenant) > "$R/backup.log" 2>&1 \
     || ! grep -q 'sauvegarde OK' "$R/backup.log"; then
   cat "$R/backup.log" >&2; echo "la sauvegarde a échoué" >&2; exit 2
 fi
@@ -492,7 +493,7 @@ titre "8. Cas pénibles"
 octets=$(stat -c %s "$B/$SAUV"); prec=$(sha256sum "$B/$SAUV" | cut -d' ' -f1)
 docker volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt "o=size=$((octets * 3 / 2))" "$P-petit" >/dev/null
 # Le conteneur garde le tmpfs monté après la sortie de hub-backup, jusqu'aux vérifications.
-docker run -d --name "$P-plein" --network "${P}_default" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris \
+docker run -d --name "$P-plein" --network "${P}_default" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris -e HUB_BACKUP_DETAIL=1 \
   -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" "$(dc config --images backup)" \
   sleep infinity >/dev/null
 docker exec "$P-plein" cp "/src/$(basename "$SAUV")" /backups/hub-20200101-0230.sql.gz

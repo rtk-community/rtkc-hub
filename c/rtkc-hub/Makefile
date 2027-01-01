@@ -1940,6 +1940,7 @@ sauvegarde-check: $(B)/test-sauvegarde-san $(B)/test-sauvegarde-sql-san
 .PHONY: essai-sauvegarde-vigie
 essai-sauvegarde-vigie: $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-sauvegarde $(B)/mh-sauvegarde-sql
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_vigie.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_vigie.py --c $(B)/mh-backoffice-san --avec-mesures
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_ancienne.py --c $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_reprise.py --c $(B)/mh-backoffice-san
 check: essai-sauvegarde-vigie

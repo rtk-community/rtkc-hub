@@ -22,11 +22,13 @@ set -eu
 demarrer() { echo "$(( $(cat horloge) + 2 ))" > horloge; }
 case "$*" in
   "compose run --rm -T --no-deps backup maintenant")
+    test "$HUB_BACKUP_DETAIL" = 1
     demarrer
     sh copie maintenant
     [ "$PANNE" != apres-copie ] ;;
   "volume create "*"essai-petit") mkdir petit ;;
   "run -d --name essai-plein "*"essai-petit:/backups "*"sleep infinity")
+    [[ " $* " == *" -e HUB_BACKUP_DETAIL=1 "* ]]
     demarrer
     touch monte ;;
   "exec essai-plein "*)
@@ -37,7 +39,7 @@ case "$*" in
         test "$2" = /usr/local/bin/hub-backup
         test "$3" = maintenant
         rc=0
-        PLEIN=1 sh copie-plein "$3" || rc=$?
+        HUB_BACKUP_DETAIL=1 PLEIN=1 sh copie-plein "$3" || rc=$?
         case "$PANNE" in
           retour) exit 0 ;;
           partiel) touch petit/.partiel ;;
@@ -75,6 +77,7 @@ class Exercice(unittest.TestCase):
             "pg_dump": """#!/bin/sh
 for f do :; done
 cat horloge >> appels
+case " $* " in *" --exclude-table-data="*) exit 7;; esac
 if [ -n "$PLEIN" ]; then echo debut > "$f"; exit 1; fi
 echo 'PostgreSQL database dump complete' | gzip > "$f"
 """,

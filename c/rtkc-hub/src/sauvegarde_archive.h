@@ -23,6 +23,10 @@ struct sauvegarde_info {
 	char version[MH_VH_ETIQUETTE_MAX];
 	char date[21];
 	uint64_t migration, bases, comptes, octets_sql;
+	/* Le cache des latences existe à partir de la migration 0203. */
+	bool cache;
+	/* Zéro pour un ancien manifeste. Les séries et leur cache vont ensemble. */
+	enum { MESURES_INCONNUES, MESURES_ABSENTES, MESURES_PRESENTES } mesures;
 };
 
 /* Flux USTAR déjà décompressé, lu sans extraction ni retour en arrière. Les hachages

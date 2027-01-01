@@ -5,6 +5,7 @@ import contextlib
 import datetime
 import fcntl
 import gzip
+import hashlib
 import importlib.util
 import io
 import json
@@ -385,6 +386,55 @@ class Agent(unittest.TestCase):
         with patch.object(a, 'commande', return_value=b'disque 1 1 9999999 1% /base'):
             _, besoin = a.place_restauration(1024, {'sql_bytes': 400 * a.MIO})
         self.assertLess(besoin - a.reserve(), 130 * a.MIO)
+
+    def test_profil_de_la_copie(self):
+        a = self.a
+        source = '20261226-0200'
+        nuit = self.hub / 'backups' / ('hub-' + source + '.sql.gz')
+        nuit.write_bytes(gzip.compress(b'copie'))
+        marque = nuit.with_name('.profil-' + nuit.name)
+        self.assertEqual(a.profil(nuit), (None, None))
+        empreinte = hashlib.sha256(nuit.read_bytes()).hexdigest()
+        for detail in (0, 1):
+            marque.write_text(f'{detail} {empreinte}\n')
+            self.assertEqual(a.profil(nuit), (bool(detail), empreinte))
+        marque.write_text('1 tronqué\n')
+        with self.assertRaisesRegex(a.Refus, 'incomplete'):
+            a.profil(nuit)
+        marque.write_text(f'0 {empreinte}\n')
+        nuit.write_bytes(gzip.compress(b'autre copie'))
+        a.TRAVAIL.mkdir()
+        a.etat['nightly'] = [dict(id=source, date=a.utc(0))]
+        sortie = a.TRAVAIL / 'copie.tar.gz'
+        with patch.object(a, 'noter'), patch.object(a, 'tuyau') as etapes:
+            with self.assertRaisesRegex(a.Refus, 'incomplete'):
+                a.fabriquer(sortie, source)
+            etapes.assert_not_called()
+        self.assertFalse(sortie.exists())
+
+    def test_place_detail_apres_copie_legere(self):
+        a = self.a
+        nuit = self.hub / 'backups/hub-20261226-0200.sql.gz'
+        nuit.write_bytes(bytes(1024))
+        marque = nuit.with_name('.profil-' + nuit.name)
+        marque.write_text('0 ' + hashlib.sha256(nuit.read_bytes()).hexdigest() + '\n')
+        with patch.object(a, 'commande', return_value=b'1000000000|196'):
+            a.inventaire()
+            legere = a.etat['needed']
+            (a.HOST / 'agent-installed').touch()
+            a.etat.clear()
+            demande = dict(id='b' * 32, action='backup', source='', actor=1, size=0,
+                           measurements=True, at=int(time.time()))
+            (a.DEPOT / 'request.json').write_text(json.dumps(demande))
+            with (patch.object(a, 'libre', return_value=legere),
+                  patch.object(a, 'fabriquer', side_effect=AssertionError('copie déjà lancée')) as copie,
+                  contextlib.redirect_stderr(io.StringIO())):
+                a.traiter()
+            copie.assert_not_called()
+            self.assertEqual(a.etat['task']['error'], 'space')
+            self.assertEqual(a.etat['task']['needed'] - legere, 3 * (1000000000 // 3 - 1024))
+            a.inventaire()
+            self.assertEqual(a.etat['needed'], legere)
 
     def test_purge(self):
         a = self.a

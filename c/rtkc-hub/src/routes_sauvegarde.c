@@ -251,7 +251,9 @@ static void demander(mh_ctx *c, int d, int64_t acteur, json_t *v)
 	json_int_t taille = nombre(corps, "size"), now = (json_int_t)time(nullptr);
 	const json_t *t = json_object_get(v, "task");
 	size_t n = json_object_size(corps);
-	bool bon = (!strcmp(a, "backup") && n == 1) || (charge && n == 2 && taille > 0) ||
+	json_t *detail = json_object_get(corps, "measurements");
+	bool copie = !strcmp(a, "backup") && (n == 1 || (n == 2 && json_is_boolean(detail)));
+	bool bon = copie || (charge && n == 2 && taille > 0) ||
 		   ((!strcmp(a, "download") || !strcmp(a, "preview")) && n == 2 && nuit(src)) ||
 		   (restaure && n == 3 && identifiant(src) && json_is_true(json_object_get(corps, "confirm")));
 	if (!bon)
@@ -283,6 +285,11 @@ static void demander(mh_ctx *c, int d, int64_t acteur, json_t *v)
 		json_t *req = json_pack("{s:s,s:s,s:s,s:I,s:I,s:I}", "id", id, "action", charge ? "preview" : a,
 					"source", charge ? "upload" : src, "size", taille, "at", now,
 					"actor", (json_int_t)acteur);
+		if (!req || (copie && detail && json_object_set(req, "measurements", detail))) {
+			json_decref(req);
+			erreur(c, 500, "failed");
+			goto fin;
+		}
 		unlinkat(d, DEPOT, 0);
 		unlinkat(d, PART, 0);
 		if (!publier(d, charge ? DEPOT : DEMANDE, req))

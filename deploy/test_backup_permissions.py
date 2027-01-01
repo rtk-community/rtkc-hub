@@ -151,6 +151,58 @@ echo "$next" > heure
 
     BON = 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"'
 
+    def test_detail_et_empreinte(self):
+        import hashlib
+        from unittest.mock import patch
+        for valeur in (None, '0', '1', 'invalide'):
+            with self.subTest(valeur=valeur), tempfile.TemporaryDirectory() as dossier, patch.dict(os.environ):
+                racine = pathlib.Path(dossier)
+                os.environ.pop('HUB_BACKUP_DETAIL', None)
+                if valeur is not None:
+                    os.environ['HUB_BACKUP_DETAIL'] = valeur
+                choix = racine / 'choix'
+                r = self.lancer(racine, 'maintenant', copie=f'printf "%s\\n" "$@" > "{choix}"\n' + self.BON)
+                if valeur == 'invalide':
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertFalse(choix.exists())
+                    self.assertTrue((racine / ECHEC).exists())
+                    continue
+                self.assertEqual(r.returncode, 0, r.stderr)
+                exclusions = [a for a in choix.read_text().splitlines() if a.startswith('--exclude')]
+                self.assertEqual(exclusions, [] if valeur == '1' else [
+                    '--exclude-table-data=public.stream_qc', '--exclude-table-data=public.stream_sky',
+                    '--exclude-table-data=public.stream_qc_part_*', '--exclude-table-data=public.stream_sky_part_*',
+                    '--exclude-table-data=public.watch_hour'])
+                fichier, = racine.glob('hub-*.sql.gz')
+                profil = racine / ('.profil-' + fichier.name)
+                empreinte = hashlib.sha256(fichier.read_bytes()).hexdigest()
+                self.assertEqual(profil.read_text(), f"{valeur or '0'} {empreinte}\n")
+                self.assertEqual(stat.S_IMODE(profil.stat().st_mode), 0o600)
+
+    def test_taille_ou_arret_de_la_publication(self):
+        from unittest.mock import patch
+        for limite, message in [('8589934592', '8 Gio'), ('68719476736', '64 Gio'), (None, 'échec')]:
+            with self.subTest(limite=limite), tempfile.TemporaryDirectory() as dossier:
+                racine = pathlib.Path(dossier)
+                ancienne = racine / 'hub-20000101-0000.sql.gz'
+                ancienne.write_bytes(b'ancien fichier')
+                texte = script_pour(racine)
+                if limite:
+                    self.assertIn(limite, texte)
+                    texte = texte.replace(limite, '2')
+                else:
+                    commande = racine / 'mv'
+                    commande.write_text('#!/bin/sh\nexit 1\n')
+                    commande.chmod(0o700)
+                with patch.dict(globals(), script_pour=lambda _: texte):
+                    r = self.lancer(racine, 'maintenant', copie=self.BON)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(message, r.stderr)
+                self.assertTrue((racine / ECHEC).exists())
+                self.assertEqual(list(racine.glob('hub-*.sql.gz')), [ancienne])
+                self.assertEqual(ancienne.read_bytes(), b'ancien fichier')
+                self.assertFalse(list(racine.glob('.profil*')))
+
     def test_purge_apres_interruption_prolongee(self):
         with tempfile.TemporaryDirectory() as dossier:
             root = pathlib.Path(dossier)

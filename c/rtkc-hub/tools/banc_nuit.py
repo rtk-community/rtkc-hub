@@ -610,10 +610,11 @@ def script_du_banc(script):
     return copie
 
 
-def lancer_sauvegarde(st, script, heure):
+def lancer_sauvegarde(st, script, heure, *, detail=False):
     """Lance le script comme le fait le conteneur « backup » : il attend BACKUP_AT puis copie."""
     env = {'PATH': f'{banc.PG_BIN}:/usr/bin:/bin', 'HOME': str(D), 'LANG': 'C.UTF-8', 'TZ': 'Europe/Paris',
            'BACKUP_AT': heure, 'PGPASSWORD': st['hub_db_password'],
+           'HUB_BACKUP_DETAIL': '1' if detail else '0',
            # Le script appelle « pg_dump -h db » : même commande, adresse et port du banc.
            'PGHOSTADDR': '127.0.0.1', 'PGPORT': str(st['pg_port'])}
     journal = open(D / 'sauvegarde.log', 'wb')
@@ -840,7 +841,8 @@ def sauvegarde_seule(a):
     for f in BACKUPS.glob('hub-*.sql.gz'):
         f.unlink()
     t, heure = prochaine_minute(5)
-    p, _ = lancer_sauvegarde(st, Path(a.script).resolve(), heure)
+    # Cette épreuve compare chaque table, mesures comprises, après restauration.
+    p, _ = lancer_sauvegarde(st, Path(a.script).resolve(), heure, detail=True)
     try:
         ok, t_fin = attendre_sauvegarde(p, t - time.time() + a.delai_sauvegarde)
     finally:

@@ -14,9 +14,14 @@ int main(int argc, char **argv)
 	int r = sauvegarde_archive(stdin, argv[1], argv[2], &info);
 	if (r != SAUVEGARDE_OK)
 		return r;
+	const char *detail = "";
+	if (info.mesures == MESURES_PRESENTES)
+		detail = ",\"measurements\":true";
+	else if (info.mesures == MESURES_ABSENTES)
+		detail = ",\"measurements\":false";
 	if (printf("{\"format\":1,\"version\":\"%s\",\"migration\":%" PRIu64
-		   ",\"date\":\"%s\",\"bases\":%" PRIu64 ",\"comptes\":%" PRIu64 ",\"sql_bytes\":%" PRIu64 "}\n",
-		   info.version, info.migration, info.date, info.bases, info.comptes, info.octets_sql) < 0 ||
+		   ",\"date\":\"%s\",\"bases\":%" PRIu64 ",\"comptes\":%" PRIu64 ",\"sql_bytes\":%" PRIu64 "%s}\n",
+		   info.version, info.migration, info.date, info.bases, info.comptes, info.octets_sql, detail) < 0 ||
 	    fflush(stdout) == EOF)
 		return SAUVEGARDE_ERREUR;
 	return SAUVEGARDE_OK;
