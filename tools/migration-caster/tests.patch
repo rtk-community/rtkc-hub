@@ -839,7 +839,7 @@ index 29e5118..d873185 100644
 -ligne, aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
 +35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. En dehors des
 +lignes VBS, aucune autre ligne ni aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
-@@ -366,2 +382,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+@@ -366,2 +382,43 @@
 -03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
 -VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
 +28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
