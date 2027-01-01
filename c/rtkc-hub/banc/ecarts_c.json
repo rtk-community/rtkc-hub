@@ -43,7 +43,7 @@
   },
   "alert_deliveries": {
    "ou": "true",
-   "raison": "historique des envois d'alerte (« Prévenu par » de la page Alertes), table du hub C seulement : migration 0154, le hub Rust ne l'écrit ni ne la lit (écart voulu",
+   "raison": "historique des envois d'alerte (« Prévenu par » de la page Alertes), table du hub C seulement : migration 0154, le hub Rust ne l'écrit ni ne la lit (écart voulu)",
    "commit": "936312784"
   },
   "gga_cases": {
@@ -1108,7 +1108,7 @@
     "type": "text/html; charset=utf-8"
    },
    "raison": "/vie-privee du hub C est la page publique Vigie, éteinte par défaut : 404 « fonction éteinte » ; le Rust y sert l'ancienne page (variables HUB_OPERATOR_NAME, HUB_OPERATOR_CONTACT, reprises par les pages publiques du C : tools/essai_exploitant_env.py)",
-   "decision": "décision d’un agent du 16/12/2026 (/vie-privee est la page publique Vigie, éteinte par défaut, l'ancienne page est retirée du hub C)"
+   "decision": "écart voulu (/vie-privee est la page publique Vigie, éteinte par défaut, l'ancienne page est retirée du hub C)"
   },
   {
    "scenarios": [
@@ -1126,7 +1126,7 @@
     "type": "text/html; charset=utf-8"
    },
    "raison": "même chose en HEAD (en-têtes seuls)",
-   "decision": "décision d’un agent du 16/12/2026"
+   "decision": "écart voulu"
   },
   {
    "scenarios": [
@@ -1380,6 +1380,31 @@
    "raison": "le script des rovers a été corrigé depuis le gel du Rust (une hauteur inconnue n'est plus prise pour zéro) : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
    "decision": "« Rover web et Android · préserver les hauteurs inconnues » ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
    "commit": "0a4d6ff2"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "liaisons des rovers"
+   ],
+   "corps_depot": "crates/hub/static/rover-links.js",
+   "raison": "seuls des commentaires de ce fichier ont changé depuis le gel du Rust : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
+   "decision": "commentaires limités à ce qui explique le code ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
+   "commit": "fde61f12"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "charte",
+    "Origin étrangère (page publique)"
+   ],
+   "corps_depot": "crates/charte/charte.css",
+   "raison": "seuls des commentaires de ce fichier ont changé depuis le gel du Rust : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
+   "decision": "commentaires limités à ce qui explique le code ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
+   "commit": "fde61f12"
   }
  ],
  "commandes": [

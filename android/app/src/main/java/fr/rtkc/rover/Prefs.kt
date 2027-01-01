@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** Caster enregistré dans la liste des corrections. Le mot de passe est rangé à part. */
+/** Caster enregistré (liste des corrections). Le mot de passe est rangé à part. */
 data class Caster(
     val id: String,
     val name: String,

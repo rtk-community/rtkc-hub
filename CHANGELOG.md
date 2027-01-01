@@ -10,25 +10,24 @@
 - Caster, NEAR. Option `near-qualify` sur un point virtuel : préférer une base qui a donné sa position et des mesures en progression. Éteinte par défaut.
 - Exercice de restauration. Il va de nouveau jusqu’au bout avec les versions récentes de Docker Compose, et ne prend plus pour une perte les cumuls de trafic et de réception que le hub relancé remplit.
 - Application Android (en développement). Un relevé interrompu se reprend. Les objets se choisissent sur la carte et leurs attributs se corrigent. S’ajoutent des photos par objet, des projets séparés, des modèles de couches, un fond de carte MBTiles hors ligne et des sommets relevés par distance ou par intervalle.
+- Serveur. Le Hub signale une horloge non synchronisée depuis quinze minutes et un pare-feu attendu mais absent. La page Serveur distingue les règles à confirmer, celles qui sont conservées et la gestion extérieure au Hub.
+- Alertes. Le Hub peut envoyer les alertes du réseau et leur résolution par courriel aux administrateurs. La page Alertes propose un envoi d’essai. La veille de la machine dispose d’une adresse distincte en cas de panne du Hub ou de la base.
+- Rovers. Quand la liste est vide, Vigie regroupe les réglages de la première connexion et indique si un compte NTRIP est nécessaire. Le guide explique comment utiliser NEAR.
+
+- Commentaires du code et documents : il ne reste que ce qui explique le code ou sert au développeur. Les notes de suivi et les comparaisons avec d'autres produits sont retirées. Aucun changement de fonctionnement.
 - Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
 
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
-- Serveur. Le Hub signale une horloge non synchronisée depuis quinze minutes et un pare-feu attendu mais absent. La page Serveur distingue les règles à confirmer, celles qui sont conservées et la gestion extérieure au Hub.
-
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).
 - Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
 - Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.
-- Alertes. Le Hub peut envoyer les alertes du réseau et leur résolution par courriel aux administrateurs. La page Alertes propose un envoi d’essai. La veille de la machine dispose d’une adresse distincte en cas de panne du Hub ou de la base.
-
 - Contrôle RINEX. Une observation RINEX 4 dont la deuxième ligne n’est pas « PGM / RUN BY / DATE » est signalée non conforme.
 - Vigie, NEAR. Un classement indicatif donne les autres bases autour d’une base de référence et le motif de celles qui sont écartées.
 - Vigie, fiche d’une base. Un relevé copié depuis la Station peut être placé à côté des mesures du témoin du hub, sans être envoyé.
 - Pare-feu. Une installation sans terminal pose de nouveau l’outil quand nftables manque, pour l’appliquer plus tard.
-- Rovers. Quand la liste est vide, Vigie regroupe les réglages de la première connexion et indique si un compte NTRIP est nécessaire. Le guide explique comment utiliser NEAR.
-
 - Programmes d’autres projets à jour : Open-Meteo 1.10.1, MapLibre 6.23.1, certbot 5.12.1, images Debian et Rust. `THIRD_PARTY.md` et les fiches de `tiers/` suivent.
 - Pare-feu de la Station. Quand l’adresse IPv6 du client est hors du réseau autorisé, SSH et la page d’administration peuvent réessayer en IPv4 sans attendre la fin du délai de connexion.
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
