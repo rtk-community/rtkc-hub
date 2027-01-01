@@ -590,11 +590,11 @@ function ok(cond, quoi) {
       const px = await page(cx);
       await connecter(px, u, 'Essai-' + role + '-comptes-2026');
       await aller(px, 'rovers-comptes.html');
+      ok((await main(px).locator('#rc-liste').textContent()).includes('geometre.essai'), `${role} : voit la liste des comptes`);
       eq((await api(px,'GET',demandes)).s,403,'demande : file réservée à l’administration');
       eq((await api(px,'PUT',demandes,{enabled:true})).s,403,'demande : réglage réservé à l’administration');
       eq((await api(px,'POST',demandes+'/reject',{request_id:refus})).s,403,'demande : refus réservé à l’administration');
       eq(await main(px).locator('#rc-demandes').count(),0,'demande : aucun contact hors administration');
-      ok((await main(px).locator('#rc-liste').textContent()).includes('geometre.essai'), `${role} : voit la liste des comptes`);
       eq(await main(px).locator('[data-rc="nouveau"], [data-rc="acces"], [data-rc="journal"], [data-rc="totaux"], [data-rc="libre"]').count(), 0, `${role} : aucun bouton d'écriture (administrateur seulement, comme l'ancienne interface)`);
       eq((await api(px, 'PUT', '/api/v1/rover-access', { reserve_all: true })).s, 403, `${role} : le hub refuse aussi l'écriture`);
       await aller(px, 'acces-stations.html#ESC1');
