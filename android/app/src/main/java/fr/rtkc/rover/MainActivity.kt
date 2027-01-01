@@ -23,7 +23,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -43,9 +45,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * Écran unique, dans l'ordre de GNSS Master : état, liaison avec le récepteur, corrections (client
- * NTRIP et casters enregistrés), sorties (position fictive, serveur NMEA pour SW Maps et QField),
- * hauteur d'instrument, puis Démarrer, Tout reconnecter, Arrêter. Sans services Google.
+ * Réglages du récepteur, des corrections NTRIP, des sorties et des mesures.
  */
 class MainActivity : Activity() {
     companion object {
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
     private lateinit var startBtn: Button
     private lateinit var stopBtn: Button
     private lateinit var reconnectBtn: Button
-    private var casterList = listOf<Caster>()
+    private var casterList = listOf<Caster?>()
     private lateinit var ptName: EditText
     private lateinit var ptCode: EditText
     private lateinit var surveyDur: Spinner
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         stopBtn = button("Arrêter") { RoverService.send(this, RoverService.ACTION_STOP) }
         root.addView(row(startBtn, reconnectBtn, stopBtn))
         root.addView(note("Les réglages s'appliquent au prochain démarrage."))
-        // Relevé façon SW Maps, libre : carte IGN, Lambert-93 et altitude NGF, couches, implantation.
+        // Accès à la carte, aux couches et à l’implantation.
         root.addView(button("Relevé et carte") { startActivity(Intent(this, ReleveActivity::class.java)) }.apply { textSize = 17f })
         sky = SkyPlotView(this)
         root.addView(sky)
@@ -302,11 +302,11 @@ class MainActivity : Activity() {
         val pts = fold("Relevé de points et hauteur d'instrument", root, false)
         val outs = fold("Sorties vers les autres applications", root, false)
         mockSw = Switch(this).apply {
-            text = "Position fictive (toutes les applications, dont SW Maps)"
+            text = "Position fictive pour les autres applications"
             isChecked = prefs.mock
         }
         outs.addView(mockSw)
-        outs.addView(note("Options pour les développeurs › Sélectionner une application de position fictive › Rover de RTK Community. SW Maps : ne pas y connecter de récepteur, il prend alors la position fictive (SW Maps ne lit pas le NMEA en TCP)."))
+        outs.addView(note("Dans les options pour les développeurs, choisissez Rover de RTK Community comme application de position fictive."))
         outs.addView(button("Ouvrir les options pour les développeurs") {
             try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
@@ -315,7 +315,7 @@ class MainActivity : Activity() {
             }
         })
         nmeaSw = Switch(this).apply {
-            text = "Serveur NMEA (QField, QGIS, Vespucci)"
+            text = "Serveur NMEA"
             isChecked = prefs.nmeaTcp
         }
         outs.addView(nmeaSw)
@@ -329,7 +329,7 @@ class MainActivity : Activity() {
             isChecked = prefs.nmeaLan
         }
         outs.addView(lanSw)
-        outs.addView(note("QField : Paramètres › Positionnement › ajouter un récepteur TCP, 127.0.0.1, même port (état fixe ou flottant et précisions transmis). SW Maps : position fictive ci-dessus."))
+        outs.addView(note("Ajoutez un récepteur TCP à l’adresse 127.0.0.1 et au même port depuis l’application de cartographie."))
         clientSw = Switch(this).apply {
             text = "Client TCP (NMEA envoyé à un serveur)"
             isChecked = prefs.tcpClientOn
@@ -469,7 +469,7 @@ class MainActivity : Activity() {
         }
         nmeaPort.text.toString().toIntOrNull()?.takeIf { it in 1024..65535 }?.let { prefs.nmeaPort = it }
         prefs.instrumentHeight = hi.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0
-        selectedCaster()?.let { prefs.selectedCaster = it.id }
+        prefs.selectedCaster = selectedCaster()?.id.orEmpty()
     }
 
     private fun refreshDevice() {
@@ -486,10 +486,10 @@ class MainActivity : Activity() {
     }
 
     private fun refreshCasters() {
-        casterList = prefs.casters().sortedBy { it.name }
-        val labels = if (casterList.isEmpty()) listOf("aucun : « Ajouter » un caster") else casterList.map { it.label }
+        casterList = listOf<Caster?>(null) + prefs.casters().sortedBy { it.name }
+        val labels = casterList.map(ClientNtrip::libelle)
         caster.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        val i = casterList.indexOfFirst { it.id == prefs.selectedCaster }
+        val i = casterList.indexOfFirst { it?.id.orEmpty() == prefs.selectedCaster }
         if (i >= 0) caster.setSelection(i)
     }
 
@@ -522,9 +522,8 @@ class MainActivity : Activity() {
         val host = field("Hôte (ex. caster.exemple.fr)", existing?.host ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val port = field("Port", (existing?.port ?: 2101).toString(), InputType.TYPE_CLASS_NUMBER)
         val mount = field("Point de montage (NEAR, VBS, base)", existing?.mountpoint ?: "NEAR")
-        form.addView(button("Liste des points de montage") {
-            pickMountpoint(host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 2101) { mount.setText(it) }
-        })
+        val listeMontages = button("Liste des points de montage") {}
+        form.addView(listeMontages)
         val user = field("Utilisateur", existing?.user ?: "")
         val keep = existing != null && prefs.hasPassword(existing.id)
         val pass = field(
@@ -538,10 +537,31 @@ class MainActivity : Activity() {
         }
         form.addView(v1)
         val gga = CheckBox(this).apply {
-            text = "Envoyer ma position (GGA) : NEAR, base virtuelle"
+            text = "Envoyer la position du récepteur au caster (NMEA GGA)"
             isChecked = existing?.sendGga ?: true
         }
         form.addView(gga)
+        var ggaAnnonce: String? = null
+        fun actualiserGga() {
+            val montage = mount.text.toString().trim()
+            val exige = ClientNtrip.exigeGga(montage) || montage == ggaAnnonce
+            if (exige) gga.isChecked = true
+            gga.isEnabled = !exige
+            gga.text = if (exige) "Position du récepteur transmise au caster (GGA requis)"
+                else "Envoyer la position du récepteur au caster (NMEA GGA)"
+        }
+        mount.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = actualiserGga()
+        })
+        listeMontages.setOnClickListener {
+            pickMountpoint(host.text.toString().trim(), port.text.toString().toIntOrNull() ?: 2101) {
+                ggaAnnonce = if (it.exigeGga) it.mountpoint else null
+                mount.setText(it.mountpoint)
+            }
+        }
+        actualiserGga()
         val tls = CheckBox(this).apply {
             text = "NTRIP chiffré (TLS, port 443 en général)"
             isChecked = existing?.tls ?: false
@@ -565,7 +585,7 @@ class MainActivity : Activity() {
                     mountpoint = m,
                     user = user.text.toString().trim(),
                     version = if (v1.isChecked) 1 else 2,
-                    sendGga = gga.isChecked,
+                    sendGga = gga.isChecked || ClientNtrip.exigeGga(m),
                     tls = tls.isChecked,
                 )
                 val pw = pass.text.toString()
@@ -586,7 +606,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Caster qui recevra le flux du récepteur (sortie « NTRIP Server » de GNSS Master). */
+    /** Caster qui recevra le flux du récepteur. */
     private fun editSource() {
         val s = prefs.source
         val form = LinearLayout(this).apply {
@@ -654,7 +674,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun pickMountpoint(host: String, port: Int, pick: (String) -> Unit) {
+    private fun pickMountpoint(host: String, port: Int, pick: (Sourcetable.Entry) -> Unit) {
         if (host.isEmpty()) return toast("indiquer l'hôte d'abord")
         toast("lecture de la table des sources…")
         val fix = RoverService.snapshot.position?.optJSONObject("fix")
@@ -669,7 +689,7 @@ class MainActivity : Activity() {
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("Points de montage")
-                            .setItems(list.map { it.label }.toTypedArray()) { _, i -> pick(list[i].mountpoint) }
+                            .setItems(list.map { it.label }.toTypedArray()) { _, i -> pick(list[i]) }
                             .show()
                     }
                 }.onFailure { toast("table des sources : ${it.message}") }
@@ -835,7 +855,7 @@ class MainActivity : Activity() {
         if (prefs.linkKind == "bt" || prefs.linkKind == "ble") perms += btConnect()
         withPermissions(perms) {
             if (prefs.selectedCaster.isEmpty()) toast("sans caster : récepteur seul, sans corrections")
-            RoverService.send(this, RoverService.ACTION_START)
+            confirmerGga(this, prefs) { RoverService.send(this, RoverService.ACTION_START) }
         }
     }
 

@@ -18,6 +18,12 @@ class TraceEnCours {
     fun positions() = sommets.map { doubleArrayOf(it.lat, it.lon) }
     fun mesures() = JSONArray().also { a -> sommets.forEach { a.put(it.mesures) } }
     fun complet(geometrie: String) = size >= if (geometrie == "surface") 3 else 2
-    fun retirerDernier() = sommets.removeLastOrNull() != null
+    fun mesuresFinales(geometrie: String): JSONArray? = if (complet(geometrie)) mesures() else null
+    fun retirer(index: Int): Boolean {
+        if (index !in sommets.indices) return false
+        sommets.removeAt(index)
+        return true
+    }
+    fun retirerDernier() = retirer(sommets.lastIndex)
     fun clear() = sommets.clear()
 }

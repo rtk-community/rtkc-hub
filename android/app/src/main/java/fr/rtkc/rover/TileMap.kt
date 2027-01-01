@@ -10,6 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.LruCache
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -49,17 +52,30 @@ class TileMap(ctx: Context) : View(ctx) {
                 "&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}",
         ),
         ORTHO(
-            "Photographies aériennes", 20, "© IGN Géoplateforme",
+            "Ortho IGN actuelle", 20, "© IGN Géoplateforme",
             "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&TILEMATRIXSET=PM" +
                 "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}",
         ),
+        ORTHO_1950(
+            "Ortho IGN 1950–1965", 18, "© IGN Géoplateforme",
+            "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&TILEMATRIXSET=PM_0_18" +
+                "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS.1950-1965&STYLE=normal&FORMAT=image/png&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}",
+        ),
+        ORTHO_1965(
+            "Ortho IGN 1965–1980", 18, "© IGN Géoplateforme",
+            "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&TILEMATRIXSET=PM_3_18" +
+                "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS.1965-1980&STYLE=BDORTHOHISTORIQUE&FORMAT=image/png&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}",
+        ),
         OSM("OpenStreetMap", 19, "© contributeurs OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
         CADASTRE(
-            "Cadastre", 20, "cadastre © IGN Géoplateforme",
-            // Style « PCI vecteur » : à confirmer sur les capacités du service (docs/rover/releve.md).
+            "Cadastre", 20, "Cadastre PCI © DGFiP · IGN",
             "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&TILEMATRIXSET=PM" +
                 "&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=PCI%20vecteur&FORMAT=image/png&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}",
         );
+
+        companion object {
+            val fonds = entries.filter { it != CADASTRE }
+        }
 
         fun tile(z: Int, x: Int, y: Int) = url.replace("{z}", z.toString()).replace("{x}", x.toString()).replace("{y}", y.toString())
     }
@@ -78,8 +94,29 @@ class TileMap(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     var cadastre = false
         set(v) { field = v; invalidate() }
+    var reseaux: Set<ReseauCarte> = emptySet()
+        set(v) {
+            if (v == field) return
+            field = v.toSet()
+            changerDemandeReseaux(null)
+            invalidate()
+        }
+    var couchesMasquees: Set<String> = emptySet()
+        set(v) {
+            if (v == field) return
+            field = v.toSet()
+            actualiserFormesVisibles()
+        }
     @Volatile internal var horsLigne = false
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (v == field) return
+            field = v
+            if (v) {
+                changerDemandeReseaux(null)
+                annulerConnexions()
+            }
+            invalidate()
+        }
     internal var fondLocal: MbTiles? = null
         private set
     var onLongPress: ((Double, Double) -> Unit)? = null
@@ -93,6 +130,7 @@ class TileMap(ctx: Context) : View(ctx) {
     private var accuracy = 0.0
     private var posColor = Color.GRAY
     private var shapes: List<Shape> = emptyList()
+    private var formesVisibles: List<Shape> = emptyList()
     private var draft: List<DoubleArray> = emptyList()
     private var draftKind = "ligne"
     private var target: DoubleArray? = null
@@ -105,8 +143,18 @@ class TileMap(ctx: Context) : View(ctx) {
     }
     private val absentes = LruCache<String, Boolean>(512)
     private val pending = ConcurrentHashMap<String, Long>()
-    private val failed = ConcurrentHashMap<String, Long>()
-    private val pool = Executors.newFixedThreadPool(4)
+    private val failed = LruCache<String, Long>(512)
+    private var pool = Executors.newFixedThreadPool(4)
+    private var fluxReseaux = Executors.newSingleThreadExecutor()
+    private val connexions = ConcurrentHashMap.newKeySet<HttpURLConnection>()
+    @Volatile private var attachee = false
+
+    private data class DemandeReseaux(val tuiles: ReseauxCarte.Tuiles, val couches: Set<ReseauCarte>)
+    @Volatile private var demandeReseaux: DemandeReseaux? = null
+    private val cacheReseaux = LruCache<ReseauxCarte.Tuiles, Map<ReseauCarte, ReseauxCarte.Traits>>(6)
+    private var echecsReseaux: Set<ReseauCarte> = emptySet()
+    private var chargementReseaux = false
+    private val actualiserReseaux = Runnable { chargerReseaux() }
     private val cacheDir = File(ctx.cacheDir, "tuiles")
     private val userAgent = "RtkcRover/0.1 (Android; https://github.com/rtk-community/rtkc-hub)"
 
@@ -151,6 +199,11 @@ class TileMap(ctx: Context) : View(ctx) {
 
     fun setShapes(s: List<Shape>) {
         shapes = s
+        actualiserFormesVisibles()
+    }
+
+    private fun actualiserFormesVisibles() {
+        formesVisibles = shapes.filterNot { it.objet.couche in couchesMasquees }
         invalidate()
     }
 
@@ -217,30 +270,34 @@ class TileMap(ctx: Context) : View(ctx) {
         mem.get(k)?.let { return it }
         val f = File(cacheDir, "$k.img")
         val now = System.currentTimeMillis()
-        if ((failed[k] ?: 0L) > now - 30_000L || pending.putIfAbsent(k, now) != null) return null
+        if (!attachee || pending.size >= 64 || (failed.get(k) ?: 0L) > now - 30_000L ||
+            pending.putIfAbsent(k, now) != null
+        ) return null
         pool.execute {
             try {
                 if (horsLigne) return@execute
                 val bmp = if (f.exists()) {
                     BitmapFactory.decodeFile(f.path)
                 } else {
-                    val c = URL(s.tile(z, x, y)).openConnection() as HttpURLConnection
-                    c.connectTimeout = 10_000
-                    c.readTimeout = 15_000
-                    c.setRequestProperty("User-Agent", userAgent)
-                    try {
-                        if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-                        val bytes = c.inputStream.use { it.readBytes() }
-                        f.parentFile?.mkdirs()
-                        f.writeBytes(bytes)
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    } finally {
-                        c.disconnect()
+                    lireEnLigne(s.tile(z, x, y)) { c ->
+                        val bytes = c.inputStream.use(ReseauxCarte::octets)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+                            val dossier = requireNotNull(f.parentFile)
+                            dossier.mkdirs()
+                            val provisoire = File.createTempFile("tuile-", ".tmp", dossier)
+                            try {
+                                provisoire.writeBytes(bytes)
+                                // Une seconde carte peut lire cette tuile pendant sa mise en cache.
+                                provisoire.renameTo(f)
+                            } finally {
+                                provisoire.delete()
+                            }
+                        }
                     }
                 }
-                if (bmp != null) mem.put(k, bmp) else failed[k] = System.currentTimeMillis()
+                if (bmp != null) mem.put(k, bmp) else if (!horsLigne) failed.put(k, System.currentTimeMillis())
             } catch (_: Exception) {
-                failed[k] = System.currentTimeMillis()
+                if (!horsLigne) failed.put(k, System.currentTimeMillis())
             } finally {
                 pending.remove(k)
                 postInvalidate()
@@ -249,12 +306,39 @@ class TileMap(ctx: Context) : View(ctx) {
         return null
     }
 
+    private fun <T> lireEnLigne(
+        adresse: String,
+        actif: () -> Boolean = { true },
+        lire: (HttpURLConnection) -> T,
+    ): T? {
+        if (horsLigne || !attachee || !actif()) return null
+        val connexion = URL(adresse).openConnection() as HttpURLConnection
+        connexions.add(connexion)
+        try {
+            if (horsLigne || !attachee || !actif()) return null
+            connexion.connectTimeout = 8_000
+            connexion.readTimeout = 12_000
+            connexion.instanceFollowRedirects = false
+            connexion.setRequestProperty("User-Agent", userAgent)
+            val code = connexion.responseCode
+            check(code == 200) { "HTTP $code" }
+            return lire(connexion)
+        } finally {
+            connexions.remove(connexion)
+            connexion.disconnect()
+        }
+    }
+
+    private fun annulerConnexions() {
+        connexions.toList().forEach { connexion -> runCatching { connexion.disconnect() } }
+    }
+
     private fun cleLocale(fond: MbTiles, z: Int, x: Int, y: Int) = "local/${fond.cle}/$z/$x/$y"
 
     private fun tuileLocale(fond: MbTiles, z: Int, x: Int, y: Int): Bitmap? {
         val k = cleLocale(fond, z, x, y)
         mem.get(k)?.let { return it }
-        if (absentes.get(k) == true || pending.size >= 96 || pending.putIfAbsent(k, 0) != null) return null
+        if (!attachee || absentes.get(k) == true || pending.size >= 64 || pending.putIfAbsent(k, 0) != null) return null
         pool.execute {
             try {
                 val bmp = fond.bitmap(z, x, y)
@@ -318,6 +402,139 @@ class TileMap(ctx: Context) : View(ctx) {
         }
     }
 
+    // ------------------------------------------------------------------ superpositions BD TOPO
+
+    private fun demandeCourante(): DemandeReseaux? {
+        if (horsLigne || !attachee || reseaux.isEmpty() || zi() < ReseauxCarte.ZOOM_MIN) return null
+        val z = min(zi(), ReseauxCarte.ZOOM_EMPRISE_MAX)
+        val t = tilePx() * (1 shl (zi() - z))
+        val x = worldX(lon, z)
+        val y = worldY(lat, z)
+        val tuiles = ReseauxCarte.tuiles(
+            z, floor(x - width / 2f / t).toInt(), floor(y - height / 2f / t).toInt(),
+            kotlin.math.ceil(x + width / 2f / t).toInt(), kotlin.math.ceil(y + height / 2f / t).toInt(),
+        ) ?: return null
+        return DemandeReseaux(tuiles, reseaux)
+    }
+
+    private fun changerDemandeReseaux(demande: DemandeReseaux?) {
+        if (demande == demandeReseaux) return
+        demandeReseaux = demande
+        echecsReseaux = emptySet()
+        removeCallbacks(actualiserReseaux)
+        if (demande != null) postDelayed(actualiserReseaux, 450)
+    }
+
+    private fun chargerReseaux() {
+        val demande = demandeReseaux ?: return
+        if (horsLigne || !attachee || chargementReseaux) return
+        val existants = cacheReseaux.get(demande.tuiles).orEmpty()
+        val manquants = demande.couches - existants.keys
+        if (manquants.isEmpty()) return
+        chargementReseaux = true
+        val flux = fluxReseaux
+        flux.execute {
+            val recus = mutableMapOf<ReseauCarte, ReseauxCarte.Traits>()
+            val echecs = mutableSetOf<ReseauCarte>()
+            for (reseau in manquants) {
+                try {
+                    lireEnLigne(demande.tuiles.url(reseau), actif = { demandeReseaux == demande }) { c ->
+                        c.inputStream.use(ReseauxCarte::lire)
+                    }?.let { recus[reseau] = it }
+                } catch (_: Exception) {
+                    echecs += reseau
+                }
+            }
+            post {
+                if (!attachee || flux != fluxReseaux) return@post
+                chargementReseaux = false
+                if (horsLigne) return@post
+                if (recus.isNotEmpty()) cacheReseaux.put(demande.tuiles, existants + recus)
+                if (demandeReseaux == demande) echecsReseaux = echecs
+                if (demandeReseaux != null && (demandeReseaux != demande || manquants.any { it !in recus && it !in echecs })) {
+                    removeCallbacks(actualiserReseaux)
+                    postDelayed(actualiserReseaux, 450)
+                }
+                invalidate()
+            }
+        }
+    }
+
+    private fun dessinerReseaux(c: Canvas): String? {
+        val demande = demandeCourante()
+        changerDemandeReseaux(demande)
+        if (horsLigne || reseaux.isEmpty()) return null
+        if (demande == null) return "Zoomez pour afficher les réseaux"
+        val recus = cacheReseaux.get(demande.tuiles).orEmpty()
+        val z = zi()
+        val t = tilePx()
+        val ox = width / 2.0 - worldX(lon, z) * t
+        val oy = height / 2.0 - worldY(lat, z) * t
+        val trait = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (reseau in demande.couches) {
+            val traces = recus[reseau] ?: continue
+            val couleur = when (reseau) {
+                ReseauCarte.EAU -> Color.rgb(0, 100, 190)
+                ReseauCarte.ELECTRICITE -> Color.rgb(180, 90, 25)
+            }
+            val path = Path()
+            for (points in traces.lignes) {
+                for ((i, point) in points.withIndex()) {
+                    val x = (ox + worldX(point[1], z) * t).toFloat()
+                    val y = (oy + worldY(point[0], z) * t).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+            }
+            if (reseau == ReseauCarte.ELECTRICITE) {
+                trait.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6 * density, 4 * density), 0f)
+            }
+            trait.color = Color.WHITE
+            trait.strokeWidth = 4 * density
+            c.drawPath(path, trait)
+            trait.color = couleur
+            trait.strokeWidth = 2 * density
+            c.drawPath(path, trait)
+            trait.pathEffect = null
+        }
+        return when {
+            echecsReseaux.isNotEmpty() -> "Réseau indisponible sur cette zone"
+            demande.couches.any { recus[it]?.tronque == true } -> "Réseaux partiels · zoomez davantage"
+            demande.couches.any { it !in recus } -> "Chargement des réseaux…"
+            else -> null
+        }
+    }
+
+    private val creditPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(23, 31, 33)
+        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
+    }
+    private var texteCredit = ""
+    private var dispositionCredit: StaticLayout? = null
+
+    private fun dessinerCredit(c: Canvas, credit: String): Float {
+        val largeur = (width - 16 * density).toInt().coerceAtLeast(1)
+        if (credit != texteCredit || dispositionCredit?.width != largeur) {
+            texteCredit = credit
+            dispositionCredit = StaticLayout.Builder.obtain(credit, 0, credit.length, creditPaint, largeur)
+                .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                .setIncludePad(false)
+                .build()
+        }
+        val disposition = checkNotNull(dispositionCredit)
+        val haut = height - disposition.height - 4 * density
+        fill.color = Color.argb(230, 255, 255, 255)
+        c.drawRect(0f, haut - 4 * density, width.toFloat(), height.toFloat(), fill)
+        c.save()
+        c.translate(8 * density, haut)
+        disposition.draw(c)
+        c.restore()
+        return disposition.height + 8 * density
+    }
+
     // ------------------------------------------------------------------ dessin
 
     override fun onDraw(c: Canvas) {
@@ -332,7 +549,8 @@ class TileMap(ctx: Context) : View(ctx) {
             drawTiles(c, base)
             if (cadastre) drawTiles(c, Source.CADASTRE)
         }
-        for (s in shapes) drawShape(c, s.kind, s.pts, s.color, s.label)
+        val etatReseaux = dessinerReseaux(c)
+        for (s in formesVisibles) drawShape(c, s.kind, s.pts, s.color, s.label)
         if (draft.isNotEmpty()) drawShape(c, draftKind, draft, Color.rgb(230, 120, 0), "")
         val p = pos
         val t = target
@@ -362,18 +580,17 @@ class TileMap(ctx: Context) : View(ctx) {
             fill.color = posColor
             c.drawCircle(a[0], a[1], 7 * density, fill)
         }
-        drawScale(c)
         val credit = if (horsLigne) when {
             local == null -> "Fond local indisponible"
             zi() < local.minZoom -> "Zoomer pour afficher le fond hors ligne"
             else -> local.attribution
-        } else base.credit + if (cadastre && base == Source.OSM) " ; cadastre © IGN Géoplateforme" else ""
-        text.textAlign = Paint.Align.RIGHT
-        halo.textAlign = Paint.Align.RIGHT
-        c.drawText(credit, width - 6 * density, height - 6 * density, halo)
-        c.drawText(credit, width - 6 * density, height - 6 * density, text)
-        text.textAlign = Paint.Align.LEFT
-        halo.textAlign = Paint.Align.LEFT
+        } else buildString {
+            append(base.credit)
+            if (cadastre) append(" · ").append(Source.CADASTRE.credit)
+            if (reseaux.isNotEmpty()) append(" · BD TOPO® © IGN")
+            if (etatReseaux != null) append("\n").append(etatReseaux)
+        }
+        drawScale(c, dessinerCredit(c, credit))
     }
 
     private fun drawShape(c: Canvas, kind: String, pts: List<DoubleArray>, color: Int, label: String) {
@@ -409,14 +626,15 @@ class TileMap(ctx: Context) : View(ctx) {
         }
     }
 
-    private fun drawScale(c: Canvas) {
+    private fun drawScale(c: Canvas, piedCarte: Float) {
         val mpp = metersPerPx()
         val target = 100 * density * mpp
         val nice = doubleArrayOf(0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0)
         val m = nice.lastOrNull { it <= target } ?: nice[0]
         val w = (m / mpp).toFloat()
         val x = 10 * density
-        val y = height - 22 * density
+        val y = height - piedCarte - 10 * density
+        if (y < 20 * density) return
         line.color = Color.BLACK
         c.drawLine(x, y, x + w, y, line)
         c.drawLine(x, y - 5 * density, x, y + 5 * density, line)
@@ -450,7 +668,7 @@ class TileMap(ctx: Context) : View(ctx) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             val selection = onSelection ?: return false
             val point = SelectionCarte.Pixel(e.x.toDouble(), e.y.toDouble())
-            val touchees = SelectionCarte.proches(shapes, 16.0 * density) { shape ->
+            val touchees = SelectionCarte.proches(formesVisibles, 16.0 * density) { shape ->
                 val sommets = shape.pts.map { (la, lo) ->
                     val (x, y) = toScreen(la, lo)
                     SelectionCarte.Pixel(x.toDouble(), y.toDouble())
@@ -497,8 +715,21 @@ class TileMap(ctx: Context) : View(ctx) {
         return true
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (pool.isShutdown) pool = Executors.newFixedThreadPool(4)
+        if (fluxReseaux.isShutdown) fluxReseaux = Executors.newSingleThreadExecutor()
+        attachee = true
+    }
+
     override fun onDetachedFromWindow() {
+        attachee = false
+        changerDemandeReseaux(null)
+        annulerConnexions()
+        chargementReseaux = false
         pool.shutdownNow()
+        fluxReseaux.shutdownNow()
+        pending.clear()
         super.onDetachedFromWindow()
     }
 
