@@ -54,6 +54,22 @@ def verifier(elf):
     return erreurs
 
 
+def contre_epreuves():
+    """Un seul champ modifié à la fois sur un relevé fabriqué."""
+    texte = """  Type: DYN (Position-Independent Executable file)
+  GNU_STACK 0 0 0 0 0 RW 0x10
+  GNU_RELRO 0 0 0 0 0 R 0x1
+  0x0000001e (FLAGS) BIND_NOW
+  0x6ffffffb (FLAGS_1) Flags: PIE
+  1: 0 0 FUNC GLOBAL DEFAULT UND __stack_chk_fail@GLIBC_2.4 (2)
+"""
+    assert not verifier(texte)
+    for champ in ("DYN", "GNU_RELRO", "GNU_STACK", "BIND_NOW", "PIE", "__stack_chk_fail"):
+        assert verifier(texte.replace(champ, "absent")), champ
+    assert verifier(texte.replace("RW ", "RWE "))
+    print("Contrôle ELF, sept contre-épreuves réussies")
+
+
 def principal():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cc", required=True)
@@ -61,6 +77,7 @@ def principal():
     p.add_argument("--liens", required=True)
     p.add_argument("programmes", type=Path, nargs="+")
     args = p.parse_args()
+    contre_epreuves()
     erreurs = options(args.cc, args.compilation, args.liens)
     for f in args.programmes:
         elf = lire("readelf", "-W", "-h", "-l", "-d", "--dyn-syms", str(f))
