@@ -1411,7 +1411,7 @@ dependencies = [
 name = "ntrip"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "rustls",
  "rustls-pemfile",
@@ -1930,7 +1930,7 @@ dependencies = [
  "argon2",
  "axum",
  "axum-server",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "flate2",
  "futures",
@@ -1973,7 +1973,7 @@ name = "rtkc-pairing"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ring",
 ]
 
