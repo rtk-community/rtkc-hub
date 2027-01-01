@@ -228,6 +228,8 @@ void mh_h_c_seul_near_preview(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_near_state(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_roles(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_access_put(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_accounts_reminder_get(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_accounts_reminder_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_connections(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_create(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_delete(mh_ctx *c) __attribute__((weak));
@@ -1080,6 +1082,8 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/near/preview", mh_h_c_seul_near_preview, 0, "c_seul::near_preview"},
 	{"GET", "/api/v1/near/state", mh_h_c_seul_near_state, 0, "c_seul::near_state"},
 	{"PUT", "/api/v1/rover-access", mh_h_c_seul_rover_access_put, 0, "c_seul::rover_access_put"},
+	{"GET", "/api/v1/rover-accounts/{id}/reminder", mh_h_c_seul_rover_accounts_reminder_get, 0, "c_seul::rover_accounts_reminder_get"},
+	{"PUT", "/api/v1/rover-accounts/{id}/reminder", mh_h_c_seul_rover_accounts_reminder_put, 0, "c_seul::rover_accounts_reminder_put"},
 	{"GET", "/api/v1/rover-accounts/{id}/connections", mh_h_c_seul_rover_accounts_connections, 0, "c_seul::rover_accounts_connections"},
 	{"GET", "/api/v1/rover-access/journal", mh_h_c_seul_rover_journal_get, 0, "c_seul::rover_journal_get"},
 	{"PUT", "/api/v1/rover-access/journal", mh_h_c_seul_rover_journal_put, 0, "c_seul::rover_journal_put"},

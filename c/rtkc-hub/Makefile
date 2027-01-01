@@ -412,7 +412,7 @@ POLLER_SRC += src/disques_hub.c
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
 # seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
 # 0184, mk/ssr_obs.mk) : lecture du flux de Ginan sur le caster du hub, réglage éteint par défaut.
-POLLER_SEUL_SRC = src/point_reference.c src/ppp.c src/leve_outils.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
+POLLER_SEUL_SRC = src/rappels_rovers.c src/point_reference.c src/ppp.c src/leve_outils.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
 # Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
 .PHONY: adoption-unitaire adoption-valgrind
 $(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)
@@ -656,6 +656,15 @@ $(B)/test-age-corrections-vg: tests/test_age_corrections.c $(AGEC_SRC) $(HUB_HDR
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_age_corrections.c $(AGEC_SRC) -ljansson -o $@
 $(B)/test-conservation-san: tests/test_conservation.c $(CONSERVATION_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_conservation.c $(CONSERVATION_SRC) -ljansson -o $@
+# Le test fournit le transport de courrier et n'ouvre aucune connexion SMTP.
+.PHONY: essai-rappels-rovers
+check: essai-rappels-rovers
+essai-rappels-rovers: $(B)/test-rappels-rovers-san
+	tools/base_jetable.sh $<
+RAPPEL_SRC = tests/test_rappels_rovers.c src/rappels_rovers.c src/db.c src/log.c
+$(B)/test-rappels-rovers-san: $(RAPPEL_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(RAPPEL_SRC) $(HUB_LIBS) -o $@
+
 # Historique des envois des notifications d'alerte (alertes_envois.c, propre au hub C).
 ENVOIS_SRC = src/alertes_envois.c src/conservation.c
 $(B)/test-alertes-envois-san: tests/test_alertes_envois.c $(ENVOIS_SRC) $(HUB_HDR) | $(B)

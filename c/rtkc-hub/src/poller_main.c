@@ -32,6 +32,7 @@
 #include "alertes_escalade_db.h"
 #include "alertes_directes.h"
 #include "notify.h"
+#include "rappels_rovers.h"
 #include "poller.h"
 #include "poller_vie.h"
 #include "prive.h"
@@ -203,6 +204,8 @@ static void *loop_notify(void *arg)
 				mh_warn("escalade des alertes : %s", err);
 			mh_db_release(p->pool, db);
 		}
+		if (mh_rappel_rover(p->pool, p->cfg) < 0)
+			mh_warn("rappel de fin de compte rover non confirmé, consulter la fiche");
 		next += 10000;
 		if (next < mono_ms()) /* tour long (canal muet) : les tours manqués ne se rattrapent pas */
 			next = mono_ms();

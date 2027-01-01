@@ -63,9 +63,10 @@
       st.role = me && me.role ? me.role : "";
       return Promise.all([lire(api, chemin), lire(api, "/api/v1/rover-access/journal"),
         lire(api, "/api/v1/rover-access/usage-daily"), lire(api, "/api/v1/rover-access/self-service"),
-        id && lire(api,compte), id && lire(api,compte + "/connections"), id && lire(api,"/api/v1/caster/virtual")]);
+        id && lire(api,compte), id && lire(api,compte + "/connections"), id && lire(api,"/api/v1/caster/virtual"),
+        id && admin() && lire(api,compte + "/reminder")]);
     }).then(function (r) {
-      return { id:id, compte:r[4], connexions:r[5], virtuel:r[6], chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
+      return { id:id, compte:r[4], connexions:r[5], virtuel:r[6], rappel:r[7], chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
         totaux: r[2] && !r[2].erreur ? r[2] : null, libre: r[3] && !r[3].erreur ? r[3] : null };
     });
   }
@@ -138,7 +139,7 @@
   function liste(lg, li) {
     var l = li.accounts, total = li.summary.total, nav = "";
     // Quand toute la liste tient sur une page, le filtre peut répondre immédiatement.
-    if (l.length === total) {
+    if (st.etat !== "ending" && l.length === total) {
       var q = st.q.toLowerCase(), e = st.etat;
       l = l.filter(function (a) { return (!q || a.username.toLowerCase().includes(q)) && (!e || a.state === e); });
     } else if (st.debut || l.length < li.matched) {
@@ -213,10 +214,14 @@
     var totaux = '<p class="rv-totaux">' + L(lg, "Comptes : ", "Accounts: ") + "<b>" + VR.nb(sm.total || 0, lg) + "</b> · " +
       L(lg, "actifs ", "active ") + "<b>" + VR.nb(sm.active || 0, lg) + "</b> · " + L(lg, "suspendus ", "suspended ") + "<b>" + VR.nb(sm.suspended || 0, lg) + "</b> · " +
       L(lg, "expirés ", "expired ") + "<b>" + VR.nb(sm.expired || 0, lg) + "</b></p>";
+    if (ad && sm.ending > 0) {
+      totaux += '<div data-fin-proche>' + VR.btn(L(lg, "Fin sous 30 jours", "Ends within 30 days") + " · " +
+        VR.nb(sm.ending, lg), null, false, " data-filtre-fin") + "</div>";
+    }
     var filtres = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div style="flex:1 1 220px;min-width:0">' +
       VR.champ("rc-q", L(lg, "Recherche", "Search"), '<input id="rc-q" type="search" autocomplete="off" placeholder="' + L(lg, "identifiant", "login") + '" value="' + esc(st.q) + '">') +
       '</div><div style="flex:0 1 200px;min-width:0">' + VR.champ("rc-etat", L(lg, "État", "Status"), '<select id="rc-etat">' +
-      [["", L(lg, "tous", "all")], ["active", L(lg, "actifs", "active")], ["suspended", L(lg, "suspendus", "suspended")], ["expired", L(lg, "expirés", "expired")]].map(function (o) {
+      [["", L(lg, "tous", "all")], ["active", L(lg, "actifs", "active")], ["ending", L(lg, "Fin sous 30 jours", "Ends within 30 days")], ["suspended", L(lg, "suspendus", "suspended")], ["expired", L(lg, "expirés", "expired")]].map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === st.etat ? " selected" : "") + ">" + o[1] + "</option>";
       }).join("") + "</select>") + "</div></div>";
     corps.push(VR.card("user", L(lg, "Comptes", "Accounts"), null, totaux + filtres + '<div id="rc-liste">' + liste(lg, li) + "</div>" +
@@ -475,7 +480,7 @@
       });
     });
   }
-  var ACTIONS = { rover_account_create: ["créé", "created"], rover_account_update: ["modifié", "changed"], rover_account_suspend: ["suspendu", "suspended"],
+  var ACTIONS = { rover_account_reminder: ["rappel modifié", "reminder changed"], rover_account_create: ["créé", "created"], rover_account_update: ["modifié", "changed"], rover_account_suspend: ["suspendu", "suspended"],
     rover_account_resume: ["repris", "resumed"], rover_account_delete: ["supprimé", "deleted"] };
   function accesReseau(o,lg,el,cle,valeur) {
     var tout = cle === "tout", pres = cle === "near";
@@ -568,6 +573,7 @@
         VR.kv(L(lg, "Fin", "End"), a.expires_at ? jour(a.expires_at, lg) : L(lg, "sans fin", "none")) + VR.kv(L(lg, "Créé", "Created"), VR.depuis(a.created_at, lg)) +
         VR.kv(L(lg, "Modifié", "Changed"), VR.depuis(a.updated_at, lg)) + "</div>";
       if (ad) {
+        h += rappel(lg, a, d.rappel) + '<div data-erreur-rappel role="alert"></div>';
         h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Modifier", "Change") + "</h3>" + formulaire(a, lg) +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer-suite"') + "</div>" +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(a.suspended ? L(lg, "Reprendre", "Resume") : L(lg, "Suspendre", "Suspend"), null, false, ' data-rcd="' + (a.suspended ? "reprendre" : "suspendre") + '"') +
@@ -720,12 +726,69 @@
     }
   }
 
+  function rappel(lg, a, r) {
+    if (!a.expires_at) { return ""; }
+    var titre = "<h3>" + L(lg, "Rappel au titulaire", "Notify the account holder") + "</h3>";
+    if (!r || r.erreur || r.expires_at !== a.expires_at) {
+      return titre + note(L(lg, "Rappel indisponible. Relisez la fiche.", "Reminder unavailable. Reload the account."));
+    }
+    var textes = {
+      claimed: L(lg, "Envoi engagé, remise non confirmée. Aucun nouvel envoi automatique.", "Sending started, delivery unconfirmed. No automatic retry."),
+      sent: L(lg, "Le serveur de courriel a accepté le rappel.", "The mail server accepted the reminder."),
+      failed: L(lg, "Échec de l’envoi. Prévenez le titulaire directement.", "Sending failed. Contact the account holder directly."),
+      expired: L(lg, "Accès expiré sans envoi du rappel.", "Access expired without a reminder.")
+    };
+    if (textes[r.status]) { return titre + note(textes[r.status]); }
+    if (r.status === "waiting") {
+      var attente = a.state === "active" && r.configured ?
+        L(lg, "Un seul courriel est prévu dans les 7 derniers jours.", "One email is scheduled in the last 7 days.") :
+        L(lg, "Rappel en attente. L’accès doit être actif et le courriel configuré.", "On hold. An active account and configured email are required.");
+      return titre + note(attente) + VR.btn(L(lg, "Annuler le rappel", "Cancel reminder"), null, false, " data-arret-rappel");
+    }
+    if (a.state !== "active") { return ""; }
+    if (!r.configured) {
+      return titre + note(L(lg, "Aucun envoi. Configurez d’abord le courriel du hub.", "No email sent. Set up hub email first."));
+    }
+    return titre + note(L(lg, "Aucun envoi par défaut. Un seul courriel dans les 7 derniers jours, pour cette date de fin. L’adresse est supprimée au départ du message ou à l’annulation.",
+      "Off by default. One email in the last 7 days for this expiry date. The address is removed when sending starts or when cancelled.")) +
+      VR.champ("rc-destinataire", L(lg, "Adresse du titulaire", "Account holder’s email"),
+        '<input type="email" id="rc-destinataire" required maxlength="319" autocomplete="off">') +
+      '<label><input id="rc-accord" type="checkbox"> ' + L(lg, "Le titulaire accepte ce rappel.", "The account holder agrees to this reminder.") + "</label>" +
+      rangee(VR.btn(L(lg, "Programmer le rappel", "Schedule reminder"), null, false, " data-envoi-rappel disabled"));
+  }
+  function brancherRappel(dlg, d, lg, o) {
+    var envoi = dlg.querySelector("[data-envoi-rappel]"), bt = envoi || dlg.querySelector("[data-arret-rappel]");
+    if (!bt) { return; }
+    var a = d.compte.account, adresse = dlg.querySelector("#rc-destinataire"), accord = dlg.querySelector("#rc-accord");
+    var attente = false;
+    function verifier() { bt.disabled = attente || !!envoi && (!accord.checked || !adresse.validity.valid); }
+    if (envoi) { accord.onchange = verifier; adresse.oninput = verifier; }
+    bt.onclick = function () {
+      verifier();
+      if (bt.disabled) { return; }
+      var corps = { enabled: !!envoi, expires_at: a.expires_at };
+      if (envoi) { corps.email = adresse.value; corps.consent = true; }
+      attente = true;
+      verifier();
+      o.api("/api/v1/rover-accounts/" + a.id + "/reminder", { methode:"PUT", corps:corps }).then(function () {
+        if (adresse) { adresse.value = ""; accord.checked = false; }
+        st.message = VR.msg("ok", envoi ? L(lg, "Rappel programmé.", "Reminder scheduled.") : L(lg, "Rappel annulé.", "Reminder cancelled."));
+        o.rafraichir();
+      }, function () {
+        attente = false;
+        verifier();
+        var err = dlg.querySelector("[data-erreur-rappel]");
+        err.textContent = L(lg, "Rappel non modifié. Vérifiez la date de fin et l’adresse.", "Reminder unchanged. Check the expiry date and email.");
+      });
+    };
+  }
   function brancher(main, d, o) {
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
     var dlg = main.querySelector("#rc-fiche");
     if (dlg) {
+      brancherRappel(dlg, d, lg, o);
       brancherBases(dlg, "rcf-bases", lg, o);
       suivreNear(dlg, lg);
       var ajouter = dlg.querySelector("[data-ajout-base]");
@@ -777,7 +840,7 @@
         clearTimeout(minuterie);
         var numero = ++boite.lecture;
         st.q = q.value.trim(); st.etat = et.value; st.debut = debut;
-        if (d.liste.accounts.length === d.liste.summary.total) { boite.innerHTML = liste(lg, d.liste); return; }
+        if (st.etat !== "ending" && d.liste.accounts.length === d.liste.summary.total) { boite.innerHTML = liste(lg, d.liste); return; }
         var chemin = cheminComptes();
         function valable() { return numero === boite.lecture && boite.isConnected; }
         function echec() {
@@ -797,6 +860,8 @@
       }
       q.addEventListener("input", function () { chercher(0, 250); });
       et.addEventListener("change", function () { chercher(0, 0); });
+      var fin = main.querySelector("[data-filtre-fin]");
+      if (fin) { fin.onclick = function () { q.value = ""; et.value = "ending"; chercher(0, 0); et.focus(); }; }
       boite.addEventListener("click", function (ev) {
         var b = ev.target.closest("[data-page]");
         if (b) { q.focus(); chercher(Number(b.dataset.page), 0); }

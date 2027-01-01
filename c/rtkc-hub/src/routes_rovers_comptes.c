@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Comptes des rovers gérés depuis le back-office (décision du propriétaire du 15/12/2026), PROPRES
+ * Comptes des rovers gérés depuis le back-office, PROPRES
  * AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le hub Rust répond 404).
  *
  *   GET    /api/v1/rover-accounts        équipe : comptes (sans empreinte), bases réservées,
  *                                        réglage « tout réservé », `near_respects_rights` (NEAR
  *                                        suit la liste de chaque compte), totaux ; ?q=… (morceau de
- *                                        l'identifiant), ?state=active|suspended|expired,
+ *                                        l'identifiant), ?state=active|suspended|expired|ending,
  *                                        ?limit=1..100&offset=… et nombre filtré « matched »
  *   POST   /api/v1/rover-accounts        administrateur : {username, password?, max_sessions?,
  *                                        all_mounts?, mounts?, expires_at?} → 201 ; sans
@@ -19,7 +19,7 @@
  *   DELETE /api/v1/rover-accounts/{id}   administrateur
  *   PUT    /api/v1/rover-access          administrateur : {reserve_all?, reserved?: [points]}
  *
- * Par défaut, accès ouvert comme sur Centipède (aucune base réservée, « tout réservé » éteint) :
+ * Par défaut, accès ouvert (aucune base réservée, « tout réservé » éteint) :
  * les comptes ne servent qu'aux bases réservées. Chaque changement est écrit dans la même
  * transaction que son entrée au journal de modération (cible « rover_account:<id> » ou
  * « rover_access », jamais de mot de passe ni d'empreinte), puis les fichiers du caster sont
@@ -38,6 +38,7 @@
 #include "db.h"
 #include "log.h"
 #include "outils_routes.h"
+#include "mail.h"
 #include "query.h"
 #include "quotas.h"
 #include "routes_publiques.h"
@@ -169,6 +170,9 @@ static json_t *compte(mh_db *db, const char *id)
 	return j;
 }
 
+/* Utiliser le même instant et la même borne pour le total et les pages filtrées. */
+#define RC_FIN "state = 'active' AND expires_at <= now() + interval '720 hours'"
+
 /* GET /api/v1/rover-accounts */
 void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 {
@@ -183,8 +187,9 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 		goto out_q;
 	if ((q[Q].present && mh_nul_500(c, q[Q].s, q[Q].len)) || (q[ETAT].present && mh_nul_500(c, q[ETAT].s, q[ETAT].len)))
 		goto out_q;
-	if (q[ETAT].present && strcmp(q[ETAT].s, "active") && strcmp(q[ETAT].s, "suspended") && strcmp(q[ETAT].s, "expired")) {
-		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "état : active, suspended ou expired", 0);
+	if (q[ETAT].present && strcmp(q[ETAT].s, "active") && strcmp(q[ETAT].s, "suspended") && strcmp(q[ETAT].s, "expired") &&
+	    strcmp(q[ETAT].s, "ending")) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "état : active, suspended, expired ou ending", 0);
 		goto out_q;
 	}
 	int tout = mh_rc_reserve_tout(db);
@@ -206,7 +211,7 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 	mh_json_reply(c, mh_q(db,
 			      "WITH t AS (" RC_VUE "),\n"
 			      "     f AS (SELECT * FROM t WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0)\n"
-			      "                             AND ($2::text IS NULL OR state = $2)),\n"
+			      "                             AND ($2::text IS NULL OR state = $2 OR ($2 = 'ending' AND " RC_FIN "))),\n"
 			      "     page AS (SELECT * FROM f ORDER BY username COLLATE \"C\" LIMIT $4 OFFSET $5)\n"
 			      "SELECT json_build_object(\n"
 			      "  'accounts', COALESCE((SELECT json_agg(p ORDER BY p.username COLLATE \"C\") FROM page p), '[]'::json),\n"
@@ -219,6 +224,7 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 			      "                 'active', count(*) FILTER (WHERE state = 'active'),\n"
 			      "                 'suspended', count(*) FILTER (WHERE state = 'suspended'),\n"
 			      "                 'expired', count(*) FILTER (WHERE state = 'expired'),\n"
+			      "                 'ending', count(*) FILTER (WHERE " RC_FIN "),\n"
 			      "                 'near_only', count(*) FILTER (WHERE state = 'active' AND NOT all_mounts\n"
 			      "                     AND mounts && ARRAY['NEAR','NEAR4'] AND NOT EXISTS (SELECT 1 FROM bases b\n"
 			      "                         WHERE b.mountpoint = ANY(t.mounts) AND b.origin = 'local' AND b.state <> 'archived')))\n"
@@ -226,6 +232,128 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 			      6, v, nullptr));
 out_q:
 	mh_qfields_free(q, NQ);
+	mh_db_release(c->app->db, db);
+}
+
+/* L'adresse ne sort pas de la file d'envoi. Le choix ne vaut que pour la fin
+ * affichée dans la fiche. Une fiche périmée ne peut pas programmer un nouveau rappel. */
+static bool retirer_rappel(mh_db *db, const char *id)
+{
+	const char *v[] = {id};
+	PGresult *r = mh_q(db, "DELETE FROM settings s WHERE key = 'rover-reminder:' || $1::text"
+			    " AND NOT EXISTS (SELECT 1 FROM rover_accounts a WHERE a.id = $1::bigint"
+			    " AND a.expires_at = (s.value->>'expires')::timestamptz)", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	return ok;
+}
+
+static bool courriel_pret(const mh_config *cfg)
+{
+	return cfg->smtp_url && *cfg->smtp_url && cfg->smtp_from && *cfg->smtp_from;
+}
+
+void mh_h_c_seul_rover_accounts_reminder_get(mh_ctx *c)
+{
+	int64_t acteur, n;
+	if (mh_path_id(c, "id", &n) != 0)
+		return;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	char id[32];
+	mh_i64s(n, id);
+	const char *v[] = {id, courriel_pret(&c->app->cfg) ? "true" : "false"};
+	PGresult *r = mh_q(db, "SELECT json_build_object('configured',$2::bool,'status',COALESCE(s.value->>'status','off'),"
+			   " 'expires_at',a.expires_at) FROM rover_accounts a LEFT JOIN settings s"
+			   " ON s.key='rover-reminder:' || a.id AND (s.value->>'expires')::timestamptz=a.expires_at"
+			   " WHERE a.id=$1::bigint", 2, v, nullptr);
+	if (mh_db_ok(r) && !PQntuples(r)) {
+		PQclear(r);
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+	} else {
+		mh_no_store(c);
+		mh_json_reply(c, r);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+static bool adresse_seule(const mh_field *f)
+{
+	mh_mailbox destinataire = {0};
+	if (!f->present || !f->len || f->len >= sizeof destinataire.email ||
+	    mh_mailbox_parse(f->s, f->len, &destinataire) != 0)
+		return false;
+	bool ok = !destinataire.name && strlen(destinataire.email) == f->len && !memcmp(destinataire.email, f->s, f->len);
+	mh_mailbox_free(&destinataire);
+	return ok;
+}
+
+void mh_h_c_seul_rover_accounts_reminder_put(mh_ctx *c)
+{
+	int64_t acteur, n;
+	if (mh_path_id(c, "id", &n) != 0)
+		return;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	enum { ACTIF, DEST, CONSENT, FIN, NF };
+	mh_field f[NF] = {[ACTIF] = {.name = "enabled", .type = MH_T_BOOL},
+			  [DEST] = {.name = "email", .type = MH_T_OPT_STR},
+			  [CONSENT] = {.name = "consent", .type = MH_T_OPT_BOOL},
+			  [FIN] = {.name = "expires_at", .type = MH_T_STR}};
+	if (mh_body_deny(c, "RoverReminder", f, NF) != 0)
+		goto out;
+	bool actif = f[ACTIF].b;
+	if ((actif && (!f[CONSENT].present || !f[CONSENT].b || !adresse_seule(&f[DEST]) || !courriel_pret(&c->app->cfg))) ||
+	    (!actif && (f[DEST].present || f[CONSENT].present)) || !f[FIN].len || f[FIN].len > 64 ||
+	    strlen(f[FIN].s) != f[FIN].len) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rappel", 0);
+		goto fields;
+	}
+	char id[32], cible[64];
+	mh_i64s(n, id);
+	snprintf(cible, sizeof cible, "rover_account:%s", id);
+	const char *v[] = {id, f[FIN].s, f[DEST].s};
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fields;
+	}
+	PGresult *r = mh_q(db, "SELECT NOT suspended AND expires_at>now() FROM rover_accounts"
+			    " WHERE id=$1::bigint AND to_json(expires_at)#>>'{}'=$2 FOR UPDATE", 2, v, nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1 && (!actif || *PQgetvalue(r,0,0) == 't');
+	PQclear(r);
+	if (!ok)
+		goto conflit;
+	/* La prise en charge par le courrier laisse un reçu pour cette échéance.
+	 * Une annulation concurrente ou un second clic ne peuvent pas le supprimer. */
+	r = actif ? mh_q(db, "INSERT INTO settings (key,value,updated_at) VALUES ('rover-reminder:' || $1::text,"
+			     " jsonb_build_object('expires',$2::text,'email',$3::text,'status','waiting'),now())"
+			     " ON CONFLICT (key) DO UPDATE SET value=excluded.value,updated_at=now()"
+			     " WHERE settings.value->>'status'='waiting' RETURNING 1", 3, v, nullptr)
+		  : mh_q(db, "DELETE FROM settings WHERE key='rover-reminder:' || $1::text"
+			     " AND value->>'status'='waiting' AND value->>'expires'=$2 RETURNING 1", 2, v, nullptr);
+	ok = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	if (!ok)
+		goto conflit;
+	json_t *det = json_pack("{s:b}", "enabled", actif);
+	ok = det && journal(db, acteur, "rover_account_reminder", cible, det) == 0;
+	json_decref(det);
+	if (!ok || mh_db_commit(db) != 0) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	} else {
+		mh_no_store(c);
+		mh_resp_json(c, 200, json_pack("{s:b}", "enabled", actif));
+	}
+	goto fields;
+conflit:
+	mh_db_rollback(db);
+	mh_api_error(c, MH_E_CONFLICT, nullptr, "relire le compte", 0);
+fields:
+	mh_fields_free(f, NF);
+out:
 	mh_db_release(c->app->db, db);
 }
 
@@ -450,7 +578,7 @@ void mh_h_c_seul_rover_accounts_update(mh_ctx *c)
 	json_t *det = json_pack("{s:o}", "fields", champs);
 	if (det && f[SUSP].present)
 		json_object_set_new(det, "suspended", json_boolean(f[SUSP].b));
-	int jr = journal(db, acteur, action, cible, det);
+	int jr = retirer_rappel(db, id) ? journal(db, acteur, action, cible, det) : -1;
 	json_decref(det);
 	if (jr != 0 || mh_db_commit(db) != 0) {
 		mh_db_rollback(db);
@@ -504,7 +632,7 @@ void mh_h_c_seul_rover_accounts_delete(mh_ctx *c)
 	}
 	json_t *det = json_pack("{s:s}", "username", PQgetvalue(r, 0, 0));
 	PQclear(r);
-	int jr = journal(db, acteur, "rover_account_delete", cible, det);
+	int jr = retirer_rappel(db, id) ? journal(db, acteur, "rover_account_delete", cible, det) : -1;
 	json_decref(det);
 	if (jr != 0 || mh_db_commit(db) != 0) {
 		mh_db_rollback(db);
