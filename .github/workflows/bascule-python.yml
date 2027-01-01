@@ -19,7 +19,7 @@ jobs:
       - name: Station
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q gcc-14 pkg-config python3-yaml nftables libevent-dev libjansson-dev libssl-dev zlib1g-dev
+          sudo apt-get install -y -q gcc-14 age valgrind pkg-config python3-yaml nftables libevent-dev libjansson-dev libssl-dev zlib1g-dev
           mv .station-source "$RUNNER_TEMP/station"
           make -s -C "$RUNNER_TEMP/station/c_port" -j4 CC=gcc-14 BUILD=build build/rtkc-station
           mkdir "$RUNNER_TEMP/bin"
