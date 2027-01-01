@@ -18,6 +18,8 @@
 - Programmes d’autres projets à jour : Open-Meteo 1.10.1, MapLibre 6.23.1, certbot 5.12.1, images Debian et Rust. `THIRD_PARTY.md` et les fiches de `tiers/` suivent.
 - Pare-feu de la Station. Quand l’adresse IPv6 du client est hors du réseau autorisé, SSH et la page d’administration peuvent réessayer en IPv4 sans attendre la fin du délai de connexion.
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
+- Comptes des rovers. Le réseau peut ouvrir les demandes de compte sur la page Rover. Un administrateur décide de chaque accès.
+
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
 - Vigie, Signal. Le tableau RTCM donne la part des bases observées pour chaque type de message.
 - Vigie, Signal. Pour la base choisie, une ligne compare les 3 dernières minutes aux 9 précédentes : bande qui n’est plus reçue, beaucoup moins de mesures, position annoncée à vérifier, messages abîmés. Sans relevé complet et récent, elle le dit.

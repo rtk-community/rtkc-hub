@@ -42,6 +42,7 @@
 #include "quotas.h"
 #include "routes_publiques.h"
 #include "routes.h"
+#include "mail.h"
 #include "routes_near.h"
 #include "rovers_comptes.h"
 #include "rovers_comptes_db.h"
@@ -266,13 +267,14 @@ void mh_h_c_seul_rover_accounts_create(mh_ctx *c)
 	mh_db *db = entree(c, true, &acteur);
 	if (!db)
 		return;
-	enum { NOM, MDP, SESS, TOUS, DROITS, FIN, NF };
+	enum { NOM, MDP, SESS, TOUS, DROITS, FIN, DEMANDE, NF };
 	mh_field f[NF] = {[NOM] = {.name = "username", .type = MH_T_STR},
 			  [MDP] = {.name = "password", .type = MH_T_OPT_STR},
 			  [SESS] = {.name = "max_sessions", .type = MH_T_OPT_I64},
 			  [TOUS] = {.name = "all_mounts", .type = MH_T_OPT_BOOL},
 			  [DROITS] = {.name = "mounts", .type = MH_T_OPT_STRVEC},
-			  [FIN] = {.name = "expires_at", .type = MH_T_OPT_UTC}};
+			  [FIN] = {.name = "expires_at", .type = MH_T_OPT_UTC},
+			  [DEMANDE] = {.name = "request_id", .type = MH_T_OPT_STR}};
 	char genere[MH_RC_MDP_GENERE + 1] = "", emp[MH_RC_EMPREINTE_MAX] = "", ses[16] = "1", fin[32];
 	mh_buf arr;
 	mh_buf_init(&arr, 0);
@@ -309,6 +311,21 @@ void mh_h_c_seul_rover_accounts_create(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto fields;
 	}
+	/* L'administrateur choisit les droits. Le retrait de la demande et la création
+	 * sont indissociables, même si deux fiches étaient ouvertes au même moment. */
+	if (f[DEMANDE].present) {
+		const char *q[] = {f[DEMANDE].s, f[NOM].s};
+		PGresult *prise = mh_q(db, "DELETE FROM settings WHERE key='rover-request:'||$1"
+					" AND value->>'username'=$2 AND updated_at>now()-interval '30 days' RETURNING 1",
+					2, q, nullptr);
+		bool trouve = mh_db_ok(prise) && PQntuples(prise) == 1 && f[DEMANDE].len == 36 && strlen(q[0]) == 36;
+		PQclear(prise);
+		if (!trouve) {
+			mh_db_rollback(db);
+			mh_api_error(c, MH_E_CONFLICT, nullptr, "relire les demandes", 0);
+			goto fields;
+		}
+	}
 	PGresult *r = mh_q(db,
 			   "INSERT INTO rover_accounts (username, password_hash, max_sessions, all_mounts, mounts, expires_at)\n"
 			   "VALUES ($1, $2, $3::int, $4::bool,\n"
@@ -327,6 +344,8 @@ void mh_h_c_seul_rover_accounts_create(mh_ctx *c)
 	char cible[64];
 	snprintf(cible, sizeof cible, "rover_account:%s", id);
 	json_t *det = json_pack("{s:s, s:b}", "username", f[NOM].s, "generated_password", !f[MDP].present);
+	if (det && f[DEMANDE].present)
+		json_object_set_new(det, "approved_request", json_true());
 	int jr = journal(db, acteur, "rover_account_create", cible, det);
 	json_decref(det);
 	if (jr != 0 || mh_db_commit(db) != 0) {
@@ -1155,4 +1174,159 @@ rel:
 fields:
 	mh_wipe(emp, sizeof emp);
 	mh_fields_free(f, NF);
+}
+
+/* Les demandes sont indépendantes de la consultation d'un compte existant.
+ * Seul un administrateur peut voir les coordonnées puis choisir les droits. */
+#define RC_DEMANDES "rovers:comptes:demandes"
+#define RC_EN_ATTENTE "key LIKE 'rover-request:%' AND updated_at>now()-interval '30 days'"
+
+void mh_h_c_seul_rover_requests_list(mh_ctx *c)
+{
+	int64_t acteur;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	mh_no_store(c);
+	mh_json_reply(c, mh_q(db, "SELECT json_build_object('enabled', EXISTS (SELECT 1 FROM settings"
+		" WHERE key='" RC_DEMANDES "' AND value='true'::jsonb), 'pending', COALESCE(("
+		" SELECT json_agg(json_build_object('id',split_part(key,':',2),'username',value->>'username',"
+		" 'email',value->>'email','at',updated_at) ORDER BY updated_at,key)"
+		" FROM settings WHERE " RC_EN_ATTENTE "), '[]'::json))", 0, nullptr, nullptr));
+	mh_db_release(c->app->db, db);
+}
+
+static void regler_demandes(mh_ctx *c, bool refus)
+{
+	int64_t acteur;
+	mh_db *db = entree(c, true, &acteur);
+	if (!db)
+		return;
+	mh_field f = refus ? (mh_field){.name = "request_id", .type = MH_T_STR} :
+			     (mh_field){.name = "enabled", .type = MH_T_BOOL};
+	if (mh_body_deny(c, "RoverRequests", &f, 1) != 0)
+		goto out;
+	if (refus && (f.len != 36 || strlen(f.s) != 36)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "demande", 0);
+		goto fini;
+	}
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fini;
+	}
+	const char *v[] = {refus ? f.s : (f.b ? "true" : "false")};
+	PGresult *r = refus ?
+		mh_q(db, "DELETE FROM settings WHERE key='rover-request:'||$1 RETURNING 1", 1, v, nullptr) :
+		mh_q(db, "INSERT INTO settings (key,value,updated_at) VALUES ('" RC_DEMANDES "',$1::jsonb,now())"
+			 " ON CONFLICT (key) DO UPDATE SET value=excluded.value,updated_at=now() RETURNING 1",
+			 1, v, nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	json_t *det = refus ? json_object() : json_pack("{s:b}", "enabled", f.b);
+	ok = ok && det && journal(db, acteur, refus ? "rover_request_reject" : "rover_request_settings", "rover_access", det) == 0;
+	json_decref(det);
+	if (!ok || mh_db_commit(db) != 0) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "relire les demandes", 0);
+	} else {
+		if (!refus)
+			mh_publiques_oublier();
+		mh_resp_json(c, 200, json_pack("{s:b}", refus ? "rejected" : "enabled", refus || f.b));
+	}
+fini:
+	mh_fields_free(&f, 1);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+void mh_h_c_seul_rover_requests_set(mh_ctx *c)
+{
+	regler_demandes(c, false);
+}
+
+void mh_h_c_seul_rover_requests_reject(mh_ctx *c)
+{
+	regler_demandes(c, true);
+}
+
+void mh_h_c_seul_rover_requests_submit(mh_ctx *c)
+{
+	char ip[64], cle[96];
+	mh_client_ip_text(c, ip);
+	snprintf(cle, sizeof cle, "rover-demande:%s", ip);
+	uint64_t attente = mh_limiter_check(mh_limiter(), cle, 5.0, mh_now_s());
+	if (attente) {
+		mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)attente);
+		return;
+	}
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	/* La ligne du réglage sérialise la vérification du nombre de demandes et le dépôt. */
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	PGresult *r = mh_q(db, "SELECT 1 FROM settings WHERE key='" RC_DEMANDES "' AND value='true'::jsonb FOR UPDATE",
+			   0, nullptr, nullptr);
+	bool ouvert = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	if (!ouvert) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto out;
+	}
+	enum { NOM, CONTACT, ACCORD, NF };
+	mh_field f[NF] = {[NOM] = {.name = "username", .type = MH_T_STR},
+			  [CONTACT] = {.name = "email", .type = MH_T_STR},
+			  [ACCORD] = {.name = "consent", .type = MH_T_BOOL}};
+	if (mh_body_deny(c, "RoverRequest", f, NF) != 0) {
+		mh_db_rollback(db);
+		goto out;
+	}
+	mh_mailbox destinataire = {0};
+	bool valide = f[ACCORD].b && mh_rc_nom_ok(f[NOM].s, f[NOM].len) && strcmp(f[NOM].s, MH_RC_SERVICE) &&
+		      f[CONTACT].len < sizeof destinataire.email &&
+		      mh_mailbox_parse(f[CONTACT].s, f[CONTACT].len, &destinataire) == 0 &&
+		      !destinataire.name && strlen(destinataire.email) == f[CONTACT].len &&
+		      !strcmp(f[CONTACT].s, destinataire.email);
+	mh_mailbox_free(&destinataire);
+	if (!valide) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "demande", 0);
+		goto fini;
+	}
+	const char *v[] = {f[NOM].s, f[CONTACT].s};
+	/* Un second dépôt identique conserve la première demande. La réponse ne
+	 * donne aucune information sur les comptes existants ni sur les autres adhérents. */
+	r = mh_q(db, "INSERT INTO settings (key,value,updated_at)"
+		 " SELECT 'rover-request:' || gen_random_uuid(),jsonb_build_object('username',$1::text,'email',$2::text),now()"
+		 " WHERE NOT EXISTS (SELECT 1 FROM settings WHERE " RC_EN_ATTENTE
+		 " AND value->>'username'=$1 AND value->>'email'=$2)"
+		 " AND (SELECT count(*) FROM settings WHERE " RC_EN_ATTENTE ") < 200 RETURNING 1",
+		 2, v, nullptr);
+	bool ok = mh_db_ok(r);
+	bool ajoute = ok && PQntuples(r) == 1;
+	PQclear(r);
+	if (ok && !ajoute) {
+		r = mh_q(db, "SELECT 1 FROM settings WHERE " RC_EN_ATTENTE
+			 " AND value->>'username'=$1 AND value->>'email'=$2 LIMIT 1", 2, v, nullptr);
+		ok = mh_db_ok(r);
+		ajoute = ok && PQntuples(r) == 1;
+		PQclear(r);
+	}
+	if (!ok || !ajoute || mh_db_commit(db) != 0) {
+		mh_db_rollback(db);
+		if (ok && !ajoute)
+			mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, 3600);
+		else
+			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	} else {
+		mh_no_store(c);
+		mh_resp_json(c, 202, json_pack("{s:b}", "pending", true));
+	}
+fini:
+	mh_fields_free(f, NF);
+out:
+	mh_db_release(c->app->db, db);
 }

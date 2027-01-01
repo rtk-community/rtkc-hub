@@ -87,6 +87,23 @@ Source : `docs/manuel/fr/manuel.md` § 7, `.env.example`,
 Source : `caster/docs/extensions/acces.md`, `CHANGELOG.md` (« rovers distincts et heures
 servies »).
 
+### Recevoir une demande depuis la page Rover
+
+Dans **Comptes NTRIP → Demandes de compte**, activez la réception puis enregistrez.
+Elle est fermée au départ et indépendante de **Mon compte**. Sur la page Rover,
+un visiteur choisit un identifiant, donne son courriel et accepte son utilisation.
+Il ne peut pas se donner de droits.
+
+Un administrateur ouvre **Examiner**, vérifie le contact par un autre moyen,
+choisit les bases et la durée puis confirme la création. Communiquez les accès
+par un canal sûr. **Refuser** demande confirmation. Aucun message ni paiement
+automatique. La fermeture de la réception laisse traiter les dossiers en cours.
+
+La liste est limitée à 200 demandes. Un double envoi identique reste une seule
+demande. La décision efface les coordonnées. Les demandes non traitées disparaissent
+de la liste après 30 jours et sont supprimées à la purge, plus tôt si la durée
+générale est plus courte. Les copies antérieures suivent leur propre conservation.
+
 ## 6. À savoir avant de réserver
 
 - Passer d'un réseau ouvert à des comptes est un **changement visible pour tous les utilisateurs** :

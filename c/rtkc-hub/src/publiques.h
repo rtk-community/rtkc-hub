@@ -216,6 +216,7 @@ typedef struct {
 	/* /rover : vrai si l'espace libre-service des comptes NTRIP est éteint (réglage de
 	 * l'administrateur « rovers:comptes:libre_service », éteint par défaut) : « Voir mon compte » et
 	 * « Changer le mot de passe » sont alors désactivés, avec la raison. Faux (valeur nulle) : allumés. */
+	bool rover_demandes;
 	bool rover_libre_eteint;
 } mh_pub_donnees;
 

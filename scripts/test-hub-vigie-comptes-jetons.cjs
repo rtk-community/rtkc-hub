@@ -339,6 +339,77 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/rover-accounts/' + flotte.id)).s, 404, 'supprimer : compte effacé au hub');
     ok(!(await main(p).locator('#rc-liste').textContent()).includes('flotte.essai'), 'supprimer : liste relue sans le compte');
 
+    // La demande publique ne crée rien, même lorsque le libre-service est ouvert.
+    const demandes = '/api/v1/rover-access/requests', depot = '/api/v1/rover-self/request';
+    const usager = {username:'essai.demande',email:'exemple@example.invalid',consent:true};
+    const inscrits = () => sql("SELECT count(*) FROM rover_accounts WHERE username='essai.demande'");
+    const listeDemandes = async () => (await api(p,'GET',demandes)).j;
+    const anonyme = await contexte(390);
+    const visiteur = await page(anonyme);
+    await visiteur.goto(HUB+'/rover?lang=fr');
+    eq(await visiteur.locator('#rv-demande').count(),0,'demande : formulaire éteint au départ');
+    eq((await api(visiteur,'POST',depot,usager)).s,404,'demande : dépôt fermé au départ');
+    eq((await listeDemandes()).enabled,false,'demande : indépendante du libre-service');
+    await main(p).locator('#rc-recevoir').check();
+    await cliquerPuis(p,main(p).locator('[data-rc="recevoir"]'),'PUT',/^\/api\/v1\/rover-access\/requests$/);
+    eq((await listeDemandes()).enabled,true,'demande : réception ouverte après confirmation');
+    eq((await api(visiteur,'POST',depot,{...usager,consent:false})).s,400,'demande : accord nécessaire');
+    const tailles = [['fr',390],['en',390],['en',1440],['fr',1440]];
+    for (const [lang,width] of tailles) {
+      await visiteur.setViewportSize({width,height:900});
+      const reponse = await visiteur.goto(HUB+'/rover?lang='+lang);
+      eq(reponse.status(),200,'demande : écran accessible sans connexion');
+      const bloc = visiteur.locator('#rv-demande');
+      await bloc.waitFor();
+      const boutonEnvoi = bloc.locator('#rv-demande-envoyer');
+      await visiteur.waitForFunction(()=>document.querySelector('#rv-demande-envoyer').disabled);
+      eq((await bloc.locator('#rv-h-demande').innerText()).trim(),lang==='fr'?'Demander un compte':'Request an account','demande : titre traduit');
+      ok(await bloc.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth),'demande : largeur du formulaire');
+      if (captures) await bloc.screenshot({path:path.join(captures,'demande-publique-'+lang+'-'+width+'.png')});
+      await bloc.locator('#rv-demande-nom').fill(usager.username);
+      await bloc.locator('#rv-demande-contact').fill(usager.email);
+      ok(await boutonEnvoi.isDisabled(),'demande : consentement non coché');
+    }
+    await visiteur.check('#rv-demande-accord');
+    const [transmission] = await Promise.all([visiteur.waitForResponse(x=>new URL(x.url()).pathname===depot),
+      visiteur.click('#rv-demande-envoyer')]);
+    eq(transmission.status(),202,'demande : acceptée pour examen');
+    await visiteur.getByText('Demande reçue.', {exact:false}).waitFor();
+    eq(inscrits(),'0','demande : aucun accès automatique');
+    eq((await api(visiteur,'POST',depot,usager)).s,202,'demande : second envoi sans révéler le registre');
+    eq((await listeDemandes()).pending.length,1,'demande : pas de doublon');
+    await anonyme.close();
+    for (const [lang,width] of tailles) {
+      await p.setViewportSize({width,height:900});
+      await p.evaluate(l=>localStorage.setItem('rtkc.lang',l),lang);
+      await aller(p,'rovers-comptes.html');
+      const bloc = main(p).locator('#rc-demandes');
+      await bloc.locator('[data-rc="examiner"]').waitFor();
+      ok(await bloc.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth),'demande : largeur administration');
+      if (captures) await bloc.screenshot({path:path.join(captures,'demande-admin-'+lang+'-'+width+'.png')});
+    }
+    await main(p).locator('[data-rc="refuser"]').click();
+    await bouton(dlg(p),'Annuler').click();
+    const [demande] = (await listeDemandes()).pending;
+    eq(demande.username,usager.username,'demande : annulation conserve la demande');
+    await main(p).locator('[data-rc="examiner"]').click();
+    eq(await p.inputValue('#rcf-nom'),usager.username,'demande : identité reprise');
+    ok(await p.locator('#rcf-nom').evaluate(el=>el.readOnly),'demande : nom lié à la demande');
+    await p.fill('#rcf-bases','ESC1');
+    const creer = await cliquerPuis(p,bouton(dlg(p),'Créer'),'POST',/^\/api\/v1\/rover-accounts$/);
+    eq([creer.status(),corps(creer).request_id,inscrits()],[201,demande.id,'1'],'demande : création sur validation humaine');
+    await bouton(dlg(p),'J’ai noté, fermer').click();
+    eq((await listeDemandes()).pending.length,0,'demande : coordonnées retirées après décision');
+    eq((await api(p,'POST','/api/v1/rover-accounts',corps(creer))).s,409,'demande : une seule création');
+    const autre = {...usager,username:'essai.refus'};
+    eq((await api(p,'POST',depot,autre)).s,202,'demande : deuxième dossier');
+    const refus = (await listeDemandes()).pending[0].id;
+    eq((await api(p,'POST',demandes+'/reject',{request_id:refus})).s,200,'demande : refus de l’administration');
+    eq((await listeDemandes()).pending.length,0,'demande : aucune adresse après refus');
+    eq(sql("SELECT count(*) FROM rover_accounts WHERE username='essai.refus'"),'0','demande : aucun compte après refus');
+    eq((await api(p,'PUT',demandes,{enabled:false})).s,200,'demande : fermeture de la réception');
+    eq((await api(p,'POST',depot,autre)).s,404,'demande : fermeture immédiate');
+
     // Saisie non effacée par la relecture périodique (30 s) : champs tapés puis quittés, cases.
     await aller(p, 'rovers-comptes.html');
     await p.fill('#rc-reserves', 'ESC1, ESC2');
@@ -519,6 +590,10 @@ function ok(cond, quoi) {
       const px = await page(cx);
       await connecter(px, u, 'Essai-' + role + '-comptes-2026');
       await aller(px, 'rovers-comptes.html');
+      eq((await api(px,'GET',demandes)).s,403,'demande : file réservée à l’administration');
+      eq((await api(px,'PUT',demandes,{enabled:true})).s,403,'demande : réglage réservé à l’administration');
+      eq((await api(px,'POST',demandes+'/reject',{request_id:refus})).s,403,'demande : refus réservé à l’administration');
+      eq(await main(px).locator('#rc-demandes').count(),0,'demande : aucun contact hors administration');
       ok((await main(px).locator('#rc-liste').textContent()).includes('geometre.essai'), `${role} : voit la liste des comptes`);
       eq(await main(px).locator('[data-rc="nouveau"], [data-rc="acces"], [data-rc="journal"], [data-rc="totaux"], [data-rc="libre"]').count(), 0, `${role} : aucun bouton d'écriture (administrateur seulement, comme l'ancienne interface)`);
       eq((await api(px, 'PUT', '/api/v1/rover-access', { reserve_all: true })).s, 403, `${role} : le hub refuse aussi l'écriture`);

@@ -1069,7 +1069,9 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 		return -1;
 	snprintf(dp, sizeof dp, "%" PRId32, cons.plafond);
 	const char *vp[1] = {dp};
-	if (count_rows(mh_qt(db, SQL_PURGE_LOGIN_SEEN, 1, vp, nullptr, I4), n, err, el) != 0 ||
+	if (count_rows(mh_qt(db, "DELETE FROM settings WHERE key LIKE 'rover-request:%' AND"
+				       " updated_at<=now()-least($1::int,30)*interval '1 day'", 1, vp, nullptr, I4), n, err, el) != 0 ||
+	    count_rows(mh_qt(db, SQL_PURGE_LOGIN_SEEN, 1, vp, nullptr, I4), n, err, el) != 0 ||
 	    count_rows(mh_qt(db, SQL_PURGE_USER_SESSIONS, 1, vp, nullptr, I4), n, err, el) != 0 ||
 	    count_rows(mh_qt(db, SQL_PURGE_IP_BLOCKS, 1, vp, nullptr, I4), n, err, el) != 0 ||
 	    count_rows(mh_qt(db, SQL_PURGE_DECIPEDE_SEEN, 1, vp, nullptr, I4), n, err, el) != 0 ||
