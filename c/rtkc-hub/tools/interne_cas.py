@@ -82,6 +82,8 @@ muette | fleet:hub.silent | critical | agents
 muette | bases:silence | critical | caster
 caster | caster:down | critical | caster
 caster | caster:fichier_refuse | critical | caster
+caster | caster:taille_fichiers | warning | caster
+caster | caster:lot_incomplet | critical | caster
 flux | qc:latency:* | warning | qc
 flux | watch:network:* | warning info | surveillance
 flux | base:unstable:* | critical | base

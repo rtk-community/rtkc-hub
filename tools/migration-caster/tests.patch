@@ -1827,3 +1827,11 @@ index 72c4b7b1d..9a342fde9 100644
 +
 @@ -464,0 +489 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_positions_repetees);
+diff --git a/docs/contrats/auth.md b/docs/contrats/auth.md
+index 4fe47e8..f0656e5 100644
+--- a/docs/contrats/auth.md
++++ b/docs/contrats/auth.md
+@@ -338 +338,2 @@ rechargement, l'ancienne blocklist est gardée (étape 3). Essais : `tests/test_
+-Bornes de ce caster : fichier 4 Mio, ligne 1 024 octets, 100 000 règles.
++Le fichier de blocage accepte 16 Mio, les lignes 1 024 octets et la liste 100 000 règles.
++Les fichiers des sources, des hôtes et des comptes acceptent également 16 Mio chacun.

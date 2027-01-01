@@ -623,7 +623,7 @@ static void stockage(bilan *b,historique *h)
 
 static void erreurs(bilan *b)
 {
-	static const char *const alertes[]={"caster:down","caster:fichier_refuse","host:agent","host:temp","host:disk","host:mem",
+	static const char *const alertes[]={"caster:down","caster:fichier_refuse","caster:taille_fichiers","caster:lot_incomplet","host:agent","host:temp","host:disk","host:mem",
 		"host:throttled","host:backup:offsite","host:storage:fill","host:storage:smart","host:storage:placement",
 		"host:container:","hub:poller","hub:archives","hub:qc_stalled","hub:transform_stalled","frontal:down","base:silent:","base:state:",
 		"transform:","ssr:","ginan:silent","frontal:cert:","qc:","service:probe:","ppp:","near:","vbs:","meteo:"};
@@ -634,6 +634,8 @@ static void erreurs(bilan *b)
 	static const char *const libelles[] = {
 		"Diffusion interrompue",
 		"Fichier refusé par le caster",
+		"Occupation des fichiers du caster à 80 % ou plus",
+		"Synchronisation des fichiers du caster en échec",
 		"Relevés du serveur",
 		"Température",
 		"Occupation du disque",

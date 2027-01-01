@@ -295,6 +295,16 @@ JSON sans champ `result` restent acceptées. Le caster nomme les fichiers qu'il 
 Les autres fichiers, eux, sont en service : seule une action qui dépend du fichier nommé est annoncée « pas
 encore appliquée », et jamais « caster injoignable ».
 
+Le Hub vérifie aussi la taille des quatre fichiers avant de remplacer le premier. La table des
+sources accepte 8 Mio. Chacun des fichiers de comptes ou de blocage accepte 16 Mio. Les limites
+de lignes et de comptes restent indépendantes de la taille. À titre d’exemple, une ligne source
+de 121 octets occupe 12 100 000 octets pour 100 000 entrées. Des noms plus longs occupent plus de place.
+
+À partir de 80 % du plafond d’un fichier, la page « À faire » signale le fichier et sa taille.
+Le dernier octet autorisé est encore accepté. Au-delà, ou si le rendu est incomplet, le Hub
+conserve le lot précédent et signale le refus. Vérifier les fichiers cités et les données de
+départ, puis contrôler le prochain rechargement. Une lecture indisponible ne clôt pas une alerte.
+
 Les champs d'une fiche de base sont contrôlés à la saisie (100 caractères au plus, aucun caractère de
 contrôle, position en bornes). Une valeur enregistrée avant ce contrôle est corrigée dans le fichier :
 caractère de contrôle remplacé par une espace, texte coupé à 400 octets, position hors bornes écrite

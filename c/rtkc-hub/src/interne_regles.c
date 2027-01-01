@@ -28,6 +28,8 @@ static const mh_interne_regle REGLES[] = {
 	RX("bases:silence", MUETTE, COMMUNE, ROVERS, .cible = MH_ITN_L_SILENCE, .suit_caster = true),
 	R("caster:down", CASTER, CASTER, ROVERS),
 	R("caster:fichier_refuse", CASTER, SEULE, RISQUE),
+	R("caster:taille_fichiers", CASTER, SEULE, RISQUE),
+	R("caster:lot_incomplet", CASTER, SEULE, RISQUE),
 	R("qc:latency:*", FLUX, FLUX, DEGRADE),
 	RX("watch:network:*", FLUX, FLUX, DEGRADE, .verdict = true),
 	R("base:unstable:*", FLUX, FLUX, DEGRADE),

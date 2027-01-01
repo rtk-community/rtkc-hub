@@ -91,6 +91,15 @@ def essai(h, racine, url, fc):
     date = heure()
     verifier(nb > 0 and date, 'premier rechargement accepté et daté')
 
+    # Un fichier au-delà du plafond de la table et un changement concomitant.
+    entete = racine / 'hub' / 'header'
+    entete.write_bytes((b'#' + b'.' * 8190 + b'\n') * 1024)
+    (racine / 'hub' / 'blocklist').write_text('# nouvelle liste\n')
+    st, _ = recharger()
+    verifier(st == 502 and fichiers() == avant and appels() == nb and propre()
+             and not marqueur.exists() and not incomplet.exists(),
+             'table de plus de 8 Mio, lot précédent intact sans publication ni rechargement')
+
     # Plusieurs contenus doivent changer. Une lecture tardive en erreur ne doit en publier aucun.
     (racine / 'hub' / 'header').write_text('# nouvelle table\n')
     (racine / 'hub' / 'blocklist').write_text('# nouvelle liste\n')
