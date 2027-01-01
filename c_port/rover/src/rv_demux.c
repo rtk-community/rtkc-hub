@@ -105,6 +105,28 @@ static scan scan_ubx(const uint8_t *b, size_t n)
     return (a == b[6 + len] && c == b[7 + len]) ? (scan){DONE, total} : (scan){SKIP, 1};
 }
 
+/* UBXDOC-304424225-21263 R02, § 3.16.1.1. Le démultiplexeur a déjà vérifié la trame UBX. */
+static rv_osnma_report osnma_payload(const uint8_t *p, size_t n)
+{
+    const size_t fixe = 28, taille_sv = 4;
+    if (n < fixe || p[0] != RV_OSNMA_VERSION) return (rv_osnma_report){0};
+    uint8_t nb = p[24] & 0x3f;
+    if (n != fixe + taille_sv * nb) return (rv_osnma_report){0};
+    rv_osnma_report r = {
+        .present = true,
+        .enabled = (p[2] & 1) != 0,
+        .header_authenticated = (p[1] & 1) != 0,
+        .no_data = (p[3] & 1) != 0,
+        .inconsistent_data = (p[3] & 2) != 0,
+        .service_status = (p[1] >> 1) & 3,
+        .satellites_collecting = (p[2] >> 1) & 0x1f,
+        .satellites_reported = nb,
+    };
+    for (size_t i = 0; i < nb; i++)
+        if (p[fixe + taille_sv * i + 1] & 0x80) r.satellites_authenticated++;
+    return r;
+}
+
 void rv_demux_push(rv_demux *d, const uint8_t *data, size_t dn, rv_items *out)
 {
     if (dn) {
@@ -166,7 +188,9 @@ void rv_demux_push(rv_demux *d, const uint8_t *data, size_t dn, rv_items *out)
                 continue;
             }
             d->stats.ubx_frames++;
-            add(out, (rv_item){.k = RV_ITEM_UBX, .len = s.n, .ubx_class = b[2], .ubx_id = b[3]});
+            rv_item it = {.k = RV_ITEM_UBX, .len = s.n, .ubx_class = b[2], .ubx_id = b[3]};
+            if (it.ubx_class == 0x27 && it.ubx_id == 0x0a) it.osnma = osnma_payload(b + 6, s.n - 8);
+            add(out, it);
             pos += s.n;
         } else if (c0 == '\r' || c0 == '\n') {
             pos++;

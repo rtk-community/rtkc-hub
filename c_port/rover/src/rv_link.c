@@ -69,6 +69,7 @@ static void session_end(rv_link *l, const char *msg)
         l->heartbeat = nullptr;
     }
     rv_demux_free(&l->demux);
+    l->s->osnma.present = false;
     rv_mav_parser_free(&l->parser);
     rv_log(RV_WARN, "rover_core::link", "récepteur (%s) : %s", l->label, msg);
     l->s->link.state = "error";
@@ -105,6 +106,10 @@ static void handle_bytes(rv_link *l, const uint8_t *data, size_t n, bool with_ta
     char **kinds = rv_xmalloc((items.n + 1) * sizeof *kinds);
     size_t nk = 0;
     for (size_t i = 0; i < items.n; i++) {
+        if (items.v[i].osnma.present) {
+            s->osnma = items.v[i].osnma;
+            s->osnma_received_mono_ms = rv_mono_ms();
+        }
         if (items.v[i].k != RV_ITEM_NMEA) continue;
         rv_sentence st;
         if (rv_parse_sentence((const char *)items.v[i].data, items.v[i].len, &st) == RV_NMEA_OK) {
@@ -231,6 +236,7 @@ static void session_start(rv_link *l, int fd)
     for (size_t i = 0; i < l->nq; i++) free(l->queue[i].p);
     l->nq = 0;
     s->link.state = "connected";
+    s->osnma.present = false;
     s->link.connected_since_ms = (rv_oi){true, rv_now_ms()};
     s->link.sessions++;
     if (stale) s->corr.frames_dropped += stale;
@@ -514,4 +520,5 @@ void rv_link_stop(rv_shared *s)
     free(l->label);
     free(l);
     s->link_task = nullptr;
+    s->osnma.present = false;
 }
