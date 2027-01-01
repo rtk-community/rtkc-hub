@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Essai de deploy/installer-debian.sh dans une vraie Debian 13 : un conteneur jetable, effacé à la fin.
+# Essai de deploy/installer-debian.sh sous Debian 13 ou Ubuntu 24.04 : un conteneur jetable, effacé à la fin.
 #
-#   deploy/test-installer-debian13.sh [--sans-miroirs]
+#   deploy/test-installer-debian13.sh [--sans-miroirs | --ubuntu]
 #
 # Vrais : la machine (root, /opt, /etc, /var), apt et dpkg, l'archive de ce dépôt (commit HEAD) fabriquée
 # par tools/archive_publication.sh, son clone git. Joué jusqu'à l'appel de deploy/install.sh, remplacé par
@@ -18,6 +18,7 @@ racine=$(cd "$(dirname "$0")/.." && pwd)
 image=debian:trixie-slim reseau=bridge miroirs=1
 case "${1:-}" in
   "") ;;
+  --ubuntu) image=ubuntu:24.04 ;;
   --sans-miroirs) image=buildpack-deps:trixie-scm reseau=none miroirs=0 ;;
   *) echo "option inconnue : $1" >&2; exit 2 ;;
 esac
@@ -75,7 +76,10 @@ print("connexion coupée pendant l'installation du paquet")
 FIN
 
 docker run -d --name "$nom" --network "$reseau" -e MIROIRS=$miroirs -e V=$v -v "$t/partage:/partage:ro" "$image" sleep 3600 >/dev/null
-docker exec -i "$nom" bash -s <<'FIN'
+docker exec -i "$nom" bash -s <<'FIN' | tee "$t/essai"
+# Le script arrive sur l'entrée standard de bash. Certains paquets peuvent consommer la suite
+# des commandes. Lire le bloc entier avant de commencer et ne donner aucune entrée aux paquets.
+{
 set -euo pipefail
 umask 022
 echecs=0
@@ -131,4 +135,6 @@ code=0; bash /partage/installer-debian.sh --sans-question > /root/sortie 2>&1 ||
 verifier '[ $code = 1 ] && grep -q "déjà installé" /root/sortie' "encore relancé : renvoie vers update.sh"
 echo "$echecs échec(s)"
 [ "$echecs" = 0 ]
+} </dev/null
 FIN
+grep -qx "0 échec(s)" "$t/essai"

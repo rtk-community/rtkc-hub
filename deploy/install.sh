@@ -469,12 +469,27 @@ exec 9>&-
 
 say "Attente du back-office"
 HUB_UP=0
-for _ in $(seq 1 60); do
-  hp="$(envget HUB_HTTP_PORT)"; hp="${hp:-80}"
-  if curl -fsS "http://127.0.0.1:${hp##*:}/health" >/dev/null 2>&1; then
+# Adresse que Docker publie pour la machine elle-même (docker-compose.yml), comme la veille.
+# .env est lu par le code de la veille (guillemets, commentaires, port seul, IPv6).
+hp="$(python3 -I -c 'import runpy
+v = runpy.run_path("deploy/host/veille-hub.py")
+h, p = v["adresse"](v["lire_env"](".env"))
+print("%s:%d" % ("[%s]" % h if ":" in h else h, p))')" || hp=127.0.0.1:80
+# /health peut attendre la base et le caster dix secondes chacun. Même règle que la veille :
+# une réponse HTTP 200 du hub avec sa base disponible. Un autre site ou un renvoi ne suffit pas.
+fin=$((SECONDS + 300))
+for ((essai = 1; essai <= 60; essai++)); do
+  reste=$((fin - SECONDS))
+  ((reste > 0)) || break
+  if reponse=$(curl -fsS --noproxy '*' --max-time "$((reste < 25 ? reste : 25))" \
+      --max-filesize 65536 -w '\n%{http_code}' "http://$hp/health" 2>/dev/null) &&
+     [[ ${reponse##*$'\n'} == 200 ]] &&
+     python3 -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("db") is not True)' \
+        <<< "${reponse%$'\n'*}" 2>/dev/null; then
     HUB_UP=1
     break
   fi
+  ((essai < 60 && SECONDS + 5 < fin)) || break
   sleep 5
 done
 # Le compte « admin » est créé : son mot de passe quitte .env (il n'y sert qu'au premier démarrage).
@@ -486,6 +501,7 @@ fi
 # Tout ce qui entre est refusé sauf le nécessaire (réseau local déclaré, tunnel, WireGuard) ;
 # les ports publiés par Docker sont filtrés aussi. Appliqué avec retour automatique en 2 min
 # si la nouvelle session SSH n'est pas confirmée. --sans-pare-feu : ne rien poser.
+PARE_FEU_A_CONFIRMER=0
 if [ "$NO_FW" = 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   say "Pare-feu de la machine"
   # Ancien pare-feu de --vps (SSH et WireGuard seulement) : remplacé par celui-ci. Noms construits
@@ -499,10 +515,22 @@ if [ "$NO_FW" = 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer \
       || warn "pare-feu non appliqué ; plus tard : sudo python3 $HUB_DIR/deploy/pare-feu/rtkc-pare-feu --hub $HUB_DIR installer"
   else
-    python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer --sans-appliquer \
-      && warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer" \
-      || warn "outil du pare-feu non installé"
+    if python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer --sans-appliquer; then
+      PARE_FEU_A_CONFIRMER=1
+      warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer"
+    else
+      warn "outil du pare-feu non installé"
+    fi
   fi
+fi
+
+# Bilan de disponibilité après la pose du pare-feu, même si le hub n'a pas répondu.
+# Le lanceur conserve sa marque de reprise tant que ce script ne réussit pas.
+if [ "$HUB_UP" != 1 ]; then
+  docker compose ps --all backoffice >&2 || true
+  warn "Le contrôle /health ne confirme pas que le hub et sa base sont disponibles."
+  warn "Dans le dossier du hub, consultez le journal avec docker compose logs --tail 30 backoffice"
+  die "Installation inachevée. Corrigez la cause, puis relancez la commande d’installation."
 fi
 
 # --- 6. Maintenance hebdomadaire ------------------------------------------------------------
@@ -570,6 +598,10 @@ elif [ -n "$NEW_ADMIN" ]; then
   echo "  Compte : admin, avec le mot de passe que vous venez de choisir"
 else
   echo "  Compte : admin (mot de passe défini lors de la première installation)"
+fi
+if [ "${PARE_FEU_A_CONFIRMER:-0}" = 1 ]; then
+  echo "  Pare-feu à activer avec sudo rtkc-pare-feu appliquer"
+  echo "  Vérifiez l’accès dans une deuxième session, puis lancez sudo rtkc-pare-feu confirmer dans les deux minutes."
 fi
 echo "  Mise à jour : sudo ./deploy/update.sh — Journaux : docker compose logs -f"
 echo "  Tout arrêter : docker compose --profile meteo-inclus --profile vbs-moteur down"
