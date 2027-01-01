@@ -1,14 +1,12 @@
 openapi: 3.1.0
 info:
   title: Hub de RTK Community — API des rovers (v1)
-  version: "1.0-2026-11-03"
+  version: "1.0-2027-01-01"
   summary: Routes publiques, d'appareil et d'application que le hub sert aux rovers (applications, PWA, drones, engins).
   description: |
-    Résumé machine de `docs/contrat-api-rover/` (documents R1 à R12), **relu contre le code du hub**
-    (`crates/hub/src/api/rover.rs`, `rover_ws.rs`, `rover_devices.rs`, `rover_events.rs`,
-    `rover_rinex.rs`, `rover_apps.rs`). Les noms de champs sont ceux que le code renvoie ; la
-    sémantique est celle des documents, qui font foi en cas de doute. Ce qui est dans le contrat mais
-    pas dans le code est signalé par « **prévu, non implémenté** » : un client ne doit pas s'y fier.
+    Contrat machine de `docs/contrat-api-rover/` (R1 à R13). Les routes de session et de signalement
+    décrivent les champs servis par `c/rtkc-hub/src/routes_rover_devices.c` et
+    `c/rtkc-hub/src/routes_reports.c`. Les fonctions prévues figurent comme non implémentées.
 
     **Trois niveaux d'accès** (R1, R2) :
     - *anonyme* : aucune authentification (bases, conseil, ticket WebSocket public) ;
@@ -18,17 +16,22 @@ info:
       effacement **de ses appareils** seulement, jamais de lecture de session).
     Un jeton de compte du hub (`jetonCompte`, obtenu par `POST /auth/login`, hors de ce document)
     gère aussi les appareils de son compte ; il est décrit ici parce que ces routes l'acceptent.
+    La route partagée `POST /reports` accepte les signalements anonymes, le jeton d'appareil et,
+    pour les stations, leur propre jeton.
 
     **Règles communes**
     - Temps en UTC ISO 8601 à la milliseconde avec `Z` ; échelle `UTC`.
     - Toute erreur est du JSON (`Erreur`) ; en-têtes `Api-Version` et `X-Request-Id` sur chaque réponse.
     - Un jeton ne voyage que dans `Authorization`, jamais dans l'URL (`401 token_in_url` sur les routes
       d'appareil et d'application). Un jeton de station (`st1.`) ou d'une autre famille sur une route
-      qui ne l'accepte pas : `403 wrong_audience`.
+      d'appareil qui ne l'accepte pas : `403 wrong_audience`. Sur `POST /reports`, un jeton de
+      famille non acceptée reçoit `401 token_format`.
     - Un client **ignore les champs inconnus** (une version mineure n'ajoute que des champs ou des routes).
     - Aucune réponse ne contient la position d'un rover (R10) ni la coordonnée précise d'une base
       (arrondi à 0,01°). Les paramètres de requête (dont `lat` et `lon`) ne sont ni conservés ni journalisés.
-    - Corps de requête : 256 Kio au plus. CORS permissif (usage depuis un navigateur).
+    - Corps de requête : 256 Kio au plus. La route de signalement limite le corps à 32 Kio.
+    - Les parcelles, mesures, photos, nuages XYZ, journaux et questions d'assistance restent hors
+      du signalement. L'API ne transfère pas de projet et ne commande aucun engin.
 
     **Quotas (R11)** : 60 requêtes par minute et par adresse (toutes les routes `/rover/…`, avec ou
     sans jeton) ; en plus 30 par minute et par appareil (compté après vérification du jeton) ;
@@ -37,20 +40,21 @@ info:
     rovers derrière une même adresse mobile (CGNAT) partagent les 60 par minute. RINEX : 20 demandes
     par 24 h et par appareil. Cadences conseillées : `bases` 60 s, `advice` à la demande (1 par minute
     en continu), `session` 10 s, `events` en lecture longue continue, `rinex` selon `poll_after_s`.
+    `POST /reports` possède un quota horaire de 10 sans jeton par adresse et de 120 par appareil
+    ou station authentifiés, en plus des quotas liés à leur authentification.
 
     **Erreurs `retryable: true` sans délai** (500, 502, 503, réseau) : recul de 2 s doublé jusqu'à
-    300 s, avec gigue. `retryable: false` : ne pas répéter la même requête.
+    300 s, avec gigue. `retryable: false` : ne pas répéter la même requête. Le signalement
+    Android est soumis après confirmation et ne se répète pas automatiquement.
 
     **Transport (R12)** : HTTPS sur un nom DNS public. Le `426 https_required` du contrat est
     **prévu, non implémenté** sur les routes de rover : le hub écoute en HTTP derrière le mandataire
     TLS de l'exploitation ; un client refuse lui-même le HTTP clair hors boucle locale.
 
-    **Écarts contrat / code relevés le 3/11/2026** (le code fait foi pour les champs) : voir la
-    description de chaque route et `x-ecarts` ci-dessous.
+    Les écarts historiques des autres routes figurent dans `x-ecarts`.
   x-ecarts:
     - "R1 : `meta.rover.websocket` est un objet `{path, ticket, subprotocol}` (le document dit booléen) ; `meta.rover.ntrip` n'a pas `tls_port` ; `features` contient aussi `websocket` et `devices`, et `rinex` seulement si l'archive est active."
     - "R3 : `kind: virtual` et `state: offline` sont prévus, jamais produits (le code rend `real`, `relay`, `corrections` ; `validation`, `active`, `degraded`, `quarantine`)."
-    - "R6 : `gga.last_age_s`, `gga.valid_10min` et `gga.rejected_10min` ne sont pas servis ; le code rend `gga.correction_age_s`, `gga.count`, `gga.rejected`, `gga.fix_losses` ; ajoute `device_id`, `base.state`, `base.position_verdict`."
     - "R9 : le reçu n'a ni `epoch` ni `antenna_height_m` ; `reference.frame` est toujours `null`, `reference.point` vaut `ARP`, `apc_l1` (centre de phase L1) ou `marker` (repère au sol sans hauteur d'antenne sûre) ; `x_m`/`y_m`/`z_m` sont des nombres, `null` pour `marker`, avec la raison dans `reference.note` ; les fichiers sont servis par `GET …/files/{name}` avec le jeton de l'appareil (pas de lien signé temporaire) ; le POST rend le travail complet, pas seulement `job_id`/`state`/`poll_after_s`."
     - "R10 : l'effacement est immédiat (202 et effet aussitôt), pas « sous 24 h » ; `Idempotency-Key` est accepté mais inutile."
     - "R12 : `426 https_required` non implémenté sur les routes de rover ; codes réellement émis en plus du tableau : `invalid_zone`, `invalid_period`, `invalid_interval`, `invalid_systems`, `invalid_format`, `invalid_time`, `job_unknown`, `job_not_ready`, `file_unknown`, `file_expired`, `rinex_unavailable`, `device_unknown`, `too_many_devices`, `idempotency_key_required`."
@@ -79,6 +83,8 @@ tags:
     description: gestion des appareils par un compte ou une application (R2)
   - name: rinex
     description: observations de la base pour le post-traitement (R9)
+  - name: signalements
+    description: réception de signalements volontaires (R13)
 paths:
   /meta:
     get:
@@ -477,29 +483,156 @@ paths:
         default: { $ref: "#/components/responses/Erreur" }
   /rover/session:
     get:
+      operationId: lireSessionsRover
       x-statut: implémenté
       x-niveau: appareil
       x-portee: session:read
       tags: [appareil]
-      summary: Ma session vue du hub (R6)
+      summary: Lire les sessions de cet appareil (R6)
       description: |
-        Les sessions ouvertes **de cet appareil** (4 au plus), NTRIP ou passerelle. Ne rend jamais la
-        position du rover ni son nom NTRIP. `stale_after_s` 20 ; lecture toutes les 10 s au plus.
-        `gga.quality` est annoncée par le rover, le hub ne la vérifie pas. Aucune précision ni
-        intégrité de position n'est déduite (R8).
+        Au plus quatre sessions ouvertes, NTRIP ou WebSocket, de cet appareil uniquement.
+        Le rattachement repose sur les identifiants NTRIP de l'appareil ou son ticket
+        WebSocket. Une session anonyme n'est pas rattachée par adresse.
+        Espacer les lectures d'au moins 10 s. Le client Android lit sur demande.
+        La validité indicative vaut 20 s à partir de `observed_at_utc`.
+        Le Hub ne renvoie ni les coordonnées du rover ni son identifiant NTRIP.
+        La qualité annoncée et les indices de retard ne mesurent pas la précision de la position.
       security:
         - jetonAppareil: []
       responses:
         "200":
-          description: Sessions de l'appareil (liste vide s'il n'est pas connecté)
+          description: Sessions de l'appareil, liste vide en l'absence de session ouverte rattachée
           headers:
             Api-Version: { $ref: "#/components/headers/ApiVersion" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MaSession" }
+              examples:
+                session:
+                  summary: Session NTRIP rattachée à un appareil fictif
+                  value:
+                    api_version: '1.0'
+                    hub_instance_id: 00000000-0000-4000-8000-000000000001
+                    time_scale: UTC
+                    observed_at_utc: '2027-01-01T08:00:00.000Z'
+                    stale_after_s: 20
+                    device_id: exemple00001
+                    sessions:
+                    - session_id: s-101
+                      since_utc: '2027-01-01T07:41:12.000Z'
+                      transport: ntrip
+                      requested_mountpoint: NEAR
+                      served_mountpoint: BASE-EXEMPLE
+                      served_kind: real
+                      base:
+                        fresh: true
+                        age_s: 0.9
+                        state: active
+                        health: good
+                        reference_generation: 3
+                        position_verdict: stable
+                      baseline_km: 7.4
+                      gga:
+                        quality: fixed
+                        correction_age_s: 4.1
+                        count: 61
+                        rejected: 0
+                        fix_losses: 1
+                      corrections:
+                        age_s: 4.1
+                        base_latency_s: 3.8
+                        verdict: base
+                      bytes_served: 1834020
+                      class: pieton
+                      flags: []
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "403": { $ref: "#/components/responses/Interdit" }
         "429": { $ref: "#/components/responses/QuotaDepasse" }
+        "500": { $ref: "#/components/responses/Erreur" }
+        "503": { $ref: "#/components/responses/Erreur" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /reports:
+    post:
+      operationId: envoyerSignalementRover
+      x-statut: implémenté
+      tags: [signalements]
+      summary: Envoyer un signalement au Hub (R13)
+      description: |
+        Route partagée. Avec un jeton `rv1`, le Hub rattache le rapport à l'appareil sans
+        portée supplémentaire. Sans en-tête d'autorisation, le rapport est anonyme.
+        Le jeton de station est admis pour les signalements des stations.
+        Un signalement Android requiert une prévisualisation et une confirmation explicite.
+        La réception ne transfère aucun objet du projet et ne déclenche aucune commande.
+        Taille maximale du corps 32 Kio, contexte encodé limité à 8 Kio.
+      security:
+        - jetonAppareil: []
+        - jetonStation: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignalementRover" }
+            examples:
+              transmissionConfirmee:
+                summary: Signalement à catégorie fixe et contexte facultatif
+                value:
+                  report_id: 00000000-0000-4000-8000-000000000102
+                  origin: rover
+                  software: rtkc-rover
+                  platform: android
+                  version: 0.1.0
+                  level: warning
+                  code: ROVER_RTCM
+                  message: Corrections absentes ou retardées
+                  context:
+                    position_fresh: true
+                    quality: float
+                    last_frame_age_s: 12
+                    near: true
+      responses:
+        "202":
+          description: Signalement accepté. L'empreinte permet de regrouper les signalements semblables.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignalementAccepte" }
+              example:
+                accepted: true
+                fingerprint: 0123456789abcdef01234567
+        "400":
+          description: Corps invalide (`invalid_body`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "401":
+          description: Jeton ou en-tête d'autorisation refusé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "403":
+          description: Transport refusé pour un jeton de station (`https_required`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "413":
+          description: Corps supérieur à 32 Kio (`too_large`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "422":
+          description: Niveau invalide, logiciel ou message vide, contexte trop volumineux
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429":
+          description: Quota horaire du signalement ou quota de l'authentification atteint (`quota_exceeded`)
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "500": { $ref: "#/components/responses/Erreur" }
+        "503": { $ref: "#/components/responses/Erreur" }
         default: { $ref: "#/components/responses/Erreur" }
   /rover/events:
     get:
@@ -885,6 +1018,11 @@ components:
       scheme: bearer
       bearerFormat: "rv1.<id12>.<secret32>"
       description: "jeton d'appareil (R2) ; portées `session:read`, `files:request`, `privacy:erase` ; empreinte argon2 seule côté hub ; jamais dans l'URL"
+    jetonStation:
+      type: http
+      scheme: bearer
+      bearerFormat: "st1.<id>.<secret>"
+      description: Jeton de station pour le point d'entrée partagé des signalements
     jetonApplication:
       type: http
       scheme: bearer
@@ -1236,9 +1374,58 @@ components:
         id: { type: string }
         erased: { const: true }
         erased_at_utc: { type: string, format: date-time }
+    SignalementRover:
+      type: object
+      required: [software, level, message]
+      additionalProperties: false
+      properties:
+        report_id:
+          type: [string, "null"]
+          format: uuid
+          description: Le dernier identifiant du même groupe horaire évite de compter deux fois une répétition immédiate
+        origin:
+          type: [string, "null"]
+          description: "Sans jeton, `rover` ou `app` par défaut. Avec jeton, le Hub déduit l'origine."
+        software:
+          type: string
+          pattern: '\S'
+          description: Nom du logiciel, tronqué à 64 caractères avant nettoyage
+        version:
+          type: string
+          description: Version du logiciel, tronquée à 64 caractères avant nettoyage
+        platform:
+          type: string
+          description: Plateforme logicielle, tronquée à 64 caractères avant nettoyage
+        level:
+          enum: [warning, error]
+        code:
+          type: string
+          description: Code stable du sujet, tronqué à 128 caractères avant nettoyage
+        message:
+          type: string
+          pattern: '\S'
+          description: Libellé technique dépourvu de données privées, tronqué à 2 000 caractères avant nettoyage
+        context:
+          description: |
+            Contexte JSON optionnel. Préférer un objet d'indicateurs techniques. Au plus 8 Kio
+            avant nettoyage. Ne joindre aucun identifiant, secret, position ou diagnostic brut.
+        occurred_at_utc:
+          type: [string, "null"]
+          format: date-time
+          description: Heure facultative, ajoutée au contexte objet lorsque la valeur est valide
+    SignalementAccepte:
+      type: object
+      required: [accepted, fingerprint]
+      properties:
+        accepted: { const: true }
+        fingerprint:
+          type: string
+          pattern: '^[0-9a-f]{24}$'
+          description: Empreinte de regroupement du signalement
     BaseDeSession:
       type: [object, "null"]
-      description: "état maintenant de la base servie (R3) ; `null` si elle n'est pas publique"
+      description: "État de la base publique servie (R3), `null` si elle n'est pas disponible publiquement."
+      required: [fresh, age_s, state, health, reference_generation, position_verdict]
       properties:
         fresh: { type: boolean }
         age_s: { type: [number, "null"] }
@@ -1248,6 +1435,20 @@ components:
         position_verdict: { enum: [stable, moved, ambiguous, unknown] }
     SessionRover:
       type: object
+      required:
+        - session_id
+        - since_utc
+        - transport
+        - requested_mountpoint
+        - served_mountpoint
+        - served_kind
+        - base
+        - baseline_km
+        - gga
+        - corrections
+        - bytes_served
+        - class
+        - flags
       properties:
         session_id: { type: string, description: "`s-<n>`", examples: ["s-1234"] }
         since_utc: { type: string, format: date-time }
@@ -1259,7 +1460,8 @@ components:
         baseline_km: { type: [number, "null"], description: "distance entre la dernière GGA reçue et la base servie, arrondie à 0,1 km" }
         gga:
           type: object
-          description: "ce que le hub a lu dans les GGA du rover (la position n'est jamais rendue) ; `last_age_s`, `valid_10min`, `rejected_10min` du contrat R6 : **prévus, non implémentés**"
+          description: Informations lues dans les GGA. La position reste absente.
+          required: [quality, correction_age_s, count, rejected, fix_losses]
           properties:
             quality: { enum: [none, autonomous, dgnss, fixed, float, dead_reckoning, other, unknown], description: "qualité **annoncée par le rover**, non vérifiée" }
             correction_age_s: { type: [number, "null"], description: "âge des corrections annoncé dans la GGA" }
@@ -1268,11 +1470,19 @@ components:
             fix_losses: { type: [integer, "null"] }
         corrections:
           type: object
-          description: "où se perd le retard des corrections (ajouté le 4/11) : l'âge annoncé dans la GGA rapporté à la latence du flux de la base mesurée par le hub ; un constat, jamais un ordre"
+          description: Estimation de l'origine du retard à partir de l'âge annoncé et de la latence du flux amont
+          required: [age_s, base_latency_s, verdict]
           properties:
-            age_s: { type: [number, "null"], description: "âge des corrections vu par le rover (GGA)" }
-            base_latency_s: { type: [number, "null"], description: "latence du flux de la base servie, mesurée par le hub (QC des deux dernières minutes)" }
-            verdict: { enum: [ok, base, transport, unknown], description: "`ok` ≤ 3 s ; `base` : le retard est déjà dans le flux de la base (base ou amont) ; `transport` : il naît entre le caster et le rover, ou dans le rover" }
+            age_s: { type: [number, "null"], description: Âge des corrections annoncé dans la GGA }
+            base_latency_s:
+              type: [number, "null"]
+              description: Dernière latence moyenne disponible mesurée sur le flux de la base dans les deux dernières minutes, arrondie à 0,1 s
+            verdict:
+              enum: [ok, base, transport, unknown]
+              description: |
+                ok si l'âge vaut au plus 3 s. Au-delà, base si la latence amont atteint l'âge
+                annoncé moins 1 s, transport si cette latence est connue et moindre.
+                unknown si les données nécessaires manquent.
         bytes_served: { type: integer }
         class: { type: [string, "null"], description: "classement par le hub : `statique`, `pieton`, `agricole`, `vehicule`, `drone`, `mobile`, `position_fixe`…", examples: [pieton] }
         flags:
