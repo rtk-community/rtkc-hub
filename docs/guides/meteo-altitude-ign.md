@@ -7,7 +7,7 @@ défaut.** Fichiers : `c/rtkc-hub/src/meteo_alt.c` et `.h`, essais `c/rtkc-hub/t
 
 ## 1. Pourquoi
 
-L'IGN n'est **pas** une source météo (décision de conception du propriétaire). Ce qu'il apporte au pack météo,
+L'IGN n'est **pas** une source météo. Ce qu'il apporte au pack météo,
 c'est de quoi **ramener une valeur à l'altitude de l'antenne de la base**.
 
 Une pression donnée par une station météo, ou par un modèle, se rapporte à l'altitude de **cette station** ou du

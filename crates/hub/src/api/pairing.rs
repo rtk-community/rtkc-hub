@@ -524,7 +524,7 @@ pub async fn poll(State(st): State<AppState>, Path(id): Path<String>, h: HeaderM
     Json(v).into_response()
 }
 
-/// Bases remises à la Station (11/11) : pour chaque récepteur relié, sa base, son jeton et les
+/// Bases remises à la Station : pour chaque récepteur relié, sa base, son jeton et les
 /// identifiants de source générés par le hub pour publier sur son caster (jamais saisis ni
 /// affichés). Demande d'avant (sans `links`) : la seule base, sans récepteur nommé.
 async fn station_bases(st: &AppState, id: &str, mp: &str, tk: &str) -> sqlx::Result<Vec<Value>> {
@@ -764,7 +764,7 @@ pub struct Accept {
     /// Nom de la base (un seul récepteur, clients d'avant).
     #[serde(default)]
     mountpoint: Option<String>,
-    /// Un nom de base par récepteur de la demande (11/11), dans l'ordre de `pipelines`.
+    /// Un nom de base par récepteur de la demande, dans l'ordre de `pipelines`.
     #[serde(default)]
     mountpoints: Option<Vec<String>>,
     scopes: Option<Vec<String>>,

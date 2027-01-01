@@ -219,7 +219,7 @@ mkdir -p data/tls && chown 10001 data/tls && chmod 755 data/tls
 mkdir -p data/surveys && chown 10001 data/surveys
 # Archive RTCM et versions de la Station avec leur clé de publication (back-office, utilisateur
 # 10001, contrat 17) : sans ces dossiers, Docker les créait à root et la clé ne pouvait pas être
-# créée avant la première mise à jour (audit du 8/11 ; mêmes lignes que update.sh).
+# créée avant la première mise à jour (mêmes lignes que update.sh).
 mkdir -p data/archive && chown 10001 data/archive
 mkdir -p data/updates && chown 10001 data/updates && chmod 700 data/updates
 # Réglages du caster écrits par le hub (ports d'écoute, Réseau › Réglages du caster) : dossier

@@ -126,9 +126,9 @@ bit près) ; les autres sont nommés dans l'instantané avec leur raison.
 
 ## Ce qui demande une décision du propriétaire
 
-1. **Le rover Rust** (`espace-rover/rover-core`) : **fait** (29/12/2026), il a sa propre copie de
+1. **Le rover Rust** (`espace-rover/rover-core`) : **fait**, il a sa propre copie de
    `backoff` et de `Secret`.
-2. **Le fuzzing Rust** : **fait** (29/12/2026), retiré ; `fuzz.yml` lance les cibles C.
+2. **Le fuzzing Rust** : **fait**, retiré ; `fuzz.yml` lance les cibles C.
 3. **Les essais `liaison_station.rs` du hub Rust** : ils partent avec le hub Rust (chantier voisin).
 4. **La cible armv7** : la publier en C (Alpine `armv7`, non essayée sur un vrai Pi 32 bits) ou la
    retirer de `install.sh`.
@@ -479,7 +479,7 @@ cas) demande un générateur d'entrées en C par oracle (9 générateurs, dont p
 fichiers, des archives et des sessions HTTP) : **pas fait dans ce chantier**. Sans le Rust,
 `make test-station` passe toujours aux contrôles propres au C (étape 1) **et** aux 13 bancs figés
 ci-dessus ; la parité au bit près des fonctions reste celle de l'instantané
-(`station-parite-instantane.md`). Décision du propriétaire : garder les corpus hors du dépôt
+(`station-parite-instantane.md`). Garder les corpus hors du dépôt
 (stockage à part, avec leur SHA-256), ou faire écrire les générateurs C (chantier à part, oracle par
 oracle, en commençant par les petits : rinex, mise en route, appairage).
 
@@ -511,8 +511,7 @@ corriger dans le C tant qu'elle n'est pas trouvée (à suivre, chantier du hub).
 **Les 8 écarts connus de `verif-station-chaine`** (échange 37, « flux en cours : état de la
 Station » : `last_error` « 409 no_observation », `last_error_code`, `next_try_ms`, `resources`
 `[meta]` au lieu de `[meta, status]`, sous `hub` et `hubs[0]`) ne sont **pas une différence entre le
-Rust et le C** : ils sont apparus dans un passage où **la Station C tenait les deux piles**
-(16/12/2026), et ne sont pas revenus dans les passages de ce chantier. Ils disent seulement si la
+Rust et le C** : ils sont apparus dans un passage où **la Station C tenait les deux piles**, et ne sont pas revenus dans les passages de ce chantier. Ils disent seulement si la
 Station a lu `/status` avant ou après la première fenêtre d'analyse du QC du hub. Le Rust et le C
 traitent le 409 `no_observation` de la même façon (liaison « ok », erreur et prochaine lecture
 notées : `crates/station-core/src/hub.rs`, `link_state` et la boucle des lectures ;
@@ -605,7 +604,7 @@ l'étape 8 (télémétrie) reprend la suite là où l'attente l'a laissée. Les 
 `[meta, status]`) disaient seulement si ce relevé tombait avant ou après cette première analyse.
 
 Essayé avec le pilote de la branche du hub `travail/sans-rust-hub-5-banc` (`e8d27846e`, hub C des
-deux côtés, rover C des deux côtés), le changement appliqué dans une copie temporaire (17/12/2026) :
+deux côtés, rover C des deux côtés), le changement appliqué dans une copie temporaire :
 
 | Passage | Contrôles par pile | Relevés comparés | Écarts | Défauts |
 | --- | ---: | ---: | ---: | ---: |
@@ -1108,11 +1107,11 @@ Les preuves de la Station elle-même ne demandent plus le Rust : les neuf oracle
 se rejouent sans lui, sous gcc-14, clang-18, ASan et valgrind, et plus aucun fichier lu par un
 générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui reste :
 
-1. **Rover Rust** : **fait** (29/12/2026). `espace-rover/rover-core` a sa copie des règles de
+1. **Rover Rust** : **fait**. `espace-rover/rover-core` a sa copie des règles de
    reconnexion (`backoff.rs`) et du secret lu dans un fichier (`secret.rs`).
-2. **Oracle du rover C** (`c_port/oracle-rover`) : **fait** (29/12/2026), il prend `backoff` dans
+2. **Oracle du rover C** (`c_port/oracle-rover`) : **fait**, il prend `backoff` dans
    `rover-core`.
-3. **Fuzz Rust** : **fait** (29/12/2026), retiré. La lecture des requêtes du caster local est
+3. **Fuzz Rust** : **fait**, retiré. La lecture des requêtes du caster local est
    fuzzée en C (`station-chaines/fuzz/fz_chaines.c`, cible `sc_lc_requete`), les autres décodeurs
    par `fuzz.yml`.
 4. **Essais du hub Rust** (`crates/hub/Cargo.toml`, dépendance d'essai `station-core` ;

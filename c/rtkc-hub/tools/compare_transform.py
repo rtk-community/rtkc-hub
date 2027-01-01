@@ -340,7 +340,7 @@ def main():
                 ecarts += 1
                 print(f'ÉCART (fixe) {ligne[:200]}\n  Rust {x[:400]}\n  C    {y[:400]}')
         # Trames SSR (1057–1068, 1240–1270), IGS 4076 et propriétaires (4001–4095) : rendues
-        # intactes par le Rust quand aucune règle ne les cite (demande du propriétaire), et par le C.
+        # intactes par le Rust quand aucune règle ne les cite, et par le C.
         ssr = b''.join(frame(payload_of(t, random.randrange(8, 300))) for t in SSR + list(range(4001, 4096)))
         for texte in ('{}', '{"drop_types":[1230],"min_interval_s":{"1033":30}}',
                       '{"rewrite_position":[4627851.1,119640.2,4372993.3]}'):

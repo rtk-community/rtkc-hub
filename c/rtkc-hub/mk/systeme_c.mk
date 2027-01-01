@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Groupe Système de la Vigie : données que le hub Rust n'a pas (décision du propriétaire du 16/12),
+# Groupe Système de la Vigie : données que le hub Rust n'a pas,
 # PROPRES AU HUB C : invitations de comptes, dernière venue, coupure mesurée des mises à jour du
 # hub (src/routes_systeme_c.c). Inclus à la fin du Makefile : sources ajoutées au hub, essais
 # ajoutés à check, valgrind, fuzz et normes. L'état NTP et le disque USB sont dans l'agent de la

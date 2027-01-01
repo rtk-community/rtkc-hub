@@ -788,7 +788,7 @@ def releve_flotte(f, r):
     return [code, sortie, err, tx, stats]
 
 
-# Écart déclaré de gnss-sim C (24/12/2026). Le détail inclut le temps perdu
+# Écart déclaré de gnss-sim C. Le détail inclut le temps perdu
 # avant la tentative, les coupures finales et celles après la 64e reconnexion.
 # Le témoin Rust est inchangé. Valider chaque ajout puis garder strictement les
 # octets historiques, y compris les temps de reconnexion.

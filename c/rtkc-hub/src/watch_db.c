@@ -1075,7 +1075,7 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 	if (cons.r_ramenee)
 		mh_warn("RETENTION_DAYS=%" PRId64 " au-delà du plafond de %d jours : ramené à %" PRId32 " jours",
 			retention_days, MH_CONSERVATION_MAX_JOURS, cons.series);
-	/* Positions journalières des bases (hub C seul ; décision du propriétaire du 16/12/2026) : chaque
+	/* Positions journalières des bases (hub C seul) : chaque
 	 * jour terminé de base_ppp est résumé AVANT la purge du détail, puis les jours plus vieux que
 	 * le réglage (120 à 3 650 jours, 1 095 par défaut) partent. Si le résumé échoue, le détail de
 	 * base_ppp n'est pas purgé à ce passage (aucun jour perdu) ; le reste de la purge continue. */
@@ -1109,7 +1109,7 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 	/* Collectes des pages Vigie (collecte.h) : au plafond, comme les tables à identifiant. */
 	if (mh_collectes_purger(db, cons.plafond, n, err, el) != 0)
 		return -1;
-	/* Alertes non résolues : 30 jours au moins (décision du propriétaire du 10/12/2026), pour qu'une
+	/* Alertes non résolues : 30 jours au moins, pour qu'une
 	 * panne qui dure ne relance pas son alerte chaque jour avec un réglage bas. */
 	char da[16];
 	snprintf(da, sizeof da, "%" PRId32, cons.alertes_ouvertes);
@@ -1153,8 +1153,8 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 		return -1;
 	}
 	/* Bilan annuel des pages publiques (hub C seul, publiques_bilan.h) : trafic et sondes cumulés
-	 * mois par mois AVANT leur purge, que la page /bilan soit allumée ou non (décision du
-	 * 16/12/2026 : l'année reste complète le jour où elle est publiée). Le cumul ne garde que des
+	 * mois par mois AVANT leur purge, que la page /bilan soit allumée ou non (l'année reste complète le
+	 * jour où elle est publiée). Le cumul ne garde que des
 	 * sommes mensuelles (octets, sondes), aucune donnée personnelle. Un échec n'arrête pas la
 	 * purge : le relevé dit la période réellement comptée. */
 	char eb[200];

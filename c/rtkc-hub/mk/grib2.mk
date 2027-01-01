@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Décodeur GRIB2 (décision du propriétaire du 16/12/2026), PROPRE AU HUB C, écrit de zéro : lecture
+# Décodeur GRIB2, PROPRE AU HUB C, écrit de zéro : lecture
 # par point des champs des fichiers publics du DWD (ICON) et d'ECMWF open data, pour les futurs
 # modules météo. Bibliothèque AUTONOME (ni réseau, ni base, ni autre source du hub) : construite
 # avec le hub, mais RIEN NE L'APPELLE encore (aucun réglage, aucune route). Inclus à la fin du
