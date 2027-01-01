@@ -1,6 +1,6 @@
 # Vigie : rendu partiel et ouverture des Statistiques
 
-Plaintes du propriétaire (21/12/2026) :
+Plaintes du propriétaire :
 
 - « chargement des pages il y a du mieux mais c'est encore beaucoup trop long, et j'ai toujours un
   rafraîchissement de la page entière alors que ça sert à rien et si doit y avoir un rafraîchissement

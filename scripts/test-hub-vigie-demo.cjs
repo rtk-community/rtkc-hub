@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Mode démonstration de Vigie (décision du propriétaire du 21/12/2026), dans Chromium, contre le vrai
+// Mode démonstration de Vigie, dans Chromium, contre le vrai
 // hub C lancé par c/rtkc-hub/tools/essai_vigie_ui.py sur une base neuve, mode démonstration
 // allumé (MH_MODE_DEMO=1 ; 127.0.0.1 seulement, toute autre adresse est refusée). Politique de
 // sécurité en mode bloquant : aucune violation, aucune erreur de script.

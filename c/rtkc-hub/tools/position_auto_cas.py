@@ -9,7 +9,7 @@ même générateur que ce script ; l'empreinte de chaque cas prouve qu'il a fabr
 points prévus (au bit près).
 
 Les décisions et lignes d'état attendues ont été écrites par le moteur Rust, retiré ensuite
-(décision du propriétaire du 07/12/2026, aucun Rust nouveau) après la preuve de parité au bit
+(aucun Rust nouveau) après la preuve de parité au bit
 près C/Rust sur 20 005 et 100 005 séries aléatoires, 0 écart (commit 3948dc24). Elles sont
 désormais figées : un changement voulu du moteur se fait dans le C et dans ce fichier, à la main.
 

@@ -382,7 +382,7 @@ def essais(args, st, racine):
         rel.retard = 0.0
 
         print('5. Modèle ou variable absents')
-        # Erreur 400 du serveur (réglage que le serveur refuse) : « rejet_source » (décision du 18/12/2026) :
+        # Erreur 400 du serveur (réglage que le serveur refuse) : « rejet_source » :
         # aucune valeur, compteur à part, aucune attente de panne, texte du serveur jamais recopié.
         REJ = 'rejet_source'
         cas = [('modèle inconnu (models=inconnu_xyz)', gabarit(hp_rel, 'inconnu_xyz'), None, 400, REJ, 'rejets_source'),

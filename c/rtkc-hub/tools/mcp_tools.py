@@ -6,8 +6,8 @@ recopiée telle quelle, SAUF les outils de CORRIGES et de RETIRES ci-dessous.
     python3 -I tools/mcp_tools.py ../../crates/hub/src/bin/mcp.rs > src/mcp_tools.h
     python3 -I tools/mcp_tools.py ../../crates/hub/src/bin/mcp.rs --check src/mcp_tools.h
 
-Écart voulu avec le Rust (décision du propriétaire du 29/11/2026 : « en C, le but premier est de
-faire disparaître Rust ») : deux outils de mcp.rs sont faux et le C les corrige, sans toucher au
+Écart voulu avec le Rust :
+  deux outils de mcp.rs sont faux et le C les corrige, sans toucher au
 Rust. Pour chacun, CORRIGES garde l'entrée Rust telle qu'elle est lue dans mcp.rs (« rust ») et
 l'entrée corrigée du C (« c »). La génération vérifie que mcp.rs contient toujours exactement
 l'entrée « rust » : si le Rust change (corrigé ou modifié), le script s'arrête et l'écart est à

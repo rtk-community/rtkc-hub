@@ -197,7 +197,7 @@ LIST="$(mktemp)"; trap 'rm -f "$LIST"' EXIT
   # trouve plus le caster (essai de sauvegarde et restauration).
   for d in data/tls data/wireguard data/caster-conf; do [ -d "$d" ] && find "$d" -type f -size -4M; done
   # Clé privée WireGuard du serveur (hors de data/, posée par install.sh) : sans elle, une
-  # restauration sur un autre serveur décroche toutes les stations du tunnel (audit du 8/11).
+  # restauration sur un autre serveur décroche toutes les stations du tunnel.
   [ -f /etc/wireguard/hub-server.key ] && echo /etc/wireguard/hub-server.key
   # Calibrations d'antennes individuelles, non retéléchargeables (l'ANTEX de l'IGS l'est).
   [ -d data/antex ] && find data/antex -maxdepth 1 -type f -name '*.atx' -not -name 'igs20.atx'

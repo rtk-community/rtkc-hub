@@ -1,6 +1,6 @@
-//! Sessions du navigateur sur le hub (décision du propriétaire, 12/11/2026 : « la même chose pour
-//! le hub en local, trop de sécurité tue tout ») : une session dure **jusqu'à « Se
-//! déconnecter »**, comme sur la Station (choix A du 11/11).
+//! Sessions du navigateur sur le hub :
+//! une session dure **jusqu'à « Se
+//! déconnecter »**, comme sur la Station.
 //!
 //! - Cookie `rtkc_hub_session` : `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS, `Path=/`,
 //!   `Max-Age` d'un an, renouvelé à l'usage (glissant). Une session sans activité depuis un an
