@@ -697,6 +697,10 @@ static int tableau(const int64_t *v, size_t n, mh_buf *arr, char *err, size_t el
 #define COURRIEL_IMMEDIAT "(a.key = 'hub:poller' OR (a.source = 'securite' AND a.key LIKE 'securite:%'" \
 			  " AND a.key NOT LIKE 'securite:demarrage:%'))"
 
+/* Pour l’arrêt du collecteur, le courriel immédiat n’est envoyé qu’à
+ * l’ouverture. Le retour reste signalé aux autres canaux. */
+#define FIN_SANS_COURRIEL "(a.key = 'hub:poller')"
+
 /* Pour un envoi partiel, conserver uniquement les numéros de compte servis. Une reprise
  * relit les destinataires actifs. Le même budget de temps vaut pour tout le canal. */
 static envoi_t courriel_reseau(mh_db *db, const mh_config *cfg, const envoi_ref *a, const char *texte,
@@ -806,6 +810,7 @@ static int servir_reseau(mh_db *db, const mh_config *cfg, size_t c, char *err, s
 			   "  UNION ALL\n"
 			   "  SELECT a.id, a.level, a.source, a.mountpoint, COALESCE(" ANNONCE ", a.message), true, a.resolved_at, true FROM alerts a\n"
 			   "   WHERE a.resolved_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'\n"
+			   "     AND ($1::text <> 'email' OR NOT " FIN_SANS_COURRIEL ")\n"
 			   "     AND (a.notified_at IS NOT NULL OR " SERVI("$1::text", "r", "o") ")\n"
 			   "     AND NOT " SERVI("$1::text", "r", "f") "),\n"
 			   " q AS (SELECT p.*, " ANCIEN " AS ancien, array_position($2::int8[], id) AS refus FROM p),\n"
@@ -1041,7 +1046,7 @@ static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, boo
 			  " AND a.notified_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'"
 			  " AND (NOT $1::boolean OR " SERVI("'webhook'", "r", "f") ")"
 			  " AND (NOT $2::boolean OR " SERVI("'telegram'", "r", "f") ")"
-			  " AND (NOT $3::boolean OR " SERVI("'email'", "r", "f") ")",
+			  " AND (NOT $3::boolean OR " FIN_SANS_COURRIEL " OR " SERVI("'email'", "r", "f") ")",
 			  3, res, nullptr),
 		     &change, err, el) != 0))
 		return -1;

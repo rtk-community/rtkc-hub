@@ -134,6 +134,14 @@ def jouer(url, racine, hub, distribution, serveur):
              sql("SELECT count(*) FROM alerts WHERE message='envoi immédiat' AND notified_at IS NULL") == '0',
              'pas de doublon après un envoi immédiat, les alertes du démarrage sont envoyées')
 
+    avant = len(lettres())
+    sql("UPDATE alerts SET resolved_at=now() WHERE key='hub:poller'")
+    distribuer()
+    distribuer()
+    verifier(len(lettres()) == avant and
+             sql("SELECT resolve_notified_at IS NOT NULL FROM alerts WHERE key='hub:poller'") == 't',
+             'fin du redémarrage du collecteur traitée sans envoyer de courriel')
+
     # Un administrateur peut aussi être le propriétaire de la base concernée.
     sql("INSERT INTO bases (mountpoint,origin,state,country,owner_id)"
         " SELECT 'PERSO','local','active','FRA',id FROM users WHERE username='admin'")
