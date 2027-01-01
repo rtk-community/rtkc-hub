@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Page d'état publique des points de montage (audit des casters, U4 ; décision du propriétaire du
-# 15/12/2026), PROPRE AU HUB C, éteinte par défaut. Inclus à la fin du Makefile (un fichier par
+# Page d'état publique des points de montage (audit des casters, U4), PROPRE AU HUB C, éteinte par
+# défaut. Inclus à la fin du Makefile (un fichier par
 # chantier dans mk/) : sources ajoutées au hub, essais ajoutés à check, valgrind, fuzz et normes.
 # src/publiques.c : arrondi des positions (mh_pub_arrondir), le même que celui des futures pages
 # publiques. Ce cœur n'était construit que par publiques.mk : son branchement complet devra garder

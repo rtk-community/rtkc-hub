@@ -6021,7 +6021,7 @@ def demarrage(args):
             b = instantane(st, dbs['c'], rg, ignorees, rust=ecrit_par_le_rust(args, 1), defauts=ecarts_)
             ecarts_ += [f'{nom} : {e}' for e in comparer_bases(a, b)]
             # Mot de passe généré. Hub Rust : affiché une fois sur la sortie d'erreur. Hub C, écart
-            # voulu (audit de conservation, G3, décision D5 du 08/12/2026) : jamais affiché ni
+            # voulu (audit de conservation, G3) : jamais affiché ni
             # journalisé, écrit dans un fichier privé (0600) dont le journal ne donne que le chemin.
             motif = re.compile(r'compte « admin » créé ; mot de passe généré, affiché une seule fois : (\S+)\n'
                                r'\(à changer dans « Mon compte » ; oublié : docker compose exec backoffice '

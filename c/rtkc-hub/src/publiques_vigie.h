@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Gabarit Vigie des pages publiques du hub C (décision du propriétaire du 16/12/2026 : « et les
- * pages publiques aussi »). Fonctions pures, sans base ni réseau : le balisage est celui du dessin
+ * Gabarit Vigie des pages publiques du hub C. Fonctions pures, sans base ni réseau : le balisage est
+ * celui du dessin
  * des pages publiques, mot pour mot, et le contenu vient de l'appelant (D6 : aucune valeur fictive
  * ici).
  *

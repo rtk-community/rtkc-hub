@@ -1,5 +1,5 @@
 // RTKC Rover, application web (jalon 4) : choix de la base, corrections par la passerelle
-// WebSocket du hub (contrat R5), récepteur relié comme dans GNSS Master par USB (câble OTG),
+// WebSocket du hub (contrat R5), récepteur relié par USB (câble OTG),
 // Bluetooth classique ou Bluetooth basse consommation (rover-links.js), hauteur d'instrument,
 // relevé de points moyennés et exports CSV et GeoJSON. Sans aucune de ces interfaces du navigateur,
 // l'application reste une consultation (bases, conseil).
@@ -540,7 +540,7 @@
       w.includes("long_baseline") ? "Base éloignée : précision RTK réduite." : "";
   }
 
-  // --- Récepteur : liaison choisie comme dans GNSS Master (USB, Bluetooth classique, BLE)
+  // --- Récepteur : liaison choisie (USB, Bluetooth classique, BLE)
   function setupLinkKinds() {
     const pf = L.platform(navigator, window.isSecureContext);
     const sel = $("link-kind");
@@ -889,7 +889,7 @@
     S.retryTimer = setTimeout(openWs, s * 1000);
   }
 
-  // --- Tout reconnecter, tout arrêter (comme « Reconnect All » et « Shutdown » de GNSS Master)
+  // --- Tout reconnecter, tout arrêter
   async function reconnectAll() {
     log("tout reconnecter");
     if (S.linkKind && S.linkRef) {

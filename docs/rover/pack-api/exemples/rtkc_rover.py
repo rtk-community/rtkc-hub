@@ -287,7 +287,7 @@ def ntrip(hote, port, point, lat, lon, utilisateur=None, mot_de_passe=None, tls=
     prochaine_gga = time.time() + gga_toutes_s
     # `tampon` : octets reçus pas encore décodés (en-têtes de morceaux) ; `analyse` : RTCM pas encore
     # découpé en trames (une trame peut arriver en plusieurs morceaux). Seuls les octets nouveaux
-    # sont écrits et comptés (revue du 7/11 : le reste d'une trame était réécrit).
+    # sont écrits et comptés (le reste d'une trame était réécrit).
     analyse, compte, types = b"", 0, {}
     tampon, total = reste, 0
     out = open(sortie, "wb") if sortie else None

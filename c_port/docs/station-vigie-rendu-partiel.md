@@ -1,6 +1,6 @@
 # Vigie de la Station C : rendu partiel
 
-Plainte du propriétaire (21/12/2026), sur la Station d'essai passée à la Station C : la page État
+Plainte du propriétaire, sur la Station d'essai passée à la Station C : la page État
 (« Vue d'ensemble » : carte du ciel, force du signal, cartes des récepteurs, position…) se redessine
 en entier à chaque relecture, c'est désagréable (clignotement, défilement qui saute…). Même défaut
 que celui corrigé dans la Vigie du hub (branche `travail/rendu-partiel`, `docs/hub-c/rendu-partiel.md`),
@@ -171,7 +171,7 @@ Erreurs de script : 0 avant, 0 après.
   réécrite en entier, l'ancrage ne jouait pas : la position ne bougeait pas, mais c'est le contenu qui
   se décalait sous les yeux, ce que le critère ne voit pas. Le seuil reste tel quel ; aucun réglage n'a
   été fait pour le tenir (couper l'ancrage ferait sauter le contenu à la place).
-  **Décision du propriétaire du 21/12/2026** : ce recalage est accepté tel quel (le texte lu reste à
+  Ce recalage est accepté tel quel (le texte lu reste à
   l'écran) ; le seuil reste « non tenu » dans ce compte rendu.
 
 ## 5. Essais

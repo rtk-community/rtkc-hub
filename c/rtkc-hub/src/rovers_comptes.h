@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Comptes des rovers gérés par le hub C (décision du propriétaire du 15/12/2026), partie pure :
+ * Comptes des rovers gérés par le hub C, partie pure :
  * contrôles des entrées, empreinte du mot de passe, fichier des comptes du caster (rover.auth).
  * Sans base ni réseau : essayé par tests/test_rovers_comptes.c, fuzzé par
  * fuzz/fuzz_rovers_comptes.c.

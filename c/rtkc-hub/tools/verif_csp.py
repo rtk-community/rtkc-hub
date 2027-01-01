@@ -59,7 +59,7 @@ PAGES = ['/aide', '/help']
 # « ecarts_voulus ») :
 #  - le manuel français, /aide du Rust, est à /manuel sur le hub C (même page, octet pour octet) ;
 #  - « / » : le hub Rust sert l'ancien back-office index.html ; le hub C mène à l'interface Vigie
-#    (302 vers /vigie/accueil.html, décision du 17/12/2026) : contrôlé à part (ACCUEIL_C) ;
+#    (302 vers /vigie/accueil.html) : contrôlé à part (ACCUEIL_C) ;
 #  - /help (manuel anglais) : son lien « Français » mène à /manuel?lang=fr sur le hub C, à /aide sur le Rust
 #    (src/routes_help.c) : un seul lien ;
 #  - /manuel et /help : le hub C remplace, dans la page rendue, l'ancien nom par celui du produit,

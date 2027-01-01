@@ -1,4 +1,4 @@
-//! Double authentification des comptes du back-office (jalon 9, demande du propriétaire du 4/11) :
+//! Double authentification des comptes du back-office (jalon 9) :
 //! code à usage unique TOTP (RFC 6238 : HMAC-SHA1, pas de 30 s, 6 chiffres), compatible avec toute
 //! application d'authentification (le téléphone peut en plus exiger l'empreinte ou le visage pour
 //! l'ouvrir). Facultative par compte ; une fois activée, la connexion la demande, et les actions

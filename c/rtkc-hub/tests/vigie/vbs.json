@@ -93,31 +93,31 @@
    "selecteur": "nav.subs > a[href=\"ssr.html\"]",
    "critere": "C1",
    "raison": "le sous-onglet « Calculs GNSS » (ssr.html) n'a pas le cadenas : la maquette le dit « disponible avec le hub C » parce qu'elle imagine un serveur qui fait tourner le hub Rust ; ici c'est le hub C, qui sert les calculs GNSS (GET /api/v1/ssr, page #/moteur/ssr) : rien d'éteint à montrer (attribut style du lien à cadenas absent)",
-   "decision": "maquette incohérente avec le hub C, décision D7 du propriétaire du 16/12/2026 (docs/maquettes/INVENTAIRE-VIGIE.md)"
+   "decision": "maquette incohérente avec le hub C, écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md)"
   },
   {
    "selecteur": "nav.subs > a[href=\"ssr.html\"]",
    "critere": "C2",
    "raison": "le sous-onglet « Calculs GNSS » (ssr.html) n'a pas le cadenas : la maquette le dit « disponible avec le hub C » parce qu'elle imagine un serveur qui fait tourner le hub Rust ; ici c'est le hub C, qui sert les calculs GNSS (GET /api/v1/ssr, page #/moteur/ssr) : rien d'éteint à montrer (gap et position du lien à cadenas)",
-   "decision": "maquette incohérente avec le hub C, décision D7 du propriétaire du 16/12/2026 (docs/maquettes/INVENTAIRE-VIGIE.md)"
+   "decision": "maquette incohérente avec le hub C, écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md)"
   },
   {
    "selecteur": "nav.subs > a[href=\"ssr.html\"] > svg",
    "critere": "C1",
    "raison": "le sous-onglet « Calculs GNSS » (ssr.html) n'a pas le cadenas : la maquette le dit « disponible avec le hub C » parce qu'elle imagine un serveur qui fait tourner le hub Rust ; ici c'est le hub C, qui sert les calculs GNSS (GET /api/v1/ssr, page #/moteur/ssr) : rien d'éteint à montrer (icône du cadenas)",
-   "decision": "maquette incohérente avec le hub C, décision D7 du propriétaire du 16/12/2026 (docs/maquettes/INVENTAIRE-VIGIE.md)"
+   "decision": "maquette incohérente avec le hub C, écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md)"
   },
   {
    "selecteur": "nav.subs > a[href=\"ssr.html\"] > span",
    "critere": "C1",
    "raison": "le sous-onglet « Calculs GNSS » (ssr.html) n'a pas le cadenas : la maquette le dit « disponible avec le hub C » parce qu'elle imagine un serveur qui fait tourner le hub Rust ; ici c'est le hub C, qui sert les calculs GNSS (GET /api/v1/ssr, page #/moteur/ssr) : rien d'éteint à montrer (libellé enveloppé et raison pour les lecteurs d'écran)",
-   "decision": "maquette incohérente avec le hub C, décision D7 du propriétaire du 16/12/2026 (docs/maquettes/INVENTAIRE-VIGIE.md)"
+   "decision": "maquette incohérente avec le hub C, écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md)"
   },
   {
    "selecteur": "main .g > section.p.c12:nth-child(2)",
    "critere": "C1",
    "raison": "second panneau « Le même gabarit, en petit, dans une page » absent : il montre le gabarit pour d'autres pages (points virtuels, carte du monde) que la maquette dit réservés au hub C ; sur le hub C ils existent (GET /api/v1/caster/virtual, carte servie par le hub) et la page VBS n'a qu'une fonction éteinte, le VBS (GET /api/v1/vbs, enabled faux)",
-   "decision": "maquette incohérente avec le hub C, décision D7 du propriétaire du 16/12/2026 (docs/maquettes/INVENTAIRE-VIGIE.md)"
+   "decision": "maquette incohérente avec le hub C, écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md)"
   }
  ]
 }

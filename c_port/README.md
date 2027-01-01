@@ -90,7 +90,7 @@ externe) et se compile avec le hub. Cibles : `make normes-full` (gcc 14 et clang
 
 ## Norme C
 
-**C23 seulement** (décision du 20/11 : pas de compatibilité C11/C17). Compilateurs : gcc 14.2
+**C23 seulement** (pas de compatibilité C11/C17). Compilateurs : gcc 14.2
 (`gcc-14`, défaut du Makefile) et clang 18.1.3, tous deux en `-std=c23 -Wall -Wextra -Wpedantic
 -Werror`, sans aucun avertissement.
 
@@ -320,7 +320,7 @@ multioctets et NUL, `\r\n`, intervalles faux, satellites en double ou d'un syst�
    `cp_svd`) avec leur fonction de libération ; un échec d'allocation rend `GC_ERR_NOMEM` (le Rust
    abandonne le processus). Chaînes : UTF-8 avec longueur (`ge_string`).
 7. **`GloEph::integrate`** : durée proportionnelle à |t − tb| (pas de 60 s), comme en Rust.
-   **Écart voulu (04/12/2026)** : au-delà de 30 jours (`GE_GLO_MAX_SPAN`), les six composantes
+   **Écart voulu** : au-delà de 30 jours (`GE_GLO_MAX_SPAN`), les six composantes
    valent NaN, sans intégrer. Le Rust ne rend pas la main : un instant d'émission
    tiré d'une mesure abîmée (distance de −1e300 m, trouvée par le fuzz du banc VBS+) bloquait
    l'appelant. Sous 30 jours, rien ne change. Le simulateur intègre depuis sa première
@@ -743,7 +743,7 @@ témoin), `fz_vrs_l2` (texte des signaux d'une liaison).
    `Link::new` en Rust (le C ne corrige pas ce comportement).
 4. **valgrind** : les 6 premières `gv_scene` et `gv_temoin` (scènes simulées), tout le reste du
    corpus ; tout passe sous AddressSanitizer.
-5. **Écart voulu avec le Rust (décision du propriétaire, 16/12/2026) : la 1033 de la voie réseau.**
+5. **Écart voulu avec le Rust : la 1033 de la voie réseau.**
    `composer` ramène les observations de la station virtuelle à une antenne neutre à l'ARP (la
    correction d'antenne de la base d'ancrage, trouvée dans l'ANTEX, est retirée). Le Rust joignait
    pourtant la 1033 de l'ancre, avec son antenne réelle (`ajouter_materiel`, réglage `materiel-ancre`,
@@ -1808,7 +1808,7 @@ retirés.
    `station_core` pour la bascule) ; les journaux `info` vont sur la sortie d'erreur.
 9. **Récepteur u-blox simulé** : une trame VALSET qui fait paniquer `sim_ublox` (voir « Défauts »,
    n° 3) est refusée par le C (code -2) ; le corpus compare ce refus à la panique (« P »).
-10. **Durées des clôtures RINEX et dernière erreur** (09/12/2026) : chaque sortie RINEX de
+10. **Durées des clôtures RINEX et dernière erreur** : chaque sortie RINEX de
    `/api/status` reçoit `closure` et `last_failure` dès qu'il y a quelque chose à montrer (voir
    « Station C, tranche 2 », écart voulu 8) ; le moteur des chaînes les ajoute par
    `st_shared_set_extra`, le nom de la sortie sert au journal des clôtures. Banc : scénario
@@ -1975,8 +1975,8 @@ exécutables trouvent un caster local joignable : aucun n'essaie de serveur publ
    est attendue 5 s au plus dans un fil détaché. `journalctl` et `dmesg` des routes de journaux et
    du rapport sont attendus sur place (10 s au plus), comme écart 3. Le C lit l'adresse des
    interfaces par `getifaddrs` et l'écrit comme `Ipv6Addr` de Rust (RFC 5952, `::ffff:a.b.c.d`).
-   La surveillance écrit ses alertes dans le journal de la page par `st_log` (`tracing` du Rust)
-   ; avant, elle les écrivait seulement sur la sortie d'erreur.
+   La surveillance écrit ses alertes dans le journal de la page par `st_log` (`tracing` du Rust) ;
+    avant, elle les écrivait seulement sur la sortie d'erreur.
 10. **Extracteur `Json<T>`** (st_serde.c, tranche 2) : étendu aux structures imbriquées, à
    `Option<bool>` et aux champs ignorés ; corrigé au passage pour une structure de deux champs
    refusant un champ inconnu (« expected `a` or `b` », texte de serde) et pour le chemin d'une
@@ -2034,8 +2034,8 @@ Gravités : sécurité, perte de données, blocage, mineur.
 - Lien vers le hub (`hub.rs`, autre sous-agent) : les agents voient une station avec `[hub]`
   « configurée, pas reliée », sans contexte du réseau ni verdict ; le diagnostic n'a pas les
   échanges du hub.
-- Moteur des entrées et sorties (autre sous-agent) : les chaînes restent dans leur état de départ
-  ; les lignes des récepteurs et des sorties du diagnostic et les agents n'ont donc pas de vraies
+- Moteur des entrées et sorties (autre sous-agent) : les chaînes restent dans leur état de départ ;
+   les lignes des récepteurs et des sorties du diagnostic et les agents n'ont donc pas de vraies
   données en marche (leur logique est comparée sur corpus). `st_sd_pilier_frame` attend ses
   trames.
 - Les arborescences /sys simulées du corpus du diagnostic sont gardées sous
@@ -3026,9 +3026,9 @@ Les trois générateurs de tables l'écrivent aussi (`station-oracle --tables-un
 `st_nixdesc.inc` et `st_pow10.h` ont été recopiés à la main une fois (pas de générateur dans le
 dépôt) ; l'interface engendrée par `gen_ui.py` n'est jamais versionnée.
 
-## Données Vigie propres à la Station C (13/12/2026)
+## Données Vigie propres à la Station C
 
-Décision du propriétaire du 13/12/2026 (« on construit tout ») : les données de la maquette Vigie
+Les données de la maquette Vigie
 qui manquaient sont produites **en C seulement** (`station-reseau/src/st_vigie.c`,
 `include/station/st_vigie.h`, routes dans `station-reseau/src/st_api_vigie.inc`). Le Rust ne
 change pas et reste l'oracle : aucune réponse comparée ne change (routes nouvelles seulement, le
@@ -3067,7 +3067,7 @@ efface, réglage relu) ; banc de l'API (`vigie_c` : routes absentes du Rust, pr�
 aucune écriture pendant le banc) ; libFuzzer `sr_vigie` (vigie.json, lignes d'historique, état
 du contrôle de position) et `sr_http` (graines des routes nouvelles).
 
-## Une seule Station : programme unique (14/12/2026)
+## Une seule Station : programme unique
 
 Propre au C (AGENTS.md § 1, « une seule Station ») ; le Rust ne change pas et reste l'oracle de
 chaque édition. Inventaire, étapes et décisions : `docs/migration-c/inventaire-station.md` ;

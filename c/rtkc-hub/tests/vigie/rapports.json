@@ -121,7 +121,7 @@
    "selecteur": "main section.p.c12 > div[style*=\"border-top\"]",
    "critere": "C1",
    "raison": "téléphone : chaque ligne de groupe porte role=\"button\" (et tabindex=\"0\") pour s'ouvrir au clavier (Entrée, Espace) comme au toucher ; la maquette n'a ni bouton ni attribut sur la ligne, la fenêtre du groupe (GET /api/v1/reports) serait sinon hors d'atteinte au clavier",
-   "decision": "décision du propriétaire du 16/12/2026 (mission du groupe « alertes ») : sur téléphone, Rapports garde les attributs d'accessibilité au clavier, écart voulu"
+   "decision": "écart voulu : sur téléphone, Rapports garde les attributs d'accessibilité au clavier, écart voulu"
   }
  ]
 }

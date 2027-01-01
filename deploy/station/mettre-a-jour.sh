@@ -21,7 +21,7 @@
 # service d'avant, ensemble. Le programme et le lanceur vont par paire (le programme passe au
 # lanceur des arguments qui changent d'une version à l'autre) : réinstaller l'ancien programme
 # avec install.sh de ce paquet lui donnerait le lanceur de ce paquet, avec lequel il peut ne pas
-# démarrer (code 78 en boucle ; constat du 11/11 avant la mise à jour du poste d’essai).
+# démarrer (code 78 en boucle).
 #
 # Option (aucune par défaut) :
 #   --sans-pare-feu   transmis à install.sh : le pare-feu de la machine n'est ni téléchargé, ni
@@ -100,7 +100,7 @@ echo "configuration : $CONF"
 say "3. Configuration en service contrôlée par la nouvelle version"
 # Le contrôle tourne sous le compte du service, qui n'entre pas forcément dans le dossier où le
 # paquet a été décompressé (dossier personnel en 0700 sous Debian 13) : copie du programme dans
-# un dossier neuf de root, au nom imprévisible, effacé à la sortie (constat du 8/11 sur le poste d’essai).
+# un dossier neuf de root, au nom imprévisible, effacé à la sortie.
 CHK=""
 cleanup_chk() { [ -z "$CHK" ] || sudo rm -rf -- "$CHK"; }
 trap cleanup_chk EXIT

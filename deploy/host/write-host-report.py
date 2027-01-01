@@ -282,7 +282,7 @@ def mark_installed(directory, now=None):
 def hub_notes(log_text, limit=20):
     """Notes of the hub version available, from the local `git log --format=%h%x09%s` of the
     commits not yet installed (the fetch is the one this script already did): short revision and
-    subject, bounded, control characters removed. Hub C only (owner decision of 16/12)."""
+    subject, bounded, control characters removed. Hub C only."""
     notes = []
     for line in log_text.splitlines():
         if len(notes) >= limit:

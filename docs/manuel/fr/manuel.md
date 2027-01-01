@@ -234,7 +234,7 @@ passe.
 La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées : la page **Bases › Decipede**
 n'est pas au menu. Un hub qui a déjà un jeton de réseau Decipede garde cette page et tout ce qu'elle fait.
 
-### Relier une nouvelle base : appairage (11/11)
+### Relier une nouvelle base : appairage
 
 Le créateur de la base appuie sur **« Relier la station au hub »** dans sa Station. Sur le hub, la
 demande arrive **tout de suite**, sans recharger : pastille avec le nombre de demandes sur
@@ -603,7 +603,7 @@ combinée, éphémérides seules, ou un autre flux SSR).
   combiné sans y entrer (écarts dans « Sources SSR ») ; un poids > 0 la mêle. Si Ginan part des
   orbites combinées, elle reste à 0 : le hub refuse alors de la mêler (409), ses orbites
   reviendraient en écho : `GINAN0` sert alors directement
-  aux rovers. Plus généralement, toute source SSR de poids 0 est un observateur (7/11). La page
+  aux rovers. Plus généralement, toute source SSR de poids 0 est un observateur. La page
   Calculs GNSS le marque « observateur » et juge ses écarts au combiné (« écarts faibles » sous 5 cm en
   radial, 10 cm en tangentiel, normal et horloge ; « écarts élevés » sinon) ; le bouton **Mêler**
   lui donne le poids 1, après confirmation. Décision à prendre sur plusieurs jours d'écarts faibles :
@@ -917,7 +917,7 @@ branche, sans rien changer d'autre.
 - la reprise de RTKBase (`install.sh --replace-rtkbase`) avec retour automatique en cas d'échec ;
 - avec un RTKC Hub : contrôle de position, conseils sur le flux et leur bouton
   « Appliquer », « Appliquer la correction », mises à jour par le hub ;
-- les **sorties locales** pour les rovers du site, comme RTKBase : caster NTRIP local (v1 et v2,
+- les **sorties locales** pour les rovers du site : caster NTRIP local (v1 et v2,
   mot de passe facultatif), serveur TCP, port série (radio UHF) ;
 - toute la page : les six onglets, dont Réglages et Système (machine, maintenance du récepteur :
   configuration, firmware, position), et les échanges avec le hub ;
@@ -1021,8 +1021,7 @@ brancher le récepteur (détection en lecture seule, aucune commande envoyée), 
 **Configurer mon récepteur** (volet de la première étape, après l'écoute ; ouvert d'office quand le
 flux est à régler) : pour un récepteur neuf ou mal réglé, sans SSH ni logiciel du constructeur.
 Modèles : u-blox F9P/X20P en **données brutes** (RXM-RAWX, RXM-SFRBX, NAV-PVT, modèle
-stationnaire : la station en fait du RTCM 3 et y ajoute la position déclarée, comme RTKBase avec
-`str2str` ; conseillé pour un F9P), ou RTCM 3 natif (u-blox, Unicore UM980/UM982, Septentrio
+stationnaire : la station en fait du RTCM 3 et y ajoute la position déclarée ; conseillé pour un F9P), ou RTCM 3 natif (u-blox, Unicore UM980/UM982, Septentrio
 mosaic). L'aperçu liste les commandes et, pour u-blox, relit les valeurs en vigueur (lecture
 seule) à côté des valeurs voulues ; l'envoi exige une case cochée, se fait commande par commande
 avec accusé, s'arrête au premier refus, puis vérifie la sortie (mesures brutes, ou MSM). Sans
@@ -1050,7 +1049,7 @@ station : l'interface affiche un onglet par récepteur.
 
 **Biais GLONASS (1230)** : la station ne fabrique jamais ce message d'elle-même (un message faux
 dégrade le RTK GLONASS des rovers d'une autre marque). Pour un récepteur qui aligne ses
-observations mais n'émet pas la 1230 (ou un flux TCP qui l'a perdue, comme le 5019 de RTKBase),
+observations mais n'émet pas la 1230 (ou un flux TCP qui l'a perdue),
 `glonass_biases = "aligned"` dans `[pipeline.station]` l'injecte avec la 1005 et la 1033, tant
 que le récepteur n'en émet pas lui-même. Le hub signale son absence dans les constats du flux.
 
@@ -1066,7 +1065,7 @@ cours (rouge : critique) ; l'onglet ouvert
 est gardé au rechargement et dans l'adresse (`http://…:8080/#reglages`), les flèches du clavier
 passent de l'un à l'autre.
 
-**Brancher, débrancher** (6/11) : un récepteur se branche à chaud ou à froid. Branché sur un port
+**Brancher, débrancher** : un récepteur se branche à chaud ou à froid. Branché sur un port
 USB, il est **écouté** (rien ne lui est envoyé) ; s'il émet des observations GNSS (RTCM MSM, UBX
 brut, SBF) ou seulement du NMEA, il est **proposé** dans **Système › Récepteurs** comme « à
 configurer » ; la Station n'ajoute rien toute seule à `station.toml` et ne lui donne aucun rôle : vous
@@ -1074,7 +1073,7 @@ l'ajoutez et choisissez son rôle dans Réglages (**Ajouter un récepteur**). **
 panne : sa chaîne passe à « Débranché », sans alerte ni voyant rouge, et reprend seule dès qu'il
 revient. L'ancien réglage `[station] auto_receivers` est accepté mais sans effet : il n'y a plus d'ajout automatique.
 
-**Périphériques USB** (7/11) : **Système › Récepteurs**, « Périphériques USB », montre tout ce qui est branché sans
+**Périphériques USB** : **Système › Récepteurs**, « Périphériques USB », montre tout ce qui est branché sans
 autre outil — pour chaque nom stable de `/dev/serial/by-id` : la marque ou l'adaptateur (FTDI,
 CP210x…), le **port USB physique** (`1-1.3` : bus 1, port 1 puis port 3 du concentrateur ; il ne
 change pas tant que le câble reste dans la même prise), le terminal (`ttyUSB1`, `ttyACM0`), les
@@ -1087,7 +1086,7 @@ récepteur** (connecté) ; au-delà de 6 h, l'onglet Diagnostics le rappelle par
 JSON : `GET /api/devices`.
 
 L'onglet **Réglages** remplace
-l'édition de `station.toml` pour l'essentiel de ce que RTKBase réglait dans son onglet Settings :
+l'édition de `station.toml` pour l'essentiel :
 
 - **Casters** : par chaîne, **Ajouter un caster** (adresse, port, point de montage, utilisateur,
   mot de passe de la source, version NTRIP 1 ou 2, nom court, TLS), **Modifier**, **Retirer**.
@@ -1117,7 +1116,7 @@ Toujours dans Réglages :
 - **Alertes envoyées** : vers **ntfy** (application gratuite sur téléphone ; URL du sujet, jeton
   facultatif), un **webhook** (POST JSON `{station, event, key, level, message, at_utc}` :
   domotique, n8n, Zabbix…), **Telegram** (identifiant de la conversation et jeton du robot) et/ou
-  **courriel** (6/11). Pour le courriel :
+  **courriel**. Pour le courriel :
   - jusqu'à trois destinataires ;
   - serveur SMTP de votre fournisseur, `smtps://…:465` ou `smtp://…:587` (STARTTLS exigé), avec
     un mot de passe d'application ;
@@ -1240,7 +1239,7 @@ refusée faute de connexion ouvre la fenêtre de connexion, puis repart d'elle-m
   ancien `station.toml` et n'ont plus d'effet ; `[api] user` signifie « lecture protégée ». Le
   fichier `secrets/action-code` n'est plus utilisé (il peut être effacé).
 
-**Système d'exploitation** (7/11) : nombre de mises à jour en attente (simulation d'apt, sans
+**Système d'exploitation** : nombre de mises à jour en attente (simulation d'apt, sans
 privilège, liste des paquets visible), **Actualiser la liste** (`apt-get update`) et **Mettre à jour
 le système** (`apt-get update` puis `upgrade --with-new-pkgs` : aucun paquet retiré, fichiers de
 configuration locaux gardés, sans question). Une barre de progression animée suit l'avancement réel
@@ -1302,7 +1301,7 @@ et trace l'historique sur 1 h, 6 h ou 24 h (survol : réticule et valeurs) :
 plus de 0,30 m de la position déclarée (que la station réécrit dans le flux), une alerte le dit :
 récepteur reprogrammé, coordonnée mal saisie ou antenne déplacée.
 
-**État publié par le récepteur** (6/11) : si le récepteur l'émet sur le port lu par la station,
+**État publié par le récepteur** : si le récepteur l'émet sur le port lu par la station,
 l'onglet État affiche l'antenne vue par le récepteur et sa température, et la surveillance alerte.
 - Septentrio : bloc SBF `ReceiverStatus`. Le profil RTCM de la Station l'émet toutes les 10 s sur
   le port lu ; en sortie SBF brute, l'ajouter au flux SBF.
@@ -1390,7 +1389,7 @@ Les agents **conseillent** : aucun geste n'est fait à leur place. Un diagnostic
 une minute et résolu après une minute et demie sans lui ; levées et résolutions partent par les
 alertes envoyées. API : `GET /api/agents`.
 
-### Diagnostics détaillés : récepteur, réseau, micro-ordinateur, journaux (11/11)
+### Diagnostics détaillés : récepteur, réseau, micro-ordinateur, journaux
 
 Sous les diagnostics des agents, l'onglet **Diagnostics** porte un **bilan détaillé** en quatre
 volets, refait toutes les 30 s sur la station même. Chaque ligne donne sa gravité (icône et
@@ -1424,7 +1423,7 @@ chaîne, il est repris dans la ligne (« constat repris des agents »), pas refa
   chemin relatif, donc sous le dossier de configuration) et renvoi vers **Système › Disques** ; appareils USB (surintensité, erreurs d'énumération, UAS),
   résumé du journal du noyau, démarrages et **arrêts brutaux** (fin du démarrage précédent lue dans
   le journal, s'il est gardé).
-- **Journaux**, comme dans RTKBase : journal de la **station** (depuis son démarrage), du
+- **Journaux** : journal de la **station** (depuis son démarrage), du
   **service** (`journalctl -u rtkc-station`, y compris avant les redémarrages) et du **noyau**
   (lignes utiles seulement, ou toutes) ; filtre par niveau et par texte, 100 à 5 000 lignes, suivi
   en direct, téléchargement.
@@ -1443,9 +1442,9 @@ le 11/11) ; sur une installation plus ancienne, la page le dit : relancer `insta
 `GET /api/diagnostics/logs?source=station|service|kernel&level=&q=&n=&all=1`,
 `GET /api/diagnostics/logs.txt`, `GET /api/diagnostics/report.txt`.
 
-### Onglet Flux : graphiques et qualité (6/11)
+### Onglet Flux : graphiques et qualité
 
-**Comparaison des récepteurs** (10/11) : dès que la station a plusieurs récepteurs, l'onglet Flux
+**Comparaison des récepteurs** : dès que la station a plusieurs récepteurs, l'onglet Flux
 s'ouvre sur un bloc côte à côte — état du flux et des sorties, satellites par constellation, C/N0
 moyen, sauts de cycle, latence, disponibilité, position et écart de position —, avec des barres
 groupées par constellation et trois courbes superposées (satellites, C/N0, latence). Une couleur par
@@ -1469,9 +1468,9 @@ L'onglet **Flux** montre, chaîne par chaîne :
 
 La page est la même pour toutes les Stations.
 
-### Plusieurs récepteurs : modèles, secours, complément (6/11)
+### Plusieurs récepteurs : modèles, secours, complément
 
-**Récepteur configuré mais débranché** (11/11) : il n'occupe plus d'onglet ni de colonne. L'onglet
+**Récepteur configuré mais débranché** : il n'occupe plus d'onglet ni de colonne. L'onglet
 État le résume en une ligne (« 1 récepteur configuré n'est pas branché : um980 (depuis …) ») avec
 un lien vers Diagnostics et **Retirer la chaîne** (connecté ; la station redémarre). Il est tenu
 hors de la comparaison des récepteurs, des totaux de satellites et de la disponibilité du flux,
@@ -1502,7 +1501,7 @@ récepteur se choisit à la main ; rien n'est attribué automatiquement. Chaque 
 Un **point de montage expérimental** lit le même récepteur pour essayer le complément sans toucher
 aux casters habituels.
 
-### Antenne et liaison au hub depuis la page (6/11)
+### Antenne et liaison au hub depuis la page
 
 - **Antenne** (bouton de chaque chaîne) : type IGS et radôme, numéro de série, hauteur de l'ARP,
   groupe d'antenne, centre de phase L1 (nord, est, haut en mm, pris dans l'ANTEX). Chaque caster
@@ -1516,7 +1515,7 @@ aux casters habituels.
   jeton écrit dans `station.toml` (`[[hub]]`) reste reliée : la page montre son état, ses options
   (télémétrie, mises à jour du récepteur : bouton « Liaison au hub ») et permet de la délier.
 
-### Installer une mise à jour depuis la page (6/11)
+### Installer une mise à jour depuis la page
 
 **Système › Mises à jour › Installer une mise à jour** : **éteint tant que la clé de publication
 n'est pas inscrite** dans `station.toml` (`[station] update_signing_key = "ed25519:…"`, copiée par un
@@ -1546,7 +1545,7 @@ Le script :
   service d'avant (ils vont par paire), et ne change rien si l'ancien programme refuse la
   configuration du moment ; `--config` remet alors aussi le `station.toml` d'avant.
 
-### Interface web du récepteur (6/11)
+### Interface web du récepteur
 
 **Système › Récepteurs › Interface web du récepteur** ouvre (connecté) un relais de la station
 (port 8091) vers la page de configuration du récepteur. Branché en USB, le mosaic-X5 est à
@@ -1554,7 +1553,7 @@ Le script :
 se referme au bout de 30 min. Ce qui se change dans cette page s'applique directement au
 récepteur.
 
-### Contrôle de position de l'antenne par la station (6/11)
+### Contrôle de position de l'antenne par la station
 
 Comme le « Site Monitor » de Leica ou le moteur de mouvement rapide de Trimble Pivot, mais sans
 hub. Il faut d'abord une référence : une base voisine reçue en NTRIP (**Système › Récepteurs ›
@@ -1598,7 +1597,7 @@ refuse un écart différent, de plus de 5 m, ou un contrôle de plus de dix minu
 dont la coordonnée vient du récepteur (pas de `ecef`/`llh` déclaré) doit être corrigée dans le
 récepteur. Détail : `docs/contrat-api/09-controle-position.md`.
 
-### Position de la base : déclarée, origine, ce qu'en dit le hub (11/11)
+### Position de la base : déclarée, origine, ce qu'en dit le hub
 
 **Où la voir.** Onglet État, carte « 2 · Position » : **Voir la position et ce qu'en dit le hub**.
 On y lit la position déclarée (latitude, longitude, hauteur ellipsoïdale et coordonnées
@@ -1628,7 +1627,7 @@ repère au sol : la Station en déduit l'ARP en ajoutant la hauteur. Saisie à l
 position calculée par le hub**. Le repère et l'origine sont gardés dans `station.toml`
 (`[pipeline.station] frame`, `origin`, facultatifs).
 
-### Machine trop juste (11/11)
+### Machine trop juste
 
 La Station dit elle-même, par un **bandeau qui pulse** en haut de l'onglet État (couleur et icône
 seulement si le système demande moins d'animations), quand la machine est trop juste pour ce qu'on
@@ -1641,7 +1640,7 @@ plus : mémoire libre sous 10 % (critique sous 5 %), charge du processeur au-del
 retard des époques au-delà de 2 s, trames perdues par une sortie. Rien de ce qui tourne déjà n'est
 coupé.
 
-### Onglets et sous-onglets (11/11)
+### Onglets et sous-onglets
 
 Six onglets, dans cet ordre — **État · Réglages · Enregistrements · Flux ·
 Diagnostics · Système**. L'onglet Hub disparaît : la liaison au hub (« Relier la station au hub »,
@@ -1672,7 +1671,7 @@ Les anciennes adresses mènent à la nouvelle place : `#hub` → Réglages › S
 Système › Récepteurs, `#reglages/avance` → Réglages › Configuration (ou Station), `#machine` et `#surveillance` → Système › Machine, `#journaux` → Diagnostics ›
 Journaux. Sur l'État, « Ce que votre base a partagé » est replié.
 
-### Relier la station au hub : un seul endroit, un seul bouton (11/11)
+### Relier la station au hub : un seul endroit, un seul bouton
 
 La liaison se fait par récepteur (chaque récepteur suivi est une base du hub, avec son jeton), mais
 il n'y a plus qu'**un seul endroit** : **Réglages › Station › Hub**. **Relier la station au hub** :
@@ -1692,7 +1691,7 @@ bouton « Relier au hub » : une ligne « suivi par le hub » y renvoie.
 
 ### Plusieurs casters et antenne présentée
 
-Comme RTKBase, une chaîne peut alimenter plusieurs casters (sans limite), chacun
+Une chaîne peut alimenter plusieurs casters (sans limite), chacun
 avec son propre filtre de messages et l'antenne qu'il doit voir :
 
 ```toml
@@ -1981,7 +1980,7 @@ Détail : `docs/contrat-api-rover/`.
 
 **Application web du rover** (`/rover`, installable sur l'écran d'accueil) : choix de la base
 (conseillée, `NEAR`, base virtuelle ou une base nommée), corrections par la passerelle WebSocket,
-et récepteur relié comme dans GNSS Master :
+et récepteur relié :
 
 - **USB** par câble OTG sur Android (Chrome, Edge) : u-blox F9P en USB natif et adaptateurs CDC
   (CH343, CH9102), Silicon Labs CP210x, WCH CH340/CH341, FTDI ; les adaptateurs Prolific PL2303 ne

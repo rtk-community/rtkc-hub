@@ -11,7 +11,7 @@
 //   3. lenteur : un filtre ne refait pas la carte ni ne rejoue l'entrée des panneaux (éléments gardés) ;
 //   4. relecture : données inchangées = aucun rendu ; onglet caché = aucune requête ; « mis à jour il y a » ;
 //   5. lisibilité : aucun texte de la page sous 13 px (valeurs : 14 px), contraste 4,5:1 au moins ;
-//   6. zoom : la molette seule zoome la carte (décision du 21/12/2026), Ctrl + molette aussi, jamais la
+//   6. zoom : la molette seule zoome la carte, Ctrl + molette aussi, jamais la
 //      page, sans nouveau rendu ; carte entièrement dézoomée, la molette vers le bas fait défiler la page ;
 //      hors de la carte, la molette fait défiler la page ; boutons « + » et « recadrer » ; les repères
 //      gardent leur taille à l'écran ;
@@ -243,8 +243,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
     ok(vb1 !== vb0 && Number(vb1.split(' ')[2]) < Number(vb0.split(' ')[2]), `zoom : Ctrl + molette zoome la carte (viewBox ${vb0} → ${vb1})`);
     ok(w.length > 0 && w.every(Boolean), 'zoom : Ctrl + molette sur la carte ne zoome pas la page (événement retenu)');
     ok(Math.abs(taille1 - taille0) / taille0 < 0.2, `zoom : les repères gardent leur taille à l'écran (${taille0.toFixed(1)} → ${taille1.toFixed(1)} px)`);
-    // Règle du 21/12/2026 (remplace « la molette seule ne change pas la carte, elle fait défiler la page ») :
-    // la molette seule zoome la carte sous le pointeur, l'événement est retenu, la page ne défile pas.
+    // La molette seule zoome la carte sous le pointeur, l'événement est retenu, la page ne défile pas.
     await p.evaluate(() => { window.__wheel = []; });
     const y1 = await p.evaluate(() => window.scrollY);
     await p.mouse.wheel(0, -300);
@@ -476,7 +475,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
   } catch (e) {
     ok(false, `essai interrompu : ${e.message}`);
   }
-  // ---------------------------------------------------------------- 9. Cartes sobres (retour du propriétaire, 21/12)
+  // ---------------------------------------------------------------- 9. Cartes sobres
   // « l'animation est dérangeante, elle se déplace, la carte est trop petite, on ne peut pas isoler une base
   // pour cliquer » ; « trop chargé » ; fond invisible en sombre sur une région. Faux hub avec trois bases
   // au même endroit (Budapest).

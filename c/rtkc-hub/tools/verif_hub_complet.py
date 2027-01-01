@@ -1193,8 +1193,8 @@ def main():
     pil.rg_bases['tables_fond'] = list(pil.rg_bases['tables_fond']) + TABLES_HORLOGE
     # Écart voulu déclaré (jamais en silence : banc.instantane le dit à chaque passage) : le hub C
     # garde l'heure du dernier rechargement réussi du caster dans `settings`
-    # (« caster:dernier_rechargement », commit c46d74640, réglages du caster, décision du
-    # propriétaire du 16/12/2026 ; docs/hub-c/caster-reglages.md). Donnée propre au C, sans
+    # (« caster:dernier_rechargement », commit c46d74640, réglages du caster ;
+    # docs/hub-c/caster-reglages.md). Donnée propre au C, sans
     # pendant dans le Rust, qu'aucun paramètre de requête ne peut cacher (c'est une ligne de la base).
     voulus = dict(pil.rg_bases.get('ecarts_voulus', {}))
     voulus['settings'] = "key = 'caster:dernier_rechargement'"
