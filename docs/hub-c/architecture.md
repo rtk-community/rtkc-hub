@@ -90,7 +90,7 @@ Le C ne protège pas la mémoire tout seul ; ces règles sont la contrepartie. E
 appliquées dans `c/rtkc-hub/`.
 
 **Règles d'écriture**
-- C23 (décision du 20/11/2026 ; C11 dans le premier plan), compilé avec `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wvla
+- C23 (C11 dans le premier plan), compilé avec `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wvla
   -Wformat=2 -Werror` ; durcissement `-D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie`,
   et `-Wl,-z,relro,-z,now` pour les programmes.
 - Toute entrée est un couple **(pointeur, longueur)** : jamais de chaîne supposée terminée par un
@@ -219,8 +219,8 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | `GET /metrics` par l'HTTPS des Stations, hors du tunnel, avec `HUB_TLS_ADMIN=vpn` | servi sans compte | 403, comme les routes des comptes | plus strict : ce port est ouvert à internet sur un serveur loué ; `make essai-port-stations`. Aucun scénario du banc ne le demande |
 | Connexions du back-office | sans limite | 4 096 en tout, 128 par adresse (IPv6 : par réseau /64), 60 s pour envoyer une requête, places gardées à la machine elle-même ([réglages](../exploitation/securite-par-defaut.md)) ; limite de descripteurs relevée au démarrage, ou nombre de places réduit d'autant | le back-office reste joignable ; `src/places.c`, `admettre` dans `src/server.c`, `make essai-places` |
 | Connexions de l'HTTPS des Stations, hors de la boucle locale et du tunnel | sans limite | de plus, trois quarts des places au plus (le reste est gardé à l'administration et au tunnel) et 15 s pour la première requête | port ouvert à internet sur un serveur loué ; `make essai-port-stations` |
-| Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
-| Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
+| Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3 |
+| Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8 |
 | Lien « mot de passe oublié » sans `HUB_PUBLIC_URL` | l'en-tête `Host` est recopié | adresse reconstruite à partir du nom et du port validés, en minuscules ; autre forme : aucun lien, même réponse | plus strict ; `make essai-lien-mot-de-passe` |
 | `SMTP_URL` avec un mot de passe, serveur non local, sans `tls=` ou avec `tls=opportunistic` | chiffrement selon `tls=` | STARTTLS exigé, sinon rien n'est envoyé ; `tls=none` (refusé par le Rust) demande le clair ; alerte au démarrage ; raison d'un échec TLS au journal | plus strict ; `make essai-smtp-tls`. Les scénarios du banc emploient 127.0.0.1, sans écart |
 | Liens « mot de passe oublié » en cours quand le mot de passe ou l'adresse de courriel du compte change, ou quand le compte est désactivé | gardés jusqu'à 30 minutes (inutilisables pendant la désactivation seulement) | annulés, même si la demande croise un changement d'adresse ou une désactivation | plus strict ; même essai |
@@ -252,7 +252,7 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Calcul PPK interrompu par un arrêt brutal, ou resté ouvert | « running » sans fin, journal du rover jamais effacé | « failed » au démarrage suivant, fichiers effacés 24 h après ; à défaut, « failed » au passage de l'heure 24 h après le dépôt, fichiers effacés aussitôt | tient la durée promise par le contrat des rovers (R9) ; `make essai-ppk-file` |
 | Fichiers des travaux RINEX et PPK d'un compte supprimé | restent sur le disque | effacés avec le compte, y compris ceux d'un travail RINEX en cours, à sa fin ; dossier sans travail en base ramassé à l'heure suivante (plus d'une heure d'âge) | règle « données personnelles » du projet ; `make essai-ppk-file` |
 
-## 8. Corrections apportées pendant l'étape 0 (20/11/2026)
+## 8. Corrections apportées pendant l'étape 0
 
 Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant :
 
@@ -270,7 +270,7 @@ Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant :
   `DateStyle=ISO, MDY`, `extra_float_digits=2`) : sans eux, dates et réels différeraient.
 - **Migrations** : le hub C les applique lui-même comme sqlx (pas seulement la vérification) ;
   prouvé dans les deux sens (`banc.py migrations`).
-- **Norme C23 seule** (décisions du 20/11 : d'abord C17 avec protections C23, puis C23 sans
+- **Norme C23 seule** (d'abord C17 avec protections C23, puis C23 sans
   compatibilité C17, gcc 14 et clang 18) : `src/compat.h`, `make normes` (voir
   [regles-c.md](regles-c.md)).
 - **PR #278** : C23 seul (gcc 14, clang 18) ; POSIX.1-2008 (`_POSIX_C_SOURCE=200809L`) ;

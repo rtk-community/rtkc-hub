@@ -2,8 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Nom du hub affiché en tête de chaque page (interface Vigie), PROPRE AU HUB C : réglage
- * « hub:name » de la table settings, changé par l'administrateur (décision du propriétaire du
- * 15/12/2026 : « nom paramétrable dans le hub » ; page Système › Serveur, « Titre affiché »,
+ * « hub:name » de la table settings, changé par l'administrateur (page Système › Serveur, « Titre affiché »,
  * vide = « RTKC Hub »). Sans réglage : MH_NOM_HUB_DEFAUT.
  *
  * Cœur pur (ni base ni réseau), essayé par tests/test_nom_hub.c et fuzz/fuzz_nom_hub.c : le texte

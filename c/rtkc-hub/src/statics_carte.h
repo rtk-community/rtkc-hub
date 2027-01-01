@@ -1,6 +1,6 @@
 /*
  * Carte de couverture VBS : Apache ECharts (vendor/echarts/) et fonds de carte (geo/), servis par
- * le hub C SEULEMENT (différence voulue avec le hub Rust, décision du 02/12/2026 : aucune fonction
+ * le hub C SEULEMENT (différence voulue avec le hub Rust, aucune fonction
  * nouvelle en Rust ; le hub Rust répond 404 et la page garde l'ancienne carte).
  *
  * Fichiers lus une fois au démarrage, depuis MH_STATIC_DIR, comme les autres fichiers statiques :

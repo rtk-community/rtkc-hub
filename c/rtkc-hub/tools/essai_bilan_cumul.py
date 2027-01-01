@@ -7,8 +7,7 @@ Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1, avec
 L'essai écrit du trafic et des résultats de sondes à des dates connues, puis lance
 `mh-hubctl purge` (même code que la purge horaire de mh-poller, watch_db.c) :
 
-  1. page /bilan éteinte (défaut) : la purge cumule quand même avant d'effacer (décision du
-     16/12/2026 : le cumul annuel est tenu même page éteinte) ; le cumul ne garde que des agrégats
+  1. page /bilan éteinte (défaut) : la purge cumule quand même avant d'effacer (le cumul annuel est tenu même page éteinte) ; le cumul ne garde que des agrégats
      (nombres, dates du mois), jamais un point de montage, un compte ou une adresse ;
   2. page allumée ensuite par l'administrateur (PUT /api/v1/public-pages/settings) : le cumul tenu
      page éteinte est gardé et continué par la purge suivante ; le relevé (POST /api/v1/public-pages/reports/{année}/draft) donne exactement le

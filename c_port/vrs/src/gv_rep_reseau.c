@@ -563,7 +563,7 @@ int rs_juger_point(const rs_etat *e, const ge_net_epoch *ep, const rs_lot *lot, 
 
 /* `ajouter_materiel` : la 1033 de la base d'ancrage (réglage `materiel-ancre`).
  *
- * Écart voulu avec le Rust et vbsd (décision du propriétaire, 16/12/2026) : `composer` retire des
+ * Écart voulu avec le Rust et vbsd : `composer` retire des
  * observations la correction d'antenne de l'ancre (elles sont ramenées à une antenne neutre à
  * l'ARP). Annoncer l'antenne réelle de l'ancre ferait réappliquer cette correction par le rover (double
  * correction). Quand les observations ont été neutralisées (`antenne_neutralisee`), la 1033 annonce donc

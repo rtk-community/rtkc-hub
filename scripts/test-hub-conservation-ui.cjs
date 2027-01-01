@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Système › Serveur › Conservation (routes propres au hub C) : un seul choix recommandé (182 jours),
-// marqué avec sa raison ; le plancher de 30 jours des alertes non résolues (décision du propriétaire
-// du 10/12/2026) est affiché avec sa raison ; le hub Rust (404) renvoie à « Disponible avec le hub C » ;
+// marqué avec sa raison ; le plancher de 30 jours des alertes non résolues
+//  est affiché avec sa raison ; le hub Rust (404) renvoie à « Disponible avec le hub C » ;
 // l'aide du manuel décrit le plancher.
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const root = path.join(__dirname, '..');

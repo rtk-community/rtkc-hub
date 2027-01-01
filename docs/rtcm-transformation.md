@@ -10,8 +10,7 @@ Un récepteur RTK calcule sa position dans le repère des coordonnées de la bas
 directement des coordonnées **RGF93 v2b**, en **Lambert-93** (ou CC42 à CC50) et des
 **altitudes NGF**, il faut d'habitude configurer le carnet de terrain à la main.
 
-La norme RTCM 3 prévoit des messages qui transportent ces réglages dans le flux de corrections,
-comme le font Leica Spider ou Trimble Pivot :
+La norme RTCM 3 prévoit des messages qui transportent ces réglages dans le flux de corrections :
 
 | Message | Contenu | Envoyé |
 | --- | --- | --- |

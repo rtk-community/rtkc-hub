@@ -37,7 +37,7 @@ typedef struct {
     bool interieur;
     size_t n_sat, fermes_min;
     double sigma_iono_m, sigma_nondisp_m, sigma_tropo_m;
-    /* Écart voulu avec le Rust (16/12/2026) : vrai si les observations ont été ramenées à une antenne
+    /* Écart voulu avec le Rust : vrai si les observations ont été ramenées à une antenne
      * neutre (la correction d'antenne de la base d'ancrage, trouvée dans l'ANTEX, est retirée) ; la 1033
      * jointe doit alors annoncer GV_ANTENNE_NULLE (voir rs_ajouter_materiel). */
     bool antenne_neutralisee;

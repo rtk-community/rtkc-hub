@@ -947,7 +947,7 @@ static void une_horloge_libre_qui_tremble_ne_fait_pas_marquer_de_faux_saut(void)
     VERIFIER(avec == 0 && vu_avec); /* corrigé : aucun faux saut, et le vrai reste vu */
 }
 
-/* Demande du propriétaire (08/12/2026) : une seule correction d'horloge au total. La mesure rendue d'une base à
+/* Une seule correction d'horloge au total. La mesure rendue d'une base à
  * horloge libre vaut la mesure brute plus (vitesse − c) × écart, une fois : ni zéro fois, ni deux. Et une mesure déjà
  * ramenée, présentée de nouveau, n'est plus touchée (son écart d'horloge est sous le seuil). */
 static void une_seule_correction_d_horloge_au_total(void)

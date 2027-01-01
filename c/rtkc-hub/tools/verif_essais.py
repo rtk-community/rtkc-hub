@@ -1183,7 +1183,7 @@ def annonce_du_hub(e):
     attendu = f'https://127.0.0.1:{h.port_tls}'
 
     def nom_attendu(n):
-        # Différence voulue (décision du propriétaire du 17/12/2026, tout renommer en rtkc) : le hub C
+        # Différence voulue (tout renommer en rtkc) : le hub C
         # annonce son nom réglable, « RTKC Hub » par défaut et sans sous-titre ; le hub Rust
         # « Hub de RTK Community — <sous-titre> ». `name` est mis de côté dans le relevé comparé et vérifié
         # ici, exactement, pour chaque côté.
