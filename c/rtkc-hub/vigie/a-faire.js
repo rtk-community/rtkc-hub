@@ -581,16 +581,27 @@
         }).join("") + "</ol>", "font-size:13.5px") + "</div>";
   }
 
+  // À 80 %, le risque concerne les nouvelles connexions. Les sessions restent ouvertes.
+  function motifPriorite(x, lg, t) {
+    if (x.formes.length === 1 && x.formes[0].forme === "hub:connexions") {
+      return lg === "en" ?
+        { libelle: "Connection limit", motif: "new connections may be refused if all slots are taken" } :
+        { libelle: "Limite de connexions", motif: "de nouvelles connexions risquent d’être refusées si toutes les places sont prises" };
+    }
+    var c = classeDe(x);
+    return { libelle: t.classes[c], motif: t.classeX[c] };
+  }
+
   function dossier(x, k, d, lg, t, premier) {
     var n = NIVEAUX[x.niveau] || NIVEAUX.info, exp = explication(x, d, lg, t), nom = titreSorte(x, lg);
     var large = x.sorte === "groupe" || x.sorte === "demarrage" || x.sorte === "securite"; // leur titre n'est pas celui d'une sorte
     var faits = x.formes.map(function (f) { return [sorte(f.forme)[rang(lg)], f.n]; }).filter(function (f) { return large || f[0] !== nom; })
       .map(function (f) { return f[0] + (f[1] > 1 ? " (" + nb(f[1], lg) + ")" : ""); }).join(" · ");
-    var suivant = d.dossiers[k + 1], c = classeDe(x);
-    var devant = t.devant[x.devant] + (x.devant === "classe" && suivant ? t.classeX[classeDe(suivant)] + "." : "");
+    var suivant = d.dossiers[k + 1], priorite = motifPriorite(x, lg, t);
+    var devant = t.devant[x.devant] + (x.devant === "classe" && suivant ? motifPriorite(suivant, lg, t).motif + "." : "");
     var ent = '<div style="display:flex;gap:12px;align-items:flex-start"><span style="color:' + n[0] + ';display:flex;padding-top:3px">' + VA.ico(n[2], 20, n[1], 2) +
       '</span><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px;line-height:1.35;overflow-wrap:anywhere">' + VA.esc(titre(x, lg, t)) + "</h3>" +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px;font-size:13px;color:var(--mut)"><span class="etq">' + t.classes[c] + "</span><span>" +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px;font-size:13px;color:var(--mut)"><span class="etq">' + priorite.libelle + "</span><span>" +
       t.niveaux[x.niveau] + " · " + t.depuis + " " + duree(x.depuis_s, lg) + (x.n_bases > 1 && x.sorte !== "groupe" ? " · " + t.bases(nb(x.n_bases, lg)) : "") + "</span></div></div></div>";
     var p = function (s, c2) { return '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere;color:var(--' + (c2 || "ink2") + ')">' + s + "</p>"; };
     var cle = x.sorte === "inconnue" && x.alertes[0] && x.alertes[0].cle ? x.alertes[0].cle : "";
@@ -599,7 +610,7 @@
     return '<article id="af-dossier-' + identite(x, lg) + '" class="af-dossier" data-dossier="' + k + '" style="padding:18px 0;border-top:1px solid var(--line)">' + ent +
       (noms ? p(noms, "ink") : "") + (cle ? p(t.cle + citer(cle, lg), "ink") : "") + cause(x.cause, lg) + p("<b>" + t.geste + "</b> " + geste(x, d, lg), "ink") +
       (exp ? p(exp) : "") + (faits ? p((large ? "" : t.aussi) + faits, "mut") : "") +
-      p("<b>" + (k === 0 && !x.vu ? t.premier : t.ici) + "</b> " + t.classeX[c] + ". " + devant) + liens(x, d, lg, t) +
+      p("<b>" + (k === 0 && !x.vu ? t.premier : t.ici) + "</b> " + priorite.motif + ". " + devant) + liens(x, d, lg, t) +
       Vigie.volet("<summary>" + t.voirAlertes(nb(x.alertes.length, lg), nb(x.n_alertes, lg)) + "</summary>", '<ul style="list-style:none;margin:0;padding:0">' +
         x.alertes.map(function (a) { return ligneAlerte(a, lg, t); }).join("") + "</ul>" + (lg === "en" && x.sorte !== "securite" ? VA.note(t.messagesFr) : ""), "font-size:13.5px") +
       chronologie(x, d, lg) + vu(x, k, d, lg, t) + (premier ? vuRegle(d, t) : "") + "</article>";

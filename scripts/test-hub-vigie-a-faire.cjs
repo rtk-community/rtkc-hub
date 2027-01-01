@@ -407,6 +407,10 @@ function hubNeuf(cas, role) {
       ok((await d.innerText()).includes(langue === 'fr' ? 'Peu de places de connexion' : 'Few connection slots'),
         langue + ' : alerte sur les places');
       ok((await d.innerText()).includes('HUB_MAX_CONNECTIONS'), langue + ' : réglage nommé dans le conseil');
+      eq(await d.locator('.etq').first().textContent(), langue === 'fr' ? 'Limite de connexions' : 'Connection limit',
+        langue + ' : nature de la limite');
+      ok((await d.innerText()).includes(langue === 'fr' ? 'connexions risquent d’être refusées' : 'new connections may be refused') &&
+        !/perdre des données|lose data/.test(await d.innerText()), langue + ' : aucune perte de données annoncée');
       eq(await d.locator('.af-liens a[href="serveur.html"]').count(), 1, langue + ' : accès au serveur');
       await s.fermer();
     }
