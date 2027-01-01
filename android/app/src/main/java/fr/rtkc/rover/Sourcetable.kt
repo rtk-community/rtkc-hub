@@ -8,7 +8,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Table des sources d'un caster : choix du point de montage (comme dans GNSS Master). */
+/** Table des sources d'un caster pour choisir le point de montage. */
 object Sourcetable {
     data class Entry(
         val mountpoint: String,
@@ -17,6 +17,7 @@ object Sourcetable {
         val lat: Double?,
         val lon: Double?,
         val km: Double? = null,
+        val exigeGga: Boolean = false,
     ) {
         val label: String
             get() = buildString {
@@ -24,6 +25,7 @@ object Sourcetable {
                 if (identifier.isNotEmpty() && identifier != mountpoint) append(" — ").append(identifier)
                 if (km != null) append(" — %.1f km".format(km))
                 if (format.isNotEmpty()) append(" (").append(format).append(')')
+                if (exigeGga) append(" · GGA requis")
             }
     }
 
@@ -59,7 +61,8 @@ object Sourcetable {
             if (f.size < 11 || f[1].isEmpty()) {
                 null
             } else {
-                Entry(f[1], f[2], f[3], f[9].toDoubleOrNull(), f[10].toDoubleOrNull())
+                Entry(f[1], f[2], f[3], f[9].toDoubleOrNull(), f[10].toDoubleOrNull(),
+                    exigeGga = f.getOrNull(11) == "1" || ClientNtrip.exigeGga(f[1]))
             }
         }
         .toList()
@@ -72,9 +75,9 @@ object Sourcetable {
                 e
             }
         }
-        val virtual = setOf("NEAR", "VBS", "NEAREST")
         return withKm.sortedWith(
-            compareBy<Entry>({ if (it.mountpoint.uppercase() in virtual) 0 else 1 }, { it.km ?: Double.MAX_VALUE }, { it.mountpoint }),
+            compareBy<Entry>({ if (ClientNtrip.exigeGga(it.mountpoint)) 0 else 1 },
+                { it.km ?: Double.MAX_VALUE }, { it.mountpoint }),
         )
     }
 

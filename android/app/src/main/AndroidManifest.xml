@@ -60,6 +60,11 @@
             android:exported="false"
             android:label="Relevé et carte" />
 
+        <activity
+            android:name=".ParcellesActivity"
+            android:exported="false"
+            android:label="Parcelles" />
+
         <service
             android:name=".RoverService"
             android:exported="false"

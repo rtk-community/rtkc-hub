@@ -48,6 +48,15 @@ class Prefs(ctx: Context) {
     private fun str(k: String, def: String) = p.getString(k, def) ?: def
     private fun put(k: String, v: String) = p.edit().putString(k, v).apply()
 
+    init {
+        synchronized(p) {
+            ClientNtrip.profilInitial(p.all.isEmpty(), secrets.all.isEmpty())?.let {
+                p.edit().putString("casters", JSONArray().put(it.toJson()).toString())
+                    .putString("caster", it.id).apply()
+            }
+        }
+    }
+
     /** "usb", "bt", "ble" ou "tcp". */
     var linkKind: String
         get() = str("link_kind", "usb")
@@ -96,7 +105,7 @@ class Prefs(ctx: Context) {
         get() = p.getInt("nmea_port", 10110)
         set(v) = p.edit().putInt("nmea_port", v).apply()
 
-    /** Serveur NMEA ouvert au réseau local (QGIS d'un ordinateur voisin) plutôt qu'au seul téléphone. */
+    /** Serveur NMEA accessible sur le réseau local. */
     var nmeaLan: Boolean
         get() = p.getBoolean("nmea_lan", false)
         set(v) = p.edit().putBoolean("nmea_lan", v).apply()
@@ -160,6 +169,16 @@ class Prefs(ctx: Context) {
     fun casters(): List<Caster> {
         val a = JSONArray(str("casters", "[]"))
         return (0 until a.length()).map { Caster.fromJson(a.getJSONObject(it)) }
+    }
+
+    fun casterSelectionne(): Caster? = casters().firstOrNull { it.id == selectedCaster }
+
+    fun choisirCentipede() {
+        val list = casters()
+        val profil = list.firstOrNull(ClientNtrip::estProfilStandard) ?: ClientNtrip.centipede.let {
+            if (list.any { c -> c.id == it.id }) it.copy(id = UUID.randomUUID().toString()) else it
+        }.also { saveCaster(it, null) }
+        selectedCaster = profil.id
     }
 
     fun saveCaster(c: Caster, password: String?) {
@@ -234,14 +253,11 @@ class Prefs(ctx: Context) {
      * Configuration du cœur (`rover.toml` en JSON) et fichiers de mot de passe écrits dans [dir]
      * (stockage privé), que le service efface dès que le cœur les a lus.
      */
-    fun coreConfig(dir: File): Pair<String, List<File>> {
+    fun coreConfig(dir: File, caster: Caster?): Pair<String, List<File>> {
         val o = JSONObject()
         val written = ArrayList<File>()
-        val c = casters().firstOrNull { it.id == selectedCaster }
-        if (c != null) {
-            val n = JSONObject()
-                .put("host", c.host).put("port", c.port).put("mountpoint", c.mountpoint)
-                .put("version", c.version).put("send_gga", c.sendGga).put("tls", c.tls)
+        caster?.let { c ->
+            val n = ClientNtrip.configuration(c)
             if (c.user.isNotEmpty()) {
                 n.put("user", c.user).put("password_file", secretFile(dir, "ntrip.secret", c.id, written))
             }

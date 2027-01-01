@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,5 +38,39 @@ class TraceEnCoursTest {
         trace.clear()
         assertEquals(0, trace.size)
         assertTrue(trace.positions().isEmpty())
+    }
+
+    @Test
+    fun terminerUtiliseSeulementLesSommetsValides() {
+        val trace = TraceEnCours()
+        fun mesure(lon: Double) = JSONObject().put("lat", 46.5).put("lon", lon)
+        val mesures = JSONArray().put(mesure(3.0))
+        trace.ajouter(mesures, mesure(3.0))
+        assertNull(trace.mesuresFinales("ligne"))
+
+        trace.ajouter(JSONArray().put(mesure(3.1)), mesure(3.1))
+        mesures.put(mesure(3.2))
+        val ligne = requireNotNull(trace.mesuresFinales("ligne"))
+        assertEquals(2, ligne.length())
+        assertEquals(1, ligne.getJSONArray(0).length())
+        assertNull(trace.mesuresFinales("surface"))
+    }
+
+    @Test
+    fun retirerUnSommetIntermediaireConserveOrdreEtObservations() {
+        val trace = TraceEnCours()
+        for (i in 0..3) {
+            val position = JSONObject().put("lat", 46.5).put("lon", 3.0 + i)
+            trace.ajouter(JSONArray().put(position), position)
+        }
+        assertFalse(trace.retirer(-1))
+        assertFalse(trace.retirer(4))
+        assertTrue(trace.retirer(1))
+        val conserves = listOf(3.0, 5.0, 6.0)
+        assertEquals(conserves, trace.positions().map { it[1] })
+        val mesures = requireNotNull(trace.mesuresFinales("surface"))
+        assertEquals(conserves, (0 until mesures.length()).map {
+            mesures.getJSONArray(it).getJSONObject(0).getDouble("lon")
+        })
     }
 }

@@ -43,7 +43,7 @@ import kotlin.math.hypot
  * surfaces avec attributs, enregistrées dans un GeoPackage ; mesure d'un point moyenné selon des
  * règles dites (un refus est expliqué) ; implantation d'un point.
  *
- * Tout le calcul (géodésie, moyenne, contrôle, GeoPackage, guidage) est fait par le cœur Rust
+ * Tout le calcul (géodésie, moyenne, contrôle, GeoPackage, guidage) est fait par le cœur natif
  * (`Releve.call`) ; cet écran lit la position du service une fois par seconde.
  */
 class ReleveActivity : Activity() {
@@ -58,7 +58,8 @@ class ReleveActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var actions: LinearLayout
     private lateinit var fondBtn: Button
-    private lateinit var cadBtn: Button
+    private val reglagesCarte by lazy { getSharedPreferences("carte_releve", MODE_PRIVATE) }
+    private fun cleMasques() = "masques_${prefs.projetActif}"
     private var versionFond = 0
     private val ui = Handler(Looper.getMainLooper())
 
@@ -100,6 +101,7 @@ class ReleveActivity : Activity() {
         Crash.install(this)
         prefs = Prefs(this)
         title = "Relevé et carte"
+        actionBar?.hide()
         if (prefs.projetActif != Projets.INITIAL && !Releve.projectFile(this).isFile) {
             toast("Projet indisponible. Retour au projet initial.")
             prefs.projetActif = Projets.INITIAL
@@ -157,7 +159,32 @@ class ReleveActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private val disposition by lazy {
+        val c = resources.configuration
+        DispositionTerrain(c.screenWidthDp, c.screenHeightDp, c.fontScale)
+    }
+
+    private fun defilable(contenu: View, maximum: Int? = null) = object : ScrollView(this) {
+        init { addView(contenu) }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limite = if (maximum == null) heightMeasureSpec else MeasureSpec.makeMeasureSpec(
+                minOf(dp(maximum), MeasureSpec.getSize(heightMeasureSpec)), MeasureSpec.AT_MOST,
+            )
+            super.onMeasure(widthMeasureSpec, limite)
+        }
+    }
+
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+        minWidth = dp(48)
+        minimumWidth = dp(48)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        setTextColor(android.content.res.ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(Color.rgb(85, 100, 96), Color.rgb(19, 65, 54)),
+        ))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(231, 242, 238))
         text = label
         isAllCaps = false
         setOnClickListener { onClick() }
@@ -224,11 +251,19 @@ class ReleveActivity : Activity() {
 
     private fun buildUi(): View {
         status = TextView(this).apply {
-            textSize = 18f
+            textSize = 15f
+            maxWidth = dp(disposition.largeurEtat)
+            elevation = dp(3).toFloat()
+            minimumHeight = dp(48)
+            isFocusable = true
+            setOnClickListener {
+                if (cadence != null && measuring && mode == Mode.SOMMETS) pauseAuto("Diagnostic")
+                AssistantTerrain(this@ReleveActivity).ouvrir()
+            }
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(2))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         coords = TextView(this).apply {
             textSize = 13f
@@ -239,40 +274,50 @@ class ReleveActivity : Activity() {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(button("Projet · ${prefs.projetActif} ▾") { choisirProjet() }.apply {
+                contentDescription = "Changer de projet. Projet actif ${prefs.projetActif}"
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
-            addView(status)
             addView(coords)
         }
         map = TileMap(this).apply {
-            base = TileMap.Source.entries.firstOrNull { it.name.equals(prefs.releveFond, true) && it != TileMap.Source.CADASTRE }
-                ?: TileMap.Source.PLAN
             horsLigne = prefs.releveFond == MbTiles.SOURCE
+            val choix = if (horsLigne) reglagesCarte.getString("fond_en_ligne", null) else prefs.releveFond
+            base = TileMap.Source.fonds.firstOrNull { it.name.equals(choix, true) } ?: TileMap.Source.PLAN
             cadastre = prefs.releveCadastre
+            val choisis = reglagesCarte.getStringSet("reseaux", emptySet()).orEmpty()
+            reseaux = ReseauCarte.entries.filterTo(mutableSetOf()) { it.name in choisis }
+            couchesMasquees = reglagesCarte.getStringSet(cleMasques(), emptySet()).orEmpty()
             onLongPress = { la, lo -> askStakeoutAt(la, lo) }
             onSelection = { afficherSelectionCarte(it) }
         }
         fondBtn = button(if (map.horsLigne) "Fond hors ligne" else map.base.label) { choisirFond() }
-        cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
-        cadBtn.isEnabled = !map.horsLigne
-        cadBtn.setOnClickListener {
-            map.cadastre = !map.cadastre
-            prefs.releveCadastre = map.cadastre
-            cadBtn.text = if (map.cadastre) "Cadastre ✓" else "Cadastre"
-        }
         val tools = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(button("◎ Suivre") { map.follow() })
-            addView(fondBtn)
-            addView(cadBtn)
+            addView(button("Suivre") { map.follow() }.apply { contentDescription = "Recentrer et suivre le rover" })
+            if (disposition.outilsCompacts) {
+                addView(button("Carte…") {
+                    AlertDialog.Builder(this@ReleveActivity)
+                        .setTitle("Affichage de la carte")
+                        .setItems(arrayOf("Fond · ${fondBtn.text}", "Couches visibles…")) { _, i ->
+                            if (i == 1) choisirCouches()
+                            else if (fondBtn.isEnabled) fondBtn.performClick()
+                            else toast("Chargement en cours")
+                        }.show()
+                })
+            } else {
+                addView(fondBtn)
+                addView(button("Couches") { choisirCouches() })
+            }
         }
         val mapBox = FrameLayout(this).apply {
             addView(map)
-            addView(
-                tools,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END),
-            )
+            addView(defilable(status, maxOf(60, disposition.hauteur / 5)), FrameLayout.LayoutParams(
+                -2, -2, Gravity.START or Gravity.TOP,
+            ).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+            addView(defilable(tools), FrameLayout.LayoutParams(
+                dp(disposition.largeurOutils), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END,
+            ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
         }
         layerSpin = Spinner(this)
         layerSpin.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -283,38 +328,55 @@ class ReleveActivity : Activity() {
 
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
-        nouvelleCouche = button("Nouvelle") { createLayerDialog() }
+        nouvelleCouche = button("+") { createLayerDialog() }.apply {
+            contentDescription = "Créer une couche"
+            textSize = 21f
+        }
+        layerSpin.minimumHeight = dp(48)
         val layerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layerSpin.contentDescription = "Couche active"
+            if (!disposition.empiler) addView(layerSpin, LinearLayout.LayoutParams(0, -2, 1f))
             addView(button("Objets") { consulterCouche() }.apply {
                 contentDescription = "Consulter les objets de la couche active"
-                minimumWidth = 0
-                minWidth = 0
-            })
-            addView(layerSpin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(if (disposition.empiler) 0 else -2, -2, if (disposition.empiler) 1f else 0f))
             addView(nouvelleCouche)
-            addView(button("⋯") { moreMenu() })
+            addView(button("⋯") { moreMenu() }.apply { contentDescription = "Autres actions du relevé" })
         }
         info = TextView(this).apply {
             textSize = 15f
-            setPadding(0, dp(4), 0, dp(4))
+            setTextColor(Color.rgb(30, 55, 50))
+            setPadding(dp(4), dp(6), dp(4), dp(8))
         }
-        actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions = LinearLayout(this).apply {
+            orientation = if (disposition.empiler) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(8))
+            setPadding(dp(8), dp(4), dp(8), dp(6))
             setBackgroundColor(Color.WHITE)
+            if (disposition.empiler) addView(layerSpin)
             addView(layerRow)
             addView(info)
             addView(actions)
         }
         val screen = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(head)
-            addView(mapBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(panel)
+            setBackgroundColor(Color.WHITE)
+            if (disposition.lateral) {
+                orientation = LinearLayout.HORIZONTAL
+                addView(mapBox, LinearLayout.LayoutParams(0, -1, 1f))
+                val outils = LinearLayout(this@ReleveActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(head)
+                    addView(panel)
+                }
+                addView(defilable(outils), LinearLayout.LayoutParams(dp(disposition.panneau), -1))
+            } else {
+                orientation = LinearLayout.VERTICAL
+                addView(defilable(head, disposition.enteteMax))
+                addView(mapBox, LinearLayout.LayoutParams(-1, 0, 1f))
+                addView(defilable(panel, disposition.commandesMax))
+            }
         }
         if (Build.VERSION.SDK_INT >= 35) {
             screen.setOnApplyWindowInsetsListener { v, insets ->
@@ -330,8 +392,8 @@ class ReleveActivity : Activity() {
     private fun fichierFond() = java.io.File(filesDir, "fond.mbtiles")
 
     private fun choisirFond() {
-        val sources = listOf(TileMap.Source.PLAN, TileMap.Source.ORTHO, TileMap.Source.OSM)
-        val options = sources.map { it.label }.toMutableList()
+        val sources = TileMap.Source.fonds
+        val options = sources.map { if (!map.horsLigne && map.base == it) "${it.label} ✓" else it.label }.toMutableList()
         val actions = sources.map<TileMap.Source, () -> Unit> { source -> { utiliserFondEnLigne(source) } }.toMutableList()
         val local = map.fondLocal
         if (fichierFond().isFile) {
@@ -356,13 +418,52 @@ class ReleveActivity : Activity() {
             .show()
     }
 
+    private fun choisirCouches() {
+        val horsLigne = map.horsLigne
+        val reseaux = if (horsLigne) emptyList() else ReseauCarte.entries
+        val couches = layers.map {
+            val nom = it.getString("nom")
+            val titre = if (it.isNull("titre")) nom else it.optString("titre", nom)
+            nom to titre.ifBlank { nom }
+        }
+        val externes = if (horsLigne) emptyList() else listOf("Cadastre") + reseaux.map { it.label }
+        val noms = externes + couches.map { it.second }
+        if (noms.isEmpty()) return toast("Aucune couche de relevé dans ce projet.")
+        val visibles = BooleanArray(noms.size)
+        if (!horsLigne) {
+            visibles[0] = map.cadastre
+            reseaux.forEachIndexed { index, reseau -> visibles[index + 1] = reseau in map.reseaux }
+        }
+        couches.forEachIndexed { index, couche -> visibles[externes.size + index] = couche.first !in map.couchesMasquees }
+        val cle = cleMasques()
+        AlertDialog.Builder(this)
+            .setTitle(if (horsLigne) "Couches visibles hors ligne" else "Couches visibles")
+            .setMultiChoiceItems(noms.toTypedArray(), visibles) { _, i, visible -> visibles[i] = visible }
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Appliquer") { _, _ ->
+                if (cle != cleMasques()) return@setPositiveButton
+                val edition = reglagesCarte.edit()
+                if (!horsLigne) {
+                    map.cadastre = visibles[0]
+                    prefs.releveCadastre = map.cadastre
+                    map.reseaux = reseaux.filterIndexed { i, _ -> visibles[i + 1] }.toSet()
+                    edition.putStringSet("reseaux", map.reseaux.mapTo(HashSet()) { it.name })
+                }
+                map.couchesMasquees = couches.mapIndexedNotNull { i, couche ->
+                    couche.first.takeUnless { visibles[externes.size + i] }
+                }.toSet()
+                edition.putStringSet(cle, map.couchesMasquees).apply()
+            }
+            .show()
+    }
+
     private fun utiliserFondEnLigne(source: TileMap.Source) {
         libererFond()
         map.base = source
         map.horsLigne = false
         prefs.releveFond = source.name
+        reglagesCarte.edit().putString("fond_en_ligne", source.name).apply()
         fondBtn.text = source.label
-        cadBtn.isEnabled = true
     }
 
     private fun libererFond() {
@@ -393,7 +494,7 @@ class ReleveActivity : Activity() {
                     val input = resolver.openInputStream(uri) ?: error("fichier illisible")
                     input.use { MbTiles.importer(it, fichier) }
                 }
-                MbTiles.ouvrir(fichier).also { prefs.releveFond = MbTiles.SOURCE }
+                MbTiles.ouvrir(fichier)
             }
             ui.post {
                 if (isDestroyed || isFinishing || version != versionFond) {
@@ -403,9 +504,10 @@ class ReleveActivity : Activity() {
                 fondBtn.isEnabled = true
                 resultat.onSuccess { fond ->
                     libererFond()
+                    reglagesCarte.edit().putString("fond_en_ligne", map.base.name).apply()
+                    prefs.releveFond = MbTiles.SOURCE
                     map.horsLigne = true
                     map.montrerFondLocal(fond)
-                    cadBtn.isEnabled = false
                 }.onFailure { toast("fond MBTiles indisponible. ${it.message.orEmpty()}") }
                 fondBtn.text = if (map.horsLigne) "Fond hors ligne" else map.base.label
             }
@@ -419,9 +521,9 @@ class ReleveActivity : Activity() {
     }
 
     private fun color(q: String, ok: Boolean): Int = when {
-        !ok -> Color.rgb(110, 116, 113)
-        q == "fixed" -> Color.rgb(30, 122, 60)
-        q == "float" -> Color.rgb(176, 112, 0)
+        !ok -> Color.rgb(70, 86, 90)
+        q == "fixed" -> Color.rgb(31, 111, 92)
+        q == "float" -> Color.rgb(134, 80, 0)
         q == "dgnss" || q == "autonomous" -> Color.rgb(40, 94, 155)
         else -> Color.rgb(163, 39, 31)
     }
@@ -488,19 +590,22 @@ class ReleveActivity : Activity() {
         val ok = s.running && fix != null && fix.optBoolean("valid") && !stale
         val q = fix?.optString("quality") ?: ""
         status.text = when {
-            !s.running -> "Rover arrêté : le démarrer depuis l'écran principal"
+            !s.running -> "Rover arrêté"
+            !ok && stale && fix != null -> "Position périmée"
             !ok -> "Pas de position"
-            else -> Quality.label(q) + (fix?.let { sigmaText(it) } ?: "")
+            else -> Quality.label(q) + sigmaText(fix)
         }
+        status.append("\nOSNMA · " + StatutGalileo.texte(s.status.takeIf { s.running }) + "  ›")
+        status.contentDescription = "${status.text}. Ouvrir le diagnostic GNSS et Hub"
         val fr = p?.optJSONObject("fr")
         coords.text = if (ok) Releve.frLine(fr) else s.link
-        status.background = GradientDrawable().apply { setColor(color(q, ok)) }
+        status.background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(color(q, ok)) }
         coords.setBackgroundColor(color(q, ok))
-        if (ok && fix != null) {
+        if (ok) {
             val acc = if (!fix.isNull("sigma_lat_m") && !fix.isNull("sigma_lon_m")) {
                 hypot(fix.getDouble("sigma_lat_m"), fix.getDouble("sigma_lon_m"))
             } else {
-                when (q) { "fixed" -> 0.02; "float" -> 0.3; else -> 3.0 }
+                0.0
             }
             map.setPosition(fix.getDouble("lat"), fix.getDouble("lon"), acc, color(q, true))
         } else {
@@ -666,15 +771,27 @@ class ReleveActivity : Activity() {
         // Les époques et les sommets appartiennent à la couche choisie au départ.
         val libre = mode != Mode.POINT && mode != Mode.SOMMETS
         layerSpin.isEnabled = libre
+        layerSpin.contentDescription = currentLayer()?.let {
+            "Couche active · " + (it.optString("titre").takeUnless { titre -> it.isNull("titre") || titre.isBlank() } ?: it.optString("nom"))
+        } ?: "Aucune couche"
         nouvelleCouche.isEnabled = libre
         actions.removeAllViews()
         info.textSize = 15f
         val l = currentLayer()
-        fun add(b: Button) = actions.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fun add(b: Button) {
+            if (actions.childCount == 0) {
+                b.setTextColor(Color.WHITE)
+                b.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(31, 111, 92))
+                b.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val params = if (disposition.empiler) LinearLayout.LayoutParams(-1, -2)
+                else LinearLayout.LayoutParams(0, -2, 1f)
+            actions.addView(b, params)
+        }
         when (mode) {
             Mode.IDLE -> {
                 if (l == null) {
-                    info.text = "Créez une couche (« Nouvelle ») pour relever des points, des lignes ou des surfaces. " +
+                    info.text = "Créez une couche avec « + » pour relever des points, des lignes ou des surfaces. " +
                         "Appui long sur la carte : implanter un point."
                 } else {
                     info.text = "Règles : ${Releve.rulesText(prefs)} ; hauteur d'instrument ${Releve.fmt(prefs.instrumentHeight, 3)} m"
@@ -689,7 +806,7 @@ class ReleveActivity : Activity() {
                     when (l.optString("geometrie")) {
                         "point" -> add(button("Mesurer un point") { startMeasure(Mode.POINT) })
                         else -> {
-                            add(button("Manuel") { vertices.clear(); startMeasure(Mode.SOMMETS) })
+                            add(button("À la canne") { vertices.clear(); startMeasure(Mode.SOMMETS) })
                             add(button("Auto…") { choisirCadence() })
                         }
                     }
@@ -705,23 +822,25 @@ class ReleveActivity : Activity() {
                     add(button("Pause") { pauseAuto("Mesure interrompue") })
                     return
                 }
-                if (measuring) {
-                    add(button("Valider le sommet") { validateVertex() })
-                } else {
-                    add(button("Sommet ${vertices.size + 1}…") {
-                        AlertDialog.Builder(this).setTitle("Mode de mesure")
-                            .setItems(arrayOf("Manuel", "Automatique…")) { _, i ->
-                                if (i == 0) {
-                                    cadence = null
-                                    startMeasure(Mode.SOMMETS)
-                                } else choisirCadence()
-                            }.show()
+                when {
+                    measuring -> add(button("+ Sommet") { validateVertex() }.apply {
+                        contentDescription = "Valider le sommet ${vertices.size + 1}"
+                    })
+                    cadence != null -> add(button("Reprendre auto") { startMeasure(Mode.SOMMETS) })
+                    else -> add(button("Mesurer") { startMeasure(Mode.SOMMETS) }.apply {
+                        contentDescription = "Mesurer le sommet ${vertices.size + 1}"
                     })
                 }
-                if (!measuring && l != null && vertices.complet(l.getString("geometrie"))) {
+                if (l != null && vertices.complet(l.getString("geometrie"))) {
                     add(button("Terminer") { finishShape() })
                 }
-                add(button("Annuler") { annulerTrace() })
+                if (vertices.size > 0) {
+                    actions.addView(button("−") { retirerSommet(vertices.size - 1) }.apply {
+                        setPadding(0, 0, 0, 0)
+                        contentDescription = "Retirer le dernier sommet"
+                    }, LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                add(button("Tracé…") { annulerTrace() })
             }
             Mode.IMPLANTATION -> add(button("Arrêter l'implantation") { stopAll() })
         }
@@ -791,27 +910,57 @@ class ReleveActivity : Activity() {
     }
 
     private fun annulerTrace() {
-        if (vertices.size == 0) return stopAll()
-        val choix = if (measuring) "Annuler la mesure en cours" else "Retirer le sommet ${vertices.size}"
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (measuring) actions += "Annuler la mesure en cours" to {
+            preparerSommetSuivant()
+            renderActions()
+        }
+        if (vertices.size > 1) actions += "Choisir un sommet à retirer…" to ::choisirSommetARetirer
+        if (!measuring && cadence != null) actions += "Passer à la canne" to {
+            cadence = null
+            preparerSommetSuivant()
+            renderActions()
+        }
+        if (!measuring && cadence == null) actions += "Configurer les sommets automatiques…" to ::choisirCadence
+        actions += "Abandonner le tracé…" to {
+            AlertDialog.Builder(this)
+                .setTitle("Abandonner tout le tracé ?")
+                .setNegativeButton("Garder", null)
+                .setPositiveButton("Abandonner") { _, _ -> stopAll() }
+                .show()
+        }
         AlertDialog.Builder(this)
-            .setTitle("Modifier le tracé")
-            .setItems(arrayOf(choix, "Abandonner tout le tracé")) { _, action ->
-                if (action == 1) {
-                    stopAll()
-                } else {
-                    if (measuring) {
-                        measuring = false
-                    } else {
-                        vertices.retirerDernier()
-                        sauvegarder()
-                        map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
-                    }
-                    info.text = "${vertices.size} sommet(s) validé(s)"
-                    renderActions()
-                }
-            }
+            .setTitle("Tracé en cours")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
             .setNegativeButton("Retour", null)
             .show()
+    }
+
+    private fun choisirSommetARetirer() {
+        val libelles = vertices.positions().mapIndexed { i, p ->
+            "Sommet ${i + 1} · ${Releve.fmt(p[0], 6)}° · ${Releve.fmt(p[1], 6)}°"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Retirer quel sommet ?")
+            .setItems(libelles.toTypedArray()) { _, i -> retirerSommet(i) }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun retirerSommet(index: Int) {
+        if (!vertices.retirer(index)) return
+        preparerSommetSuivant()
+        sauvegarder()
+        map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
+        renderActions()
+    }
+
+    private fun preparerSommetSuivant() {
+        measuring = false
+        epochs = JSONArray()
+        lastPreview = null
+        cadence?.reprendre()
+        info.text = "${vertices.size} sommet(s) validé(s) · Placez-vous au sommet suivant."
     }
 
     private fun startMeasure(m: Mode) {
@@ -825,7 +974,10 @@ class ReleveActivity : Activity() {
         pointRepris = false
         mode = m
         epochs = JSONArray()
-        lastUpdated = -1L
+        // Une nouvelle occupation commence avec une époque qui suit l'appui sur Mesurer.
+        lastUpdated = if (m == Mode.SOMMETS)
+            RoverService.snapshot.position?.optJSONObject("fix")?.optLong("updated_ms", -1L) ?: -1L
+        else -1L
         lastPreview = null
         measuring = true
         info.text = "Mesure en cours…"
@@ -872,6 +1024,15 @@ class ReleveActivity : Activity() {
     }
 
     private fun validateVertex() {
+        if (!measuring || cadence != null) return
+        val s = RoverService.snapshot
+        val p = s.position
+        if (!s.running || p?.optBoolean("stale", true) != false || p.optJSONObject("fix")?.optBoolean("valid") != true) {
+            return toast("Attendez une position récente pour valider le sommet.")
+        }
+        if (!conditions.memeBase(base(p))) {
+            return toast("Base différente. Revenez à la base du tracé ou terminez le relevé.")
+        }
         if (epochs.length() == 0) {
             toast("aucune époque pour ce sommet")
             return
@@ -884,7 +1045,7 @@ class ReleveActivity : Activity() {
             vertices.ajouter(epochs, m)
             sauvegarder()
             map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
-            info.text = "${vertices.size} sommet(s) validé(s)"
+            preparerSommetSuivant()
             renderActions()
         }
         if (refus != null && refus.length() > 0) {
@@ -903,8 +1064,11 @@ class ReleveActivity : Activity() {
 
     private fun finishShape() {
         val l = currentLayer() ?: return
-        val all = vertices.mesures()
-        ouvrirAttributs(l, all)
+        val mesures = vertices.mesuresFinales(l.getString("geometrie"))
+            ?: return toast("Validez d'abord les sommets nécessaires.")
+        preparerSommetSuivant()
+        renderActions()
+        ouvrirAttributs(l, mesures)
     }
 
     private fun ouvrirAttributs(l: JSONObject, sommets: JSONArray) {
@@ -1056,17 +1220,32 @@ class ReleveActivity : Activity() {
     // ------------------------------------------------------------------ couches
 
     private fun createLayerDialog() {
+        val modeles = ModeleCouche.entries
+        val titres = listOf("Couche personnalisée") + modeles.map {
+            "${it.titre} · ${Releve.geometryLabel(it.geometrie)}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle couche")
+            .setItems(titres.toTypedArray()) { _, i -> configurerCouche(modeles.getOrNull(i - 1)) }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun configurerCouche(modele: ModeleCouche?) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
-        val title = EditText(this).apply { hint = "Titre (ex. Regards d'assainissement)" }
+        val title = EditText(this).apply {
+            hint = "Titre de la couche"
+            setText(modele?.titre.orEmpty())
+        }
         val geom = RadioGroup(this).apply { orientation = LinearLayout.HORIZONTAL }
         val kinds = listOf("point" to "Points", "ligne" to "Lignes", "surface" to "Surfaces")
         for ((i, k) in kinds.withIndex()) {
             geom.addView(RadioButton(this).apply { id = 1000 + i; text = k.second })
         }
-        geom.check(1000)
+        geom.check(1000 + kinds.indexOfFirst { it.first == modele?.geometrie }.coerceAtLeast(0))
         box.addView(title)
         box.addView(geom)
         box.addView(TextView(this).apply { text = "Champs"; setPadding(0, dp(10), 0, 0); setTypeface(typeface, Typeface.BOLD) })
@@ -1074,8 +1253,8 @@ class ReleveActivity : Activity() {
         val rows = ArrayList<FieldRow>()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(list)
-        fun addRow() {
-            val r = FieldRow(EditText(this).apply { hint = "nom du champ" }, Spinner(this), EditText(this).apply {
+        fun addRow(nom: String = "") {
+            val r = FieldRow(EditText(this).apply { hint = "nom du champ"; setText(nom) }, Spinner(this), EditText(this).apply {
                 hint = "valeurs : bon, abîmé, absent"
                 visibility = View.GONE
             }, CheckBox(this).apply { text = "obligatoire" })
@@ -1096,7 +1275,7 @@ class ReleveActivity : Activity() {
             list.addView(r.required)
             rows += r
         }
-        addRow()
+        if (modele == null) addRow() else modele.champs.forEach(::addRow)
         box.addView(button("+ un champ") { addRow() })
         box.addView(TextView(this).apply {
             text = "Chaque objet garde aussi sa qualité (époques, écarts, âge des corrections), sa base, " +
@@ -1146,17 +1325,17 @@ class ReleveActivity : Activity() {
 
     private fun consulterCouche() {
         val couche = currentLayer() ?: return toast("aucune couche")
-        val objets = try {
-            Releve.op("objets", "couche" to couche.getString("nom")).getJSONArray("objets")
-        } catch (e: Releve.Erreur) {
-            return toast(e.message ?: "lecture impossible")
-        }
-        if (objets.length() == 0) return toast("aucun objet dans cette couche")
-        val titres = Array(objets.length()) { FicheObjet.titre(couche, objets.getJSONObject(it)) }
-        AlertDialog.Builder(this)
-            .setTitle("Objets de la couche « ${couche.getString("nom")} »")
-            .setItems(titres) { _, i -> afficherFiche(couche, objets.getJSONObject(i)) }
-            .show()
+        val nom = couche.getString("nom")
+        val titre = if (couche.isNull("titre")) nom else couche.getString("titre")
+        choisirObjet(couche, "Objets · $titre") { afficherFiche(couche, it.objet) }
+    }
+
+    private fun choisirObjet(couche: JSONObject, titre: String, choisir: (RechercheObjets.Ligne) -> Unit) {
+        val nom = couche.getString("nom")
+        // Réutiliser les objets déjà chargés pour la carte, sans relire toutes les géométries.
+        val objets = objetsCarte.asSequence().filter { it.key.couche == nom }.map { it.value.objet }.toList()
+        if (objets.size < couche.optInt("objets")) return toast("Lecture des objets de la couche impossible")
+        ListeObjets.ouvrir(this, titre, couche, objets, choisir)
     }
 
     private fun afficherSelectionCarte(selection: List<TileMap.Objet>) {
@@ -1284,16 +1463,33 @@ class ReleveActivity : Activity() {
     }
 
     private fun moreMenu() {
-        val items = arrayOf("Exporter la couche…", "Copier le projet (GeoPackage)", "Règles de mesure et hauteur d'instrument")
+        val items = arrayOf(
+            "Exporter la couche…", "Copier le projet (GeoPackage)",
+            "Règles de mesure et hauteur d'instrument", "Corrections NTRIP…",
+            "Parcelles · surfaces et découpes",
+            "3D · niveaux et pentes des points", "3D · ouvrir un nuage LiDAR ou XYZ…",
+            "Assistant terrain · diagnostic et Hub",
+        )
         AlertDialog.Builder(this)
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> choisirExport()
                     1 -> exportProject()
                     2 -> rulesDialog()
+                    3 -> controleNtrip()
+                    4 -> if (mode == Mode.IDLE) startActivity(Intent(this, ParcellesActivity::class.java))
+                        else toast("Terminez la mesure en cours.")
+                    5 -> if (mode == Mode.IDLE) VueRelief.ouvrir(this, objetsCarte.values.map { it.objet })
+                        else toast("Terminez la mesure en cours.")
+                    6 -> if (mode == Mode.IDLE) choisirNuage() else toast("Terminez la mesure en cours.")
+                    7 -> status.performClick()
                 }
             }
             .show()
+    }
+
+    private fun controleNtrip() {
+        ControleNtrip(this, prefs, { mode == Mode.IDLE }, ::toast).afficher()
     }
 
     private fun choisirExport() {
@@ -1371,6 +1567,10 @@ class ReleveActivity : Activity() {
         if (photos.resultat(requestCode, resultCode, data, saisieAttributs)) return
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IMPORT_NUAGE && resultCode == RESULT_OK) {
+            data?.data?.let { ouvrirNuage(it) }
+            return
+        }
         if (requestCode == IMPORT_MBTILES && resultCode == RESULT_OK) {
             data?.data?.let { chargerFond(it) }
         }
@@ -1392,6 +1592,42 @@ class ReleveActivity : Activity() {
         } catch (e: Exception) {
             toast("export impossible : ${e.message}")
         }
+    }
+
+    private fun choisirNuage() {
+        AlertDialog.Builder(this).setTitle("Nuage externe en mètres")
+            .setMessage("LAS 1.2 à 1.4 non compressé ou texte XYZ à trois colonnes séparées par des espaces. " +
+                "Vérifiez les unités du fichier. Aucun recalage avec les points GNSS. " +
+                "Un échantillon de 3 000 points au maximum sera affiché.")
+            .setPositiveButton("Choisir") { _, _ ->
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_NUAGE)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    toast("Aucun sélecteur de fichier")
+                }
+            }.setNegativeButton("Annuler", null).show()
+    }
+
+    private fun ouvrirNuage(uri: Uri) {
+        val progres = AlertDialog.Builder(this).setMessage("Lecture du nuage…")
+            .setNegativeButton("Annuler", null).show()
+        val lecture = kotlin.concurrent.thread(name = "lecture-nuage") {
+            val resultat = runCatching {
+                requireNotNull(contentResolver.openInputStream(uri)).buffered().use(LectureNuage::lire)
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || !progres.isShowing) return@runOnUiThread
+                progres.dismiss()
+                resultat.onSuccess { nuage ->
+                    VueRelief.nuage(this, nuage.points, "XYZ en m · ${nuage.total} points source")
+                }.onFailure { erreur ->
+                    toast(if (erreur is IllegalArgumentException) erreur.message ?: "Format inconnu"
+                        else "Lecture du fichier impossible.")
+                }
+            }
+        }
+        progres.setOnDismissListener { lecture.interrupt() }
     }
 
     private fun rulesDialog() {
@@ -1477,28 +1713,15 @@ class ReleveActivity : Activity() {
     }
 
     private fun pickPoint(l: JSONObject) {
-        val objs = try {
-            Releve.op("objets", "couche" to l.optString("nom")).optJSONArray("objets") ?: JSONArray()
-        } catch (e: Releve.Erreur) {
-            return toast(e.message ?: "")
+        choisirObjet(l, "Point à implanter") { choix ->
+            val p = choix.objet.getJSONObject("proprietes")
+            val est = p.optDouble("e_l93")
+            val nord = p.optDouble("n_l93")
+            if (!est.isFinite() || !nord.isFinite()) return@choisirObjet toast("Coordonnées Lambert-93 indisponibles")
+            val c = JSONObject().put("e", est).put("n", nord)
+            if (!p.isNull("altitude_m")) c.put("alt", p.getDouble("altitude_m"))
+            startStakeout(c, choix.titre)
         }
-        if (objs.length() == 0) return toast("aucun point dans cette couche")
-        val first = Releve.fields(l).firstOrNull { it.optString("type") in listOf("texte", "liste") }?.optString("nom")
-        val labels = (0 until objs.length()).map { i ->
-            val o = objs.getJSONObject(i)
-            val p = o.getJSONObject("proprietes")
-            val name = first?.let { p.optString(it) }?.takeIf { it.isNotEmpty() && it != "null" } ?: "n° ${o.optLong("fid")}"
-            name
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Point à implanter")
-            .setItems(labels.toTypedArray()) { _, i ->
-                val p = objs.getJSONObject(i).getJSONObject("proprietes")
-                val c = JSONObject().put("e", p.getDouble("e_l93")).put("n", p.getDouble("n_l93"))
-                if (!p.isNull("altitude_m")) c.put("alt", p.getDouble("altitude_m"))
-                startStakeout(c, labels[i])
-            }
-            .show()
     }
 
     private fun askStakeoutAt(la: Double, lo: Double) {
@@ -1537,5 +1760,6 @@ class ReleveActivity : Activity() {
     companion object {
         private const val EXPORT = 51
         private const val IMPORT_MBTILES = 45
+        private const val IMPORT_NUAGE = 46
     }
 }

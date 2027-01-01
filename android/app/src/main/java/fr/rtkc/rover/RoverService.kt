@@ -30,6 +30,7 @@ class RoverService : Service() {
         val status: JSONObject? = null,
         val position: JSONObject? = null,
         val log: List<String> = emptyList(),
+        val casterActif: Caster? = null,
     )
 
     companion object {
@@ -130,7 +131,8 @@ class RoverService : Service() {
         if (running) return
         sessionLog = SessionLog.start(this)
         val prefs = Prefs(this)
-        val (config, secrets) = prefs.coreConfig(filesDir)
+        val caster = prefs.casterSelectionne()
+        val (config, secrets) = prefs.coreConfig(filesDir, caster)
         val h = try {
             Core.nativeStart(config, filesDir.absolutePath)
         } catch (e: Throwable) {
@@ -155,7 +157,7 @@ class RoverService : Service() {
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RtkcRover:liaison")
             .also { it.acquire() }
-        update { it.copy(running = true, link = "ouverture…") }
+        update { it.copy(running = true, link = "ouverture…", casterActif = caster) }
         log("rover démarré")
         if (prefs.mock) {
             val m = MockLocation(this)
@@ -289,7 +291,7 @@ class RoverService : Service() {
             sessionLog?.close()
             sessionLog = null
         }
-        update { it.copy(running = false, link = "arrêtée", status = null, position = null, mock = "") }
+        update { it.copy(running = false, link = "arrêtée", status = null, position = null, mock = "", casterActif = null) }
         stopForegroundCompat()
         stopSelf()
     }
