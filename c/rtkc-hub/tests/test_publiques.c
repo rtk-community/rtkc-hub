@@ -458,6 +458,10 @@ static void sans_donnee_personnelle(void)
 	CHECK(contient(r.corps, r.n, ">6 dans le réseau, dont 4 affichées ici</span>"));
 	CHECK(contient(r.corps, r.n, "(environ 1 000 m).</p>"));
 	CHECK(contient(r.corps, r.n, "<a class=\"lang\" href=\"/couverture.geojson\">Télécharger en GeoJSON</a>"));
+	CHECK(contient(r.corps, r.n, "id=\"distance-0\" checked"));
+	CHECK(contient(r.corps, r.n, "id=\"distance-20\"") && contient(r.corps, r.n, "id=\"distance-50\""));
+	CHECK(contient(r.corps, r.n, "Aucune précision garantie"));
+	CHECK(contient(r.corps, r.n, "<ellipse ") && !contient(r.corps, r.n, "<script"));
 	/* plan : un point par station montrée qui a une position (DEMO1 en ligne : rond ; la station au
 	 * nom piégé, hors ligne : carré), son nom échappé à côté ; ni DEMO2 (sans position) ni les autres */
 	CHECK(contient(r.corps, r.n, "r=\"6\" style=\"fill:var(--ok)\"/><text") && contient(r.corps, r.n, "\">DEMO1</text>"));
