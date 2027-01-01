@@ -947,7 +947,7 @@ int32_t mh_qc_detail_days(const char *s, bool *bad)
 	"        score = round(a.note::numeric)::int, station_snapshot = NULL," \
 	"        health_detail = jsonb_build_object('resume_horaire_hub', jsonb_build_object('lignes', a.n," \
 	"                        'latence', a.nl, 'ecart', a.ne, 'note', a.note))" \
-	"   FROM agg a WHERE q.id = a.garde RETURNING q.id)" \
+	"   FROM agg a WHERE q.id = a.garde AND q.at >= a.h AND q.at < a.h + interval '1 hour' RETURNING q.id)" \
 	" DELETE FROM stream_qc q USING agg a" \
 	"  WHERE q.mountpoint = a.mountpoint AND q.at >= a.h AND q.at < a.h + interval '1 hour'" \
 	"    AND q.id <> a.garde"
@@ -1171,6 +1171,17 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 	snprintf(d1, sizeof d1, "%" PRId32, days);
 	snprintf(d4, sizeof d4, "%" PRId32, days_long);
 	const char *v1[1] = {d1}, *v4[1] = {d4};
+	/* Les journées UTC révolues partent par paire. La suppression à la
+	 * seconde reste indispensable pour le jour entamé et la réserve. */
+	PGresult *jours = mh_qt(db, "SELECT mesures_entretenir($1)", 1, v1, nullptr, I4);
+	if (!mh_db_ok(jours))
+		return dberr(jours, err, el);
+	int64_t retires = mh_db_i64(jours, 0, 0);
+	PQclear(jours);
+	if (retires < 0)
+		mh_warn("mesures : calendrier occupé, nouvel essai au passage suivant");
+	else if (retires)
+		mh_info("mesures : %" PRId64 " journée(s) retirée(s) en bloc", retires);
 	/* for (table, col) in [...] : format! « DELETE FROM {table} WHERE {col} < … », un littéral par table */
 	if (count_rows(mh_qt(db, SQL_PURGE_STREAM_QC, 1, v1, nullptr, I4), n, err, el) != 0 ||
 	    count_rows(mh_qt(db, SQL_PURGE_ERROR_REPORTS, 1, v1, nullptr, I4), n, err, el) != 0 ||

@@ -35,9 +35,12 @@ def tenir_autovacuum(pg_port, pg_bin, ordre):
                               stdout=subprocess.PIPE, text=True).stdout.split()
 
     if 'pg_terminate_backend' in ordre:
-        base = 'hub'
+        base, etape = 'hub', 'fin'
     else:
-        base = re.search(r'DROP DATABASE IF EXISTS (\w+) WITH \(FORCE\)', ordre)[1]
+        cible = re.fullmatch(r'DROP DATABASE (IF EXISTS )?(hub_restauration|hub_remplacee) WITH \(FORCE\);?', ordre)
+        if not cible:
+            sys.exit('Suppression inattendue lors de la reprise')
+        base, etape = cible[2], 'suppression' if cible[1] else 'modele'
     if not sql('postgres', f"SELECT 1 FROM pg_database WHERE datname='{base}'"):
         return
     sql(base, 'CREATE TABLE IF NOT EXISTS essai_autovacuum WITH (autovacuum_vacuum_cost_delay=100, '
@@ -49,7 +52,7 @@ def tenir_autovacuum(pg_port, pg_bin, ordre):
             sys.exit('Aucun nettoyage automatique en cours')
         time.sleep(0.02)
     with Path('autovacuum.log').open('a') as log:
-        print('fin' if base == 'hub' else 'suppression', base, file=log)
+        print(etape, base, file=log)
 
 
 def docker(pg_port, pg_bin, args):
@@ -65,7 +68,7 @@ def docker(pg_port, pg_bin, args):
                 and re.fullmatch(r'[0-9.]+(?:-rc\.[0-9]+)?', commande[1]) and commande[2].isdigit()):
             os.execv(BUILD / 'mh-sauvegarde', commande)
         if (len(commande) == 2 and commande[0] == '/usr/local/bin/mh-sauvegarde-sql'
-                and commande[1] in ('--inventaire', '--donnees')):
+                and commande[1] in ('--inventaire', '--donnees', '--jours')):
             os.execv(BUILD / 'mh-sauvegarde-sql', commande)
     if (args[:6] == ['compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl', 'migrate-restore']
             and len(args) == 8 and args[6] in ('prepare', 'finish') and args[7].isdigit()):

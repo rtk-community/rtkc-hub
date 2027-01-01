@@ -26,12 +26,13 @@ struct objet {
 
 struct copie {
 	unsigned colonnes, version;
-	enum { AUTRE, BASES, COMPTES, MIGRATIONS } table;
+	enum { AUTRE, BASES, COMPTES, MIGRATIONS, JOURS } table;
 };
 
 struct filtre {
 	bool inventaire, catalogue;
-	bool vus[4];
+	bool vus[5], calendrier, pivot;
+	unsigned jours;
 	uint64_t bases, comptes, migration;
 	size_t nombre, taille;
 	struct copie copie;
@@ -175,7 +176,11 @@ static bool ouvrir(struct filtre *f, const char *s)
 			c.table = BASES;
 		else if (!strcmp(nom, "users"))
 			c.table = COMPTES;
-		else if (!strcmp(nom, "_sqlx_migrations")) {
+		else if (f->calendrier && !strcmp(nom, "mesures_jours")) {
+			if (strcmp(s, "COPY public.mesures_jours (jour, historique) FROM stdin;"))
+				return false;
+			c.table = JOURS;
+		} else if (!strcmp(nom, "_sqlx_migrations")) {
 			if (!c.version)
 				return false;
 			c.table = MIGRATIONS;
@@ -234,6 +239,18 @@ static bool donnees(struct filtre *f, const char *s)
 	}
 	if (colonne != f->copie.colonnes)
 		return false;
+	/* Seules des dates ISO et un booléen quittent ce mode de lecture.
+	 * Le modèle PostgreSQL est toujours produit par les migrations locales. */
+	if (f->copie.table == JOURS) {
+		if (strlen(s) != 12 || s[10] != '\t' || (s[11] != 't' && s[11] != 'f') ||
+		    ++f->jours > 512 || (s[11] == 't' && f->pivot))
+			return false;
+		for (int i = 0; i < 10; ++i)
+			if ((i == 4 || i == 7) ? s[i] != '-' : s[i] < '0' || s[i] > '9')
+				return false;
+		f->pivot |= s[11] == 't';
+		return puts(s) != EOF;
+	}
 	if (f->copie.table == BASES)
 		f->bases++;
 	else if (f->copie.table == COMPTES)
@@ -263,6 +280,8 @@ static bool complet(const struct filtre *f)
 	if (f->inventaire) {
 		if (!f->vus[BASES] || !f->vus[COMPTES] || !f->vus[MIGRATIONS])
 			return false;
+		if (f->calendrier)
+			return f->vus[JOURS] && f->pivot;
 		return printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n", f->bases, f->comptes, f->migration) >= 0;
 	}
 	for (size_t i = 0; i < f->nombre; i++)
@@ -324,7 +343,8 @@ int main(int argc, char **argv)
 	static struct filtre f;
 	if (argc != 2)
 		return 2;
-	f.inventaire = !strcmp(argv[1], "--inventaire");
+	f.calendrier = !strcmp(argv[1], "--jours");
+	f.inventaire = f.calendrier || !strcmp(argv[1], "--inventaire");
 	f.catalogue = !strcmp(argv[1], "--donnees");
 	if (!f.inventaire && !f.catalogue)
 		return 2;

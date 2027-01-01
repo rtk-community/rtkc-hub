@@ -271,6 +271,14 @@ def essai(binaire, dossiers, pg):
         c.appel('GET', SAUVEGARDES, codes=(401,))
         c.appel('GET', SAUVEGARDES, vue, codes=(403,))
         c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
+        # Une partition supplémentaire n'existe que sur le serveur de départ.
+        # L'arrivée doit la retrouver même si les deux schémas portent le même numéro.
+        psql(pg, """BEGIN;
+             LOCK TABLE ONLY stream_qc, ONLY stream_sky IN ACCESS EXCLUSIVE MODE;
+             SELECT mesures_ouvrir((now() AT TIME ZONE 'UTC')::date + 11);
+             COMMIT""", 'hub')
+        jours_sql = "SELECT jour, historique FROM mesures_jours ORDER BY jour, historique"
+        jours_origine = psql(pg, jours_sql, 'hub')
         fichier_env = a / '.env'
         valide = fichier_env.read_text()
         fichier_env.write_text(valide + 'SMTP_URL="valeur incomplète\n')
@@ -369,6 +377,7 @@ def essai(binaire, dossiers, pg):
     nouvelle = installer(b, pg)
     confidentiel.extend(v for k, v in nouvelle.items() if not k.startswith('WG_'))
     with serveur(binaire, 'neuf', b, pg, temporaire) as c:
+        exiger(psql(pg, jours_sql, 'hub') != jours_origine, 'Calendrier de départ déjà présent')
         admin = c.connexion('admin', temporaire)
         confidentiel.append(admin)
         c.appel('GET', BASE, admin, codes=(404,))
@@ -429,6 +438,11 @@ def essai(binaire, dossiers, pg):
            == 't', 'Les caractères ESC et DEL doivent traverser la sauvegarde')
     exiger((b / 'data/antex/ngs20.atx').stat().st_size == 5 << 20 and
            (b / 'data/antex/ngs20.atx').stat().st_mode & 0o777 == 0o644, 'Taille et droits de la calibration')
+    exiger(psql(pg, jours_sql, 'hub') == jours_origine, 'Calendrier des mesures perdu')
+    for table in ('stream_qc', 'stream_sky'):
+        exiger(psql(pg, f"""SELECT count(*) FROM mesures_jours WHERE NOT historique AND
+               to_regclass('public.{table}_part_' || to_char(jour,'YYYYMMDD')) IS NULL""", 'hub') == '0',
+               f'Jour absent sur {table}')
     restauree = lire_env(b)
     exiger(restauree['DB_PASSWORD'] == nouvelle['DB_PASSWORD']
            and all(restauree[k] == origine[k] for k in ('JWT_SECRET', 'MAPI_PASSWORD', 'HOST_AGENT_TOKEN')),

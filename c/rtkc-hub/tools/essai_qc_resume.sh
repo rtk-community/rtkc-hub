@@ -168,7 +168,7 @@ CREATE TABLE protegees AS
    WHERE q.at >= $COUPE OR date_trunc('hour', q.at) = (SELECT d.h FROM derniere d WHERE d.mountpoint = q.mountpoint)
       OR date_trunc('hour', q.at) = (SELECT s.h FROM servie s WHERE s.mountpoint = q.mountpoint);
 SQL
-N0=$(sql -c "SELECT count(*) FROM stream_qc"); T0=$(sql -c "SELECT pg_total_relation_size('stream_qc')")
+N0=$(sql -c "SELECT count(*) FROM stream_qc"); T0=$(sql -c "SELECT coalesce((SELECT sum(pg_total_relation_size(relid)) FROM pg_partition_tree('stream_qc') WHERE isleaf), pg_total_relation_size('stream_qc'))")
 echo "  $N0 lignes, $((T0 / 1024 / 1024)) Mo (index compris), dont $(sql -c 'SELECT count(*) FROM protegees') protégées"
 
 echecs=0
@@ -298,7 +298,7 @@ verifie "durée totale : 61 fenêtres de 10 s" \
 verifie "toujours avant 15 h à l'heure de référence (sinon la limite aurait bougé pendant l'essai)" \
   "$(sql -c "SELECT now() < '2026-12-08 15:00:00+00'")" t
 sql -c "VACUUM FULL stream_qc"
-T1=$(sql -c "SELECT pg_total_relation_size('stream_qc')")
+T1=$(sql -c "SELECT coalesce((SELECT sum(pg_total_relation_size(relid)) FROM pg_partition_tree('stream_qc') WHERE isleaf), pg_total_relation_size('stream_qc'))")
 echo "== Bilan"
 echo "  lignes : $N0 -> $N1"
 echo "  taille de stream_qc (index compris, après VACUUM FULL) : $((T0 / 1024)) ko -> $((T1 / 1024)) ko"
