@@ -389,14 +389,24 @@ function ok(cond, quoi) {
       await main(p).locator('#rc-liste [data-rc="ouvrir"]').waitFor();
       eq(await main(p).locator('#rc-etat').inputValue(),'ending','rappel : accès à la liste');
       await alerte.scrollIntoViewIfNeeded();
-      await capture(p,'rappel-liste-'+lang+'-'+width);
+      await p.evaluate(()=>document.fonts.ready);
+      if (captures) await p.screenshot({path:path.join(captures,'rappel-liste-'+lang+'-'+width+'.png'),
+        fullPage:true,animations:'disabled'});
       await main(p).locator('#rc-liste [data-rc="ouvrir"]').click();
       await fiche.locator('#rc-destinataire').waitFor();
       ok(await fiche.locator('[data-envoi-rappel]').isDisabled(),'rappel : aucun envoi sans action');
       ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth &&
          document.getElementById('rc-fiche').scrollWidth<=document.getElementById('rc-fiche').clientWidth), 'rappel : sans débordement');
       await fiche.locator('[data-avis-rappel]').scrollIntoViewIfNeeded();
-      if (captures) await p.screenshot({path:path.join(captures,'rappel-fiche-'+lang+'-'+width+'.png')});
+      await p.evaluate(()=>document.fonts.ready);
+      const avisRappel = fiche.locator('[data-avis-rappel]');
+      await avisRappel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await p.waitForFunction(()=>getComputedStyle(document.querySelector('[data-avis-rappel]')).opacity==='1');
+      ok(await avisRappel.evaluate(el=>{
+        const zone=el.getBoundingClientRect();
+        return zone.top>=0 && zone.bottom<=innerHeight && zone.height>100 && el.checkVisibility({checkOpacity:true});
+      }),'rappel : bloc visible dans le téléphone ou sur ordinateur');
+      if (captures) await p.screenshot({path:path.join(captures,'rappel-fiche-'+lang+'-'+width+'.png'),animations:'disabled'});
     }
     await fiche.locator('#rc-destinataire').fill(configRappel.email);
     ok(await fiche.locator('[data-envoi-rappel]').isDisabled(), 'rappel : destinataire seul insuffisant');
