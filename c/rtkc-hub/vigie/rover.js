@@ -1318,6 +1318,33 @@
       download("pieces-" + stamp() + ".json", JSON.stringify(pieces), "application/json");
     });
     clic("rv-effacer", clearPoints);
+    if ($("rv-demande-envoyer")) {
+      const bouton = $("rv-demande-envoyer"), nom = $("rv-demande-nom"), adresse = $("rv-demande-contact");
+      const accord = $("rv-demande-accord"), etat = $("rv-demande-etat");
+      let enCours = false;
+      function verifier() {
+        bouton.disabled = enCours || !accord.checked || !adresse.validity.valid ||
+          !/^[A-Za-z0-9._@+-]{1,64}$/.test(nom.value.trim());
+      }
+      for (const champ of [nom, adresse, accord]) champ.addEventListener("input", verifier);
+      verifier();
+      clic("rv-demande-envoyer", async () => {
+        if (bouton.disabled) return;
+        enCours = true;
+        verifier();
+        etat.textContent = t("Envoi en cours…", "Sending…");
+        try {
+          const r = await moiAppel("/rover-self/request", { username:nom.value.trim(), email:adresse.value.trim(), consent:accord.checked });
+          if (r.pending !== true) throw new Error();
+          nom.value = ""; adresse.value = ""; accord.checked = false;
+          etat.textContent = t("Demande reçue. Le compte attend une décision de l’administration.",
+            "Request received. Your account is waiting for an administrator’s decision.");
+        } catch {
+          etat.textContent = t("Demande non confirmée. Vérifiez vos coordonnées ou réessayez plus tard.",
+            "Request not confirmed. Check your details or try again later.");
+        } finally { enCours = false; verifier(); }
+      });
+    }
     clic("rv-moi-voir", moiVoir);
     clic("rv-moi-changer", moiChanger);
     $("rv-jeton").value = token();

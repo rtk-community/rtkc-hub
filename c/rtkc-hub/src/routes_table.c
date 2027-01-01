@@ -246,6 +246,10 @@ void mh_h_c_seul_rover_messages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_messages_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_messages_retirer(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_account(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_requests_list(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_requests_set(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_requests_reject(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rover_requests_submit(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_password(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_service_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_self_service_put(mh_ctx *c) __attribute__((weak));
@@ -1090,6 +1094,10 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/rover-access/self-service", mh_h_c_seul_rover_self_service_put, 0, "c_seul::rover_self_service_put"},
 	/* Espace libre-service du rover (U1) : routes publiques, identifiants NTRIP dans le corps. */
 	{"POST", "/api/v1/rover-self/account", mh_h_c_seul_rover_self_account, 0, "c_seul::rover_self_account"},
+	{"GET", "/api/v1/rover-access/requests", mh_h_c_seul_rover_requests_list, 0, "c_seul::rover_requests_list"},
+	{"PUT", "/api/v1/rover-access/requests", mh_h_c_seul_rover_requests_set, 0, "c_seul::rover_requests_set"},
+	{"POST", "/api/v1/rover-access/requests/reject", mh_h_c_seul_rover_requests_reject, 0, "c_seul::rover_requests_reject"},
+	{"POST", "/api/v1/rover-self/request", mh_h_c_seul_rover_requests_submit, 0, "c_seul::rover_requests_submit"},
 	{"POST", "/api/v1/rover-self/password", mh_h_c_seul_rover_self_password, 0, "c_seul::rover_self_password"},
 	/* Nom du hub affiché en tête des pages Vigie (src/routes_nom_hub.c, réglage « hub:name »). */
 	{"GET", "/api/v1/branding/name", mh_h_c_seul_nom_hub_lire, 0, "c_seul::nom_hub_lire"},

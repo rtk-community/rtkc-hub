@@ -21,6 +21,8 @@
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
 - Vigie, Signal. Le tableau RTCM donne la part des bases observées pour chaque type de message.
+- Comptes des rovers. Le réseau peut ouvrir les demandes de compte sur la page Rover. Un administrateur décide de chaque accès.
+
 - Vigie, Signal. Pour la base choisie, une ligne compare les 3 dernières minutes aux 9 précédentes : bande qui n’est plus reçue, beaucoup moins de mesures, position annoncée à vérifier, messages abîmés. Sans relevé complet et récent, elle le dit.
 - Clients Python et JavaScript. Le type RTCM n’est lu que sur une trame complète ; le CRC est calculé par table. En Python, l’attente d’un fichier RINEX respecte le délai demandé. En JavaScript, les trames reçues en morceaux ne sont plus recopiées à chaque fragment.
 - Rovers. La dispersion d’une piste qui franchit la longitude 180° est juste.

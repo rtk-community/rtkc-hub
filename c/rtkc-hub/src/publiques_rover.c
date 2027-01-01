@@ -365,6 +365,23 @@ void mh_pub_rover_ajouts(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 	mh_buf_puts(b, "</div>" NOTEA " id=\"rv-moi-etat\" role=\"status\"></p><ul id=\"rv-moi-cx\" style=\"margin:10px 0 0;"
 		       "padding-left:18px;font-size:13px;color:var(--ink2)\"></ul></details></section>");
 
+	if (d && d->rover_demandes) {
+		mh_buf_putf(b, "<section class=\"p c6\" id=\"rv-demande\" aria-labelledby=\"rv-h-demande\">" TITRE
+			    "<span id=\"rv-h-demande\">%s</span></h2>" NOTEA ">%s</p>",
+			    L(l, "Demander un compte", "Request an account"),
+			    L(l, "L’administration vérifie votre demande avant de créer un accès. Aucun mot de passe à fournir.",
+			      "An administrator reviews your request before creating access. No password is needed."));
+		champ(b, "rv-demande-nom", L(l, "Identifiant souhaité", "Preferred username"), "text",
+		      "maxlength=\"64\" autocomplete=\"off\" required");
+		champ(b, "rv-demande-contact", L(l, "Votre courriel", "Your email"), "email",
+		      "maxlength=\"319\" autocomplete=\"off\" required");
+		mh_buf_putf(b, "<label><input id=\"rv-demande-accord\" type=\"checkbox\"> %s</label>" RANGB,
+			    L(l, "J’accepte que le réseau utilise cette adresse pour traiter ma demande. Elle est retirée de la liste à la décision ou sous 30 jours.",
+			      "I agree to the network using this address to process my request. It is removed from the list on review or within 30 days."));
+		bouton_etat(b, "rv-demande-envoyer", L(l, "Envoyer la demande", "Send request"), nullptr);
+		mh_buf_puts(b, "</div>" NOTEA " id=\"rv-demande-etat\" role=\"status\"></p></section>");
+	}
+
 	/* Journal et jeton d'appareil */
 	mh_buf_putf(b, "<section class=\"p c12\" aria-labelledby=\"rv-h-journal\">" TITRE "<span id=\"rv-h-journal\">%s</span></h2>",
 		    L(l, "Journal", "Log"));

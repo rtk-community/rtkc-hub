@@ -550,12 +550,14 @@ static int rover_libre_service(mh_db *db, mh_pub_donnees *d)
 {
 	PGresult *r = mh_q(db,
 			   "SELECT COALESCE((SELECT jsonb_typeof(value->'enabled') = 'boolean' AND (value->>'enabled')::bool\n"
-			   "                 FROM settings WHERE key = 'rovers:comptes:libre_service'), false)",
+			   "                 FROM settings WHERE key = 'rovers:comptes:libre_service'), false),"
+			   " EXISTS (SELECT 1 FROM settings WHERE key='rovers:comptes:demandes' AND value='true'::jsonb)",
 			   0, nullptr, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		PQclear(r);
 		return -1;
 	}
+	d->rover_demandes = *PQgetvalue(r, 0, 1) == 't';
 	d->rover_libre_eteint = strcmp(PQgetvalue(r, 0, 0), "t") != 0;
 	PQclear(r);
 	return 0;

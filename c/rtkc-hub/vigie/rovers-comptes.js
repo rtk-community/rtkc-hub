@@ -67,6 +67,9 @@
     }).then(function (r) {
       return { id:id, compte:r[4], connexions:r[5], virtuel:r[6], chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
         totaux: r[2] && !r[2].erreur ? r[2] : null, libre: r[3] && !r[3].erreur ? r[3] : null };
+    }).then(function (d) {
+      if (!admin()) { return d; }
+      return lire(api, "/api/v1/rover-access/requests").then(function (r) { d.demandes = r; return d; });
     });
   }
 
@@ -259,6 +262,24 @@
       }
     }
     corps.push(VR.card("flux", L(lg, "Totaux d’usage par jour", "Daily usage totals"), null, ct, "c6", ' id="rc-totaux"'));
+    if (ad) {
+      var file = d.demandes;
+      var contenuFile = VR.videInconnu(L(lg, "Demandes indisponibles.", "Requests unavailable."), lg);
+      if (file && Array.isArray(file.pending)) {
+        contenuFile = caseC("rc-recevoir", L(lg, "Accepter les demandes depuis la page Rover", "Accept requests from the Rover page"), file.enabled) +
+          note(L(lg, "Activez aussi Rover dans Pages publiques. Le formulaire ne donne aucun accès. Vérifiez le contact puis choisissez les bases autorisées. Les demandes sont retirées sous 30 jours.",
+            "Also enable Rover in Public pages. The form grants no access. Check the contact and choose the permitted bases. Requests are removed within 30 days.")) +
+          rangee(VR.btn(L(lg, "Enregistrer les demandes", "Save request settings"), "check", false, ' data-rc="recevoir"'));
+        if (!file.pending.length) { contenuFile += note(L(lg, "Aucune demande en attente.", "No pending requests.")); }
+        file.pending.forEach(function (r) {
+          var attrs = ' data-id="' + esc(r.id) + '"';
+          contenuFile += '<div class="rc-demande"><div class="rc-contact"><b>' + esc(r.username) + "</b> · " + jour(r.at, lg) +
+            "<br>" + esc(r.email) + "</div>" + rangee(VR.btn(L(lg, "Examiner", "Review"), null, false, ' data-rc="examiner"' + attrs) +
+            VR.btn(L(lg, "Refuser", "Decline"), null, false, ' data-rc="refuser"' + attrs)) + "</div>";
+        });
+      }
+      corps.push(VR.card("user", L(lg, "Demandes de compte", "Account requests"), null, contenuFile, "c12", ' id="rc-demandes"'));
+    }
     // Libre-service.
     var lb = d.libre, cl;
     if (!lb) { cl = VR.videInconnu(L(lg, "Le réglage de l’espace « Mon compte » n’a pas pu être lu.", "The “My account” setting could not be read."), lg); }
@@ -449,11 +470,20 @@
     }
     tout.addEventListener("change", voir); ch.addEventListener("input", voir);
   }
-  function nouveau(o, lg) {
+  function nouveau(o, lg, demande) {
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Nouveau compte NTRIP", "New NTRIP account") + "</h2>" + formulaire(null, lg) + '<div class="pied">' +
       VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Créer", "Create"), null, true, " data-ok") + "</div>", function (dlg) {
       brancherBases(dlg, "rcf-bases", lg, o);
       suivreNear(dlg, lg);
+      if (demande) {
+        dlg.querySelector("#rcf-nom").value = demande.username;
+        dlg.querySelector("#rcf-nom").readOnly = true;
+        var rappel = document.createElement("p");
+        rappel.textContent = L(lg, "Vérifiez l’identité et les droits avant de créer le compte. Contact déclaré · ",
+          "Verify identity and access before creating the account. Contact given · ") + demande.email;
+        rappel.className = "rc-contact";
+        dlg.querySelector("h2").after(rappel);
+      }
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), bt = this, nom = dlg.querySelector("#rcf-nom").value.trim(), mdp = dlg.querySelector("#rcf-mdp").value;
         if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(nom)) { err.hidden = false; err.textContent = L(lg, "Identifiant : 1 à 64 lettres, chiffres ou . _ @ + -", "Login: 1 to 64 letters, digits or . _ @ + -"); return; }
@@ -461,6 +491,7 @@
         var c = corpsFormulaire(dlg, lg);
         if (!c) { return; }
         c.username = nom;
+        if (demande) { c.request_id = demande.id; }
         if (mdp) { c.password = mdp; }
         if (!c.expires_at) { delete c.expires_at; }
         bt.disabled = true;
@@ -807,6 +838,28 @@
       var el = ev.target.closest("[data-rc]");
       if (!el || !main.contains(el)) { return; }
       ev.preventDefault();
+      if (el.dataset.rc === "examiner" || el.dataset.rc === "refuser" || el.dataset.rc === "recevoir") {
+        if (!admin() || !d.demandes) { return; }
+        var demande = d.demandes.pending.find(function (x) { return x.id === el.dataset.id; });
+        var ouvrir = el.dataset.rc === "recevoir";
+        if (!ouvrir && !demande) { return; }
+        if (el.dataset.rc === "examiner") { nouveau(o, lg, demande); return; }
+        var accueil = main.querySelector("#rc-recevoir").checked;
+        var accord = ouvrir ? Promise.resolve(true) : prudent(L(lg, "Refuser cette demande ?", "Decline this request?"),
+          esc(demande.username) + L(lg, " · Les coordonnées seront effacées. Aucun courriel ne sera envoyé.",
+            " · The contact details will be removed. No email will be sent."), L(lg, "Refuser", "Decline"), lg);
+        el.disabled = true;
+        accord.then(function (confirme) {
+          if (!confirme) { el.disabled = false; return; }
+          return o.api("/api/v1/rover-access/requests" + (ouvrir ? "" : "/reject"),
+            { methode: ouvrir ? "PUT" : "POST", corps: ouvrir ? {enabled:accueil} : {request_id:demande.id} }).then(function () {
+            if (ouvrir) { oublier(["rc-recevoir"]); }
+            st.message = VR.msg("ok", ouvrir ? L(lg, "Réglage enregistré.", "Setting saved.") : L(lg, "Demande refusée.", "Request declined."));
+            o.rafraichir();
+          });
+        }).catch(function (e) { el.disabled = false; st.message = VR.msg("err", VR.erreur(e,lg)); o.rendre(); });
+        return;
+      }
       agir(o, lg, main, el.getAttribute("data-rc"), el.getAttribute("data-id"), el);
     });
   }
