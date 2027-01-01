@@ -78,6 +78,15 @@ static mh_db *entree(mh_ctx *c, bool admin, int64_t *acteur)
 	return db;
 }
 
+/* Seules les opérations de gestion ci-dessous acceptent une clé.
+ * Le journal nominatif, les contacts et les réglages gardent leur accès habituel. */
+static mh_db *gestion(mh_ctx *c, bool admin, int64_t *acteur, const char *operation)
+{
+	if (!mh_cle_presente(c))
+		return entree(c, admin, acteur);
+	return mh_cle_verifier(c, "rovers:manage", operation, acteur);
+}
+
 /* Fichiers du caster régénérés et caster rechargé : ajoute caster_reloaded (et caster_error). */
 static void recharger(mh_ctx *c, mh_db *db, json_t *doc)
 {
@@ -168,15 +177,6 @@ static json_t *compte(mh_db *db, const char *id)
 	json_t *j = mh_db_ok(r) && PQntuples(r) == 1 ? json_loads(PQgetvalue(r, 0, 0), 0, nullptr) : nullptr;
 	PQclear(r);
 	return j;
-}
-
-/* Seules les opérations de gestion ci-dessous acceptent une clé.
- * Le journal nominatif, les contacts et les réglages gardent leur accès habituel. */
-static mh_db *gestion(mh_ctx *c, bool admin, int64_t *acteur, const char *operation)
-{
-	if (!mh_cle_presente(c))
-		return entree(c, admin, acteur);
-	return mh_cle_verifier(c, "rovers:manage", operation, acteur);
 }
 
 /* GET /api/v1/rover-accounts */

@@ -570,6 +570,10 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 /* Appairages : une demande seule se lit en deux colonnes ; les Stations reliées se rangent côte à côte. */
 .app.pages-hub .stations-reliees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 32px;list-style:none;margin:0;padding:0}
 @container(min-width:900px){.app.pages-hub .demande-station.c12 .demande-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}}
+.pages-hub .cle-ligne{border-top:1px solid var(--line);padding-block:12px;overflow-wrap:anywhere}
+.pages-hub .cle-ligne button{margin-top:5px}
+.pages-hub .cle-unique{display:block;width:100%;margin-top:6px;padding:12px;font:15px/1.5 monospace;overflow-wrap:anywhere;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+
 /* Comptes et droits : colonnes remplies de haut en bas ; droits lisibles sans couper un mot. */
 .app.pages-hub .pile{display:flex;flex-direction:column;gap:inherit;min-width:0}
 /* Assistant IA éteint : à droite « Ce qui part » et la limite, à gauche « Votre IA » puis « Ce qui est gardé ». */
@@ -653,6 +657,3 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 @media(max-width:600px){
   .app .mj-livraison li{grid-template-columns:1fr;gap:4px}
 }
-.pages-hub .cle-ligne{border-top:1px solid var(--line);padding-block:12px;overflow-wrap:anywhere}
-.pages-hub .cle-ligne button{margin-top:5px}
-.pages-hub .cle-unique{display:block;width:100%;margin-top:6px;padding:12px;font:15px/1.5 monospace;overflow-wrap:anywhere;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:8px}
