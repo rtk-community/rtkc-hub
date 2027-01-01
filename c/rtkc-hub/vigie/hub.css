@@ -472,6 +472,11 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .signal-filtres{display:flex;flex-wrap:wrap;gap:8px}
 .app.pages-hub .signal-liste tbody tr{cursor:pointer}
 .app.pages-hub .signal-base{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-underline-offset:3px}
+.app.pages-hub .signal-etat{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px;max-width:70%}
+.app.pages-hub .signal-jours span{white-space:nowrap}
+@media (max-width:640px){
+  .app.pages-hub .signal-jours span:nth-child(even){display:none}
+}
 .app.pages-hub .voile button[data-coupure]{color:#fff!important;background:#a82124!important;border-color:#a82124!important}
 @container(max-width:640px){
   .app.pages-hub .base-mesure{padding:12px!important}

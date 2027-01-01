@@ -177,6 +177,7 @@ const fr = (v, d) => {
             r.height <= 21 && (!i || r.left > rectangles[i - 1].right));
         })), 'les dates des jours résumés restent lisibles sur une ligne');
         if (largeur === 390) {
+          if (langue === 'en') { ok(await main().locator('.signal-liste a.signal-base').count() > 0, 'liste mobile présente'); }
           ok(await main().locator('.signal-liste a.signal-base').evaluateAll((liens) => liens.every((a) => {
             const range = document.createRange();
             range.selectNodeContents(a);

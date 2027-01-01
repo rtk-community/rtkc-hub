@@ -345,7 +345,7 @@
     if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
-        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]) + (b.continuite ? "<br>" + fiche(b, t, l) : ""),
+        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", '<span class="signal-etat">' + VB.pill(vd[1], t.verdicts[vd[0]]) + (b.continuite ? fiche(b, t, l) : "") + "</span>",
           t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + scoreTel(b, vd, l));
       }).join("");
     } else {
@@ -414,7 +414,7 @@
   // ---- courbes
   function horaire(ms, l, jours) {
     var dt = new Date(ms), n = new Date(Date.now());
-    if (jours) { return VB.quand(dt.toISOString(), l, false); }
+    if (jours) { return dt.toLocaleDateString(l === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short" }); }
     var hier = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
     return (dt.toDateString() === hier.toDateString() ? (l === "en" ? "yesterday " : "hier ") : "") + VB.hm(dt);
   }
@@ -444,7 +444,7 @@
     return '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + leg + "</div>" +
       '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' +
       ylab.map(function (y) { return "<span>" + y + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' + o.join("") + "</div></div>" +
-      '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' +
+      '<div class="' + (jours ? 'signal-jours' : '') + '" style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' +
       labels.map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>";
   }
   function pointsDe(c, cle, t0, t1, f) {
