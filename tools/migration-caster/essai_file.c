@@ -24,18 +24,47 @@ ssize_t __wrap_write(int fd, const void *p, size_t n)
 	return __real_write(fd, p, n);
 }
 
+// La place en octets peut aussi manquer avant les emplacements de lignes.
+static void longs(struct erreur *err)
+{
+	assert(journal_ouvrir("longs.log", nullptr, NIVEAU_INFO, err));
+	assert(journal_demarrer());
+	journal_ecrire(NIVEAU_INFO, "debut");
+	assert(sem_wait(&en_cours) == 0);
+	for (int i = 0; i < 4096; i++) {
+		journal_ecrire(NIVEAU_INFO, "%0999d", i); // date (24), texte (999), fin de ligne (1)
+	}
+	assert(sem_post(&reprendre) == 0);
+	journal_terminer();
+	journal_fermer();
+	FILE *f = fopen("longs.log", "r");
+	char ligne[JOURNAL_LIGNE_MAX];
+	assert(f != nullptr);
+	assert(fgets(ligne, sizeof ligne, f) != nullptr && strcmp(ligne + 24, "debut\n") == 0);
+	assert(fgets(ligne, sizeof ligne, f) != nullptr && strcmp(ligne + 24, "Log: 1 lines lost\n") == 0);
+	for (int i = 0; i < 4095; i++) {
+		char attendue[1024];
+		assert(snprintf(attendue, sizeof attendue, "%0999d\n", i) == 1000);
+		assert(fgets(ligne, sizeof ligne, f) && strcmp(ligne + 24, attendue) == 0);
+	}
+	assert(fgets(ligne, sizeof ligne, f) == nullptr && feof(f));
+	assert(fclose(f) == 0);
+	puts("4 Mio, 4095 lignes de 1 Kio après le premier message, une perte annoncée.");
+}
+
 int main(void)
 {
 	alarm(10);
 	struct erreur err = {};
 	assert(sem_init(&en_cours, 0, 0) == 0);
 	assert(sem_init(&reprendre, 0, 0) == 0);
+	longs(&err);
 	assert(journal_ouvrir("initial.log", nullptr, NIVEAU_INFO, &err));
 	assert(journal_demarrer());
 	journal_ecrire(NIVEAU_INFO, "debut");
 	assert(sem_wait(&en_cours) == 0);
-	// La première ligne attend encore. Les 127 places libres conservent leur destination.
-	for (int i = 0; i < 127; i++) {
+	// La première ligne attend encore. Les autres franchissent le retour au début du tampon.
+	for (int i = 0; i < 16383; i++) {
 		journal_ecrire(NIVEAU_INFO, "initial %d", i);
 	}
 	assert(journal_ouvrir("nouveau.log", nullptr, NIVEAU_INFO, &err));
@@ -64,13 +93,13 @@ int main(void)
 		numero++;
 	}
 	assert(feof(f) && fclose(f) == 0);
-	assert(annonces == 1 && numero == 127);
+	assert(annonces == 1 && numero == 16383);
 	f = fopen("nouveau.log", "r");
 	assert(f != nullptr);
 	assert(fgets(ligne, sizeof ligne, f) != nullptr && strcmp(ligne + 24, "reprise\n") == 0);
 	assert(fgets(ligne, sizeof ligne, f) == nullptr && feof(f));
 	assert(fclose(f) == 0);
 	assert(sem_destroy(&en_cours) == 0 && sem_destroy(&reprendre) == 0);
-	puts("Journal immobilisé, 128 lignes ordonnées, 17 pertes annoncées une fois, réouverture vérifiée.");
+	puts("Journal immobilisé, 16 384 lignes ordonnées, 17 pertes annoncées une fois, réouverture vérifiée.");
 	return 0;
 }

@@ -3544,7 +3544,7 @@ index 43d0c55..d8feaf4 100644
 -	if (sigprocmask(SIG_UNBLOCK, &bloques, nullptr) != 0) {
 +	if (pthread_sigmask(SIG_UNBLOCK, &bloques, nullptr) != 0) {
 diff --git a/src/journal/journal.c b/src/journal/journal.c
-index ef58c2a..2d3c3a6 100644
+index ef58c2a..004c26f 100644
 --- a/src/journal/journal.c
 +++ b/src/journal/journal.c
 @@ -10,0 +11,5 @@
@@ -3553,7 +3553,7 @@ index ef58c2a..2d3c3a6 100644
 +#include <pthread.h>
 +#include <semaphore.h>
 +#include <stdatomic.h>
-@@ -27,0 +33,203 @@ static bool a_rouvrir;
+@@ -27,0 +33,223 @@ static bool a_rouvrir;
 +// Heure UTC en suffixe, « 20261228T101500Z » et l'octet nul : l'ordre des textes est celui des heures.
 +enum { HEURE_TAILLE = 17, JOUR_S = 24 * 3600 };
 +// Journal détaillé (journal.h).
@@ -3580,13 +3580,17 @@ index ef58c2a..2d3c3a6 100644
 +struct ligne_differee {
 +	struct cible *cible;
 +	size_t n;
-+	char texte[JOURNAL_LIGNE_MAX];
++	unsigned int debut, fin; // indice dans le tampon, puis position absolue après la ligne
 +};
 +
-+enum { CAPACITE_JOURNAL = 128 };
++// Deux puissances de deux : les indices restent justes même au retour à zéro des
++// compteurs non signés. Les lignes courtes n'immobilisent pas 2 Kio chacune.
++enum { CAPACITE_JOURNAL = 16384, OCTETS_JOURNAL = 4 * 1024 * 1024 };
 +static struct {
 +	struct ligne_differee lignes[CAPACITE_JOURNAL];
-+	atomic_uint entree, sortie;
++	char texte[OCTETS_JOURNAL];
++	unsigned int position; // un seul producteur
++	atomic_uint entree, sortie, liberee;
 +	atomic_ullong perdues;
 +	atomic_bool fin;
 +	sem_t pretes;
@@ -3679,13 +3683,15 @@ index ef58c2a..2d3c3a6 100644
 +		}
 +		struct ligne_differee *l = &file.lignes[s % CAPACITE_JOURNAL];
 +		struct cible *c = l->cible;
++		const char *texte = file.texte + l->debut;
 +		if (c->general) {
-+			signaler(c->fd, l->texte);
++			signaler(c->fd, texte);
 +		}
-+		if (l->n != 0 && !transmettre(c->fd, l->texte, l->n, c->detaille, &c->interrompue)) {
++		if (l->n != 0 && !transmettre(c->fd, texte, l->n, c->detaille, &c->interrompue)) {
 +			atomic_fetch_add(&file.perdues, 1);
 +		}
 +		rendre(c);
++		atomic_store(&file.liberee, l->fin);
 +		atomic_store(&file.sortie, s + 1);
 +	}
 +}
@@ -3748,19 +3754,33 @@ index ef58c2a..2d3c3a6 100644
 +	if (e - atomic_load(&file.sortie) >= CAPACITE_JOURNAL) {
 +		return false;
 +	}
++	// Garder la date pour le rappel (n = 0). Laisser la fin du tampon
++	// inutilisée si la ligne la franchit, pour conserver un seul write.
++	if (n > JOURNAL_LIGNE_MAX) {
++		return false;
++	}
++	unsigned int taille = n == 0 ? 24U : (unsigned int)n;
++	unsigned int debut = file.position % OCTETS_JOURNAL;
++	unsigned int saut = debut + taille > OCTETS_JOURNAL ? OCTETS_JOURNAL - debut : 0U;
++	if (file.position - atomic_load(&file.liberee) > OCTETS_JOURNAL - saut - taille) {
++		return false;
++	}
 +	struct ligne_differee *l = &file.lignes[e % CAPACITE_JOURNAL];
 +	atomic_fetch_add(&c->usages, 1);
 +	l->cible = c;
 +	l->n = n;
-+	memcpy(l->texte, texte, n == 0 ? 24 : n);
++	l->debut = saut ? 0U : debut;
++	file.position += saut + taille;
++	l->fin = file.position;
++	memcpy(file.texte + l->debut, texte, taille);
 +	atomic_store(&file.entree, e + 1);
 +	sem_post(&file.pretes);
 +	return true;
 +}
-@@ -31 +239 @@ static bool a_rouvrir;
+@@ -31 +259 @@ static bool a_rouvrir;
 -	int fd = open(chemin, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0640);
 +	int fd = open(chemin, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NONBLOCK, 0640);
-@@ -91,6 +299,2 @@ void journal_fermer(void)
+@@ -91,6 +319,2 @@ void journal_fermer(void)
 -	if (fd_general != STDERR_FILENO && fd_general >= 0) {
 -		close(fd_general);
 -	}
@@ -3769,25 +3789,25 @@ index ef58c2a..2d3c3a6 100644
 -	}
 +	retirer(&file.general, fd_general);
 +	retirer(&file.acces, fd_acces);
-@@ -457,3 +661 @@ struct date_fichier {
+@@ -457,3 +681 @@ struct date_fichier {
 -// Écrit « heure message\n » d'un seul write ; le message est tronqué s'il est trop long.
 -[[gnu::format(printf, 2, 0)]]
 -static void ecrire(int fd, const char *format, va_list ap)
 +[[nodiscard]] static size_t horodater(char *ligne)
-@@ -461,5 +663 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -461,5 +683 @@ static void ecrire(int fd, const char *format, va_list ap)
 -	if (fd < 0) {
 -		return;
 -	}
 -	char ligne[JOURNAL_LIGNE_MAX];
 -	struct timespec ts;
 +	struct timespec ts = {};
-@@ -471 +669 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -471 +689 @@ static void ecrire(int fd, const char *format, va_list ap)
 -		n = strftime(ligne, sizeof ligne, "%Y-%m-%d %H:%M:%S", &tm);
 +		n = strftime(ligne, JOURNAL_LIGNE_MAX, "%Y-%m-%d %H:%M:%S", &tm);
-@@ -473 +671 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -473 +691 @@ static void ecrire(int fd, const char *format, va_list ap)
 -	int r = snprintf(ligne + n, sizeof ligne - n, ".%03ld ", (long)(ts.tv_nsec / 1000000));
 +	int r = snprintf(ligne + n, JOURNAL_LIGNE_MAX - n, ".%03ld ", (long)(ts.tv_nsec / 1000000));
-@@ -476,0 +675,22 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -476,0 +695,22 @@ static void ecrire(int fd, const char *format, va_list ap)
 +	return n;
 +}
 +
@@ -3810,10 +3830,10 @@ index ef58c2a..2d3c3a6 100644
 +	}
 +	char ligne[JOURNAL_LIGNE_MAX];
 +	size_t n = horodater(ligne);
-@@ -478 +698 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -478 +718 @@ static void ecrire(int fd, const char *format, va_list ap)
 -		r = vsnprintf(ligne + n, sizeof ligne - 1 - n, format, ap);
 +		int r = vsnprintf(ligne + n, sizeof ligne - 1 - n, format, ap);
-@@ -484,10 +704,2 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -484,10 +724,2 @@ static void ecrire(int fd, const char *format, va_list ap)
 -	size_t fait = 0;
 -	while (fait < n) {
 -		ssize_t w = write(fd, ligne + fait, n - fait);
@@ -3826,15 +3846,15 @@ index ef58c2a..2d3c3a6 100644
 -		fait += (size_t)w;
 +	if (deposer(fd, ligne, n)) {
 +		return n;
-@@ -494,0 +707,4 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -494,0 +727,4 @@ static void ecrire(int fd, const char *format, va_list ap)
 +	if (file.active) {
 +		atomic_fetch_add(&file.perdues, 1);
 +	}
 +	return 0;
-@@ -590 +806 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
+@@ -590 +826 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
 -	ecrire(fd_general, format, ap);
 +	(void)ecrire(fd_general, format, ap);
-@@ -598 +814,323 @@ void journal_acces(const char *format, ...)
+@@ -598 +834,323 @@ void journal_acces(const char *format, ...)
 -	ecrire(fd_acces, format, ap);
 +	(void)ecrire(fd_acces, format, ap);
 +	va_end(ap);
@@ -4159,7 +4179,7 @@ index ef58c2a..2d3c3a6 100644
 +	va_list ap;
 +	va_start(ap, format);
 +	size_t n = ecrire(detail.fd, format, ap);
-@@ -599,0 +1138,6 @@ void journal_acces(const char *format, ...)
+@@ -599,0 +1158,6 @@ void journal_acces(const char *format, ...)
 +	detail.octets += n;
 +	struct stat st;
 +	if (!file.active && n == 0 && fstat(detail.fd, &st) == 0 && (uint64_t)st.st_size > detail.octets &&

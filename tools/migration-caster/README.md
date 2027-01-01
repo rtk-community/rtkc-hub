@@ -49,7 +49,7 @@ paquets ayant des abonnés et les remises aux files des rovers après filtrage.
 
 Le test `essai_journal.py` remplit un tube sans bloquer la réception des corrections,
 vérifie la reprise et recompte les lignes perdues. Le programme `essai_file.c` immobilise
-une écriture de fichier, remplit les 128 places puis vérifie la destination des lignes après
+une écriture de fichier, remplit séparément les 4 Mio et les 16 384 places, puis vérifie la destination après
 réouverture et l’annonce des 17 refus. Les deux essais font partie de `essai.sh`.
 
 ## Mise à jour
