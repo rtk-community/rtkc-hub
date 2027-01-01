@@ -17,6 +17,8 @@
 - Vigie, fiche d’une base. Un relevé copié depuis la Station peut être placé à côté des mesures du témoin du hub, sans être envoyé.
 - Pare-feu. Une installation sans terminal pose de nouveau l’outil quand nftables manque, pour l’appliquer plus tard.
 - Programmes d’autres projets à jour : Open-Meteo 1.10.1, MapLibre 6.23.1, certbot 5.12.1, images Debian et Rust. `THIRD_PARTY.md` et les fiches de `tiers/` suivent.
+- Comptes des rovers. La liste signale les fins de droits sous trente jours. Sur accord du titulaire, un courriel unique peut être programmé pour les sept derniers jours.
+
 - Pare-feu de la Station. Quand l’adresse IPv6 du client est hors du réseau autorisé, SSH et la page d’administration peuvent réessayer en IPv4 sans attendre la fin du délai de connexion.
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.

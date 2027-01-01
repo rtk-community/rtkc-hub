@@ -75,6 +75,26 @@ Source : `caster/docs/extensions/acces.md` § 1, `docs/manuel/fr/manuel.md` § 7
 Source : `docs/manuel/fr/manuel.md` § 7, `.env.example`,
 `docs/contrat-api-rover/R02-identite-acces.md`.
 
+### Repérer une fin de droits
+
+Dans **Comptes NTRIP**, choisissez **Fin sous 30 jours**. Le Hub compte une fois
+chaque compte actif qui arrive à échéance dans les 720 heures, sur toutes les pages
+de la liste. Une seule indication regroupe ces comptes. Un accès suspendu ou déjà
+expiré ne figure pas dans ce filtre.
+
+Le courriel au titulaire est facultatif. Configurez d’abord le courrier du Hub.
+Dans la fiche du compte, vérifiez la date, saisissez l’adresse et confirmez que le
+titulaire accepte ce rappel. Choisissez **Programmer le rappel**. Le Hub tente
+un envoi dans les sept derniers jours. Vous pouvez l’annuler tant que le message
+attend. Modifier la date annule le choix pour l’ancienne échéance.
+
+L’adresse disparaît des réglages lors de la prise en charge, à l’annulation ou
+à l’expiration. Les sauvegardes antérieures peuvent encore la contenir jusqu’à
+leur expiration. Le journal garde le choix sans l’adresse. Une acceptation par
+le serveur de courrier ne garantit pas la lecture du message. Si l’état reste
+incertain ou si l’envoi échoue, prévenez le titulaire directement. Le Hub ne
+réexpédie pas le message automatiquement.
+
 ## 5. Ce qui est éteint par défaut
 
 - **La réservation des bases** : aucune base réservée, donc rovers anonymes.

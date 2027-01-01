@@ -957,7 +957,9 @@ def groupe_comptes_jetons(base_url):
 
 
 def env_comptes_jetons():
-    return {'HUB_TLS_BIND': f'127.0.0.1:{socle.port_libre()}'}
+    # Interface seule. Le processus d'envoi n'est pas démarré.
+    return {'HUB_TLS_BIND': f'127.0.0.1:{socle.port_libre()}', 'SMTP_URL': 'smtp://127.0.0.1:9',
+            'SMTP_FROM': 'hub@example.invalid'}
 
 
 # Captures des pages remises (développement : --captures DOSSIER), sinon aucune.

@@ -366,6 +366,67 @@ function ok(cond, quoi) {
     ok(await pt.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : aucun défilement de côté (accès des Stations)');
     await ctxT.close();
 
+    // Échéance calculée par le hub, à partir de la date réelle du compte.
+    const rappel = '/api/v1/rover-accounts/' + compte.id + '/reminder';
+    const ancienTerme = sql('SELECT expires_at::text FROM rover_accounts WHERE id=' + compte.id);
+    const refRappel = "key='rover-reminder:" + compte.id + "'";
+    sql("UPDATE rover_accounts SET expires_at=now()+interval '7 days' WHERE id=" + compte.id);
+    const terme = (await api(p, 'GET', rappel)).j;
+    eq([terme.status,terme.configured], ['off',true], 'rappel : éteint à la création');
+    const configRappel = {enabled:true,expires_at:terme.expires_at,email:'demo@example.invalid'};
+    eq((await api(p,'PUT',rappel,configRappel)).s,400,'rappel : accord obligatoire');
+    eq((await api(p,'PUT',rappel,{...configRappel,consent:true,email:'nom incorrect'})).s,400,'rappel : adresse refusée');
+    eq((await api(p,'PUT',rappel,{...configRappel,consent:true,expires_at:'2000-01-01'})).s,409,'rappel : fiche périmée');
+    const fin = await api(p,'GET','/api/v1/rover-accounts?state=ending&limit=1');
+    eq([fin.s,fin.j.matched,fin.j.summary.ending,fin.j.accounts[0].id],[200,1,1,compte.id],'rappel : une seule échéance');
+    for (const [lang, width] of [['fr',390],['en',390],['en',1440],['fr',1440]]) {
+      await p.setViewportSize({width,height:width===390?844:920});
+      await p.evaluate(l=>localStorage.setItem('rtkc.lang',l),lang);
+      await aller(p,'rovers-comptes.html');
+      const alerte = main(p).locator('[data-filtre-fin]');
+      eq(await alerte.count(),1,'rappel : un seul signalement');
+      await alerte.click();
+      await main(p).locator('#rc-liste [data-rc="ouvrir"]').waitFor();
+      eq(await main(p).locator('#rc-etat').inputValue(),'ending','rappel : accès à la liste');
+      await alerte.scrollIntoViewIfNeeded();
+      await p.evaluate(()=>document.fonts.ready);
+      if (captures) await p.screenshot({path:path.join(captures,'rappel-liste-'+lang+'-'+width+'.png'),
+        fullPage:true,animations:'disabled'});
+      await main(p).locator('#rc-liste [data-rc="ouvrir"]').click();
+      await fiche.locator('#rc-destinataire').waitFor();
+      ok(await fiche.locator('[data-envoi-rappel]').isDisabled(),'rappel : aucun envoi sans action');
+      ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth &&
+         document.getElementById('rc-fiche').scrollWidth<=document.getElementById('rc-fiche').clientWidth), 'rappel : sans débordement');
+      await fiche.locator('[data-avis-rappel]').scrollIntoViewIfNeeded();
+      await p.evaluate(()=>document.fonts.ready);
+      const avisRappel = fiche.locator('[data-avis-rappel]');
+      await avisRappel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await p.waitForFunction(()=>getComputedStyle(document.querySelector('[data-avis-rappel]')).opacity==='1');
+      ok(await avisRappel.evaluate(el=>{
+        const zone=el.getBoundingClientRect();
+        return zone.top>=0 && zone.bottom<=innerHeight && zone.height>100 && el.checkVisibility({checkOpacity:true});
+      }),'rappel : bloc visible dans le téléphone ou sur ordinateur');
+      if (captures) await p.screenshot({path:path.join(captures,'rappel-fiche-'+lang+'-'+width+'.png'),animations:'disabled'});
+    }
+    await fiche.locator('#rc-destinataire').fill(configRappel.email);
+    ok(await fiche.locator('[data-envoi-rappel]').isDisabled(), 'rappel : destinataire seul insuffisant');
+    await fiche.locator('#rc-accord').check();
+    await fiche.locator('[data-envoi-rappel]').click();
+    await fiche.locator('[data-arret-rappel]').waitFor();
+    const statutRappel = await api(p,'GET',rappel);
+    eq(statutRappel.j.status,'waiting','rappel : en attente');
+    ok(!JSON.stringify(statutRappel).includes(configRappel.email),'rappel : adresse non restituée');
+    eq(sql("SELECT count(*) FROM moderation_log WHERE details::text LIKE '%demo@example.invalid%'"),'0','rappel : aucun contact dans le journal');
+    await fiche.locator('[data-arret-rappel]').click();
+    await fiche.locator('#rc-destinataire').waitFor();
+    eq(sql("SELECT count(*) FROM settings WHERE "+refRappel),'0','rappel : annulation et effacement');
+    eq((await api(p,'PUT',rappel,{...configRappel,consent:true})).s,200,'rappel : nouveau choix explicite');
+    eq((await api(p,'PATCH','/api/v1/rover-accounts/'+compte.id,{expires_at:null})).s,200,'rappel : suppression de la fin');
+    eq(sql("SELECT count(*) FROM settings WHERE "+refRappel),'0','rappel : adresse effacée au changement de date');
+    sql("UPDATE rover_accounts SET expires_at="+(ancienTerme ? "'"+ancienTerme+"'" : 'NULL')+" WHERE id="+compte.id);
+    await p.goto('about:blank');
+    await aller(p,'rovers-comptes.html');
+
     // Anglais.
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
     await aller(p, 'rovers-comptes.html');
@@ -519,6 +580,8 @@ function ok(cond, quoi) {
       const px = await page(cx);
       await connecter(px, u, 'Essai-' + role + '-comptes-2026');
       await aller(px, 'rovers-comptes.html');
+      eq((await api(px,'GET',rappel)).s,403,'rappel : consultation réservée à l’administration');
+      eq((await api(px,'PUT',rappel,{...configRappel,consent:true})).s,403,'rappel : modification réservée à l’administration');
       ok((await main(px).locator('#rc-liste').textContent()).includes('geometre.essai'), `${role} : voit la liste des comptes`);
       eq(await main(px).locator('[data-rc="nouveau"], [data-rc="acces"], [data-rc="journal"], [data-rc="totaux"], [data-rc="libre"]').count(), 0, `${role} : aucun bouton d'écriture (administrateur seulement, comme l'ancienne interface)`);
       eq((await api(px, 'PUT', '/api/v1/rover-access', { reserve_all: true })).s, 403, `${role} : le hub refuse aussi l'écriture`);
