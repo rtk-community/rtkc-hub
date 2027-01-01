@@ -39,17 +39,20 @@ du Hub. Les scénarios correspondants restent nécessaires.
 | `liaison_station` | `annulation_par_la_station_libere_la_place` | `annulation` | 24 | — |
 | `liaison_station` | `rejeux_et_preuves_fausses_refuses_par_le_hub` | `rejeux` | 17 | — |
 | `liaison_station` | `base_tout_juste_reliee_sans_flux_analyse_la_station_se_dit_reliee` | `base_sans_flux` | 3 | 4 |
-| `liaison_station` | `appairage_valide_automatiquement_selon_les_criteres` | `appairage_auto` | 33 | — |
+| `liaison_station` | `appairage_valide_automatiquement_selon_les_criteres` | `appairage_auto` | 50 | — |
 | `liaison_station` | `la_station_trouve_le_hub_sans_connaitre_le_port` | `annonce_du_hub` | 6 | 6, 7, 8, 9 |
 | `liaison_station` | `trois_recepteurs_une_demarche_trois_bases_sans_saisie` | `trois_recepteurs` | 28 | 1, 2, 19, 20, 21, 22, 23, 24, 25 |
-| `liaison_station` | `plusieurs_recepteurs_validation_automatique_ou_refus` | `plusieurs_recepteurs` | 16 | — |
+| `liaison_station` | `plusieurs_recepteurs_validation_automatique_ou_refus` | `plusieurs_recepteurs` | 27 | — |
 | `complement` | `pairs_ipv4_projetes_sur_un_ecouteur_ipv6` | `pairs_projetes` | 3 | — |
 | `complement` | `lectures_longues_sans_bloquer_le_hub` | `lectures_longues` | 5 | — |
 | `complement` | `version_de_la_station_de_plus_de_16_mio` | `grosse_version` | 4 | — |
 
 Les 28 scénarios issus des essais d’intégration comportent 337 assertions directes.
-Le Hub en contrôle 316. Les 21 restantes concernent le client Station. Les trois
-compléments ajoutent 12 contrôles. Les fonctions communes et les répétitions
+Le Hub en contrôle 316. Les 21 restantes concernent le client Station. Le pilote
+C ajoute 28 contrôles pour les homonymes (n° 34 à 50 et n° 17 à 27). Ils vérifient
+la nouvelle base suffixée, la base d’origine inchangée, les jetons et les annulations.
+Avec la même clé après retrait, une nouvelle demande attend l’opérateur. Le comparateur
+historique garde sa séquence d’origine. Les trois compléments ajoutent 12 contrôles. Les fonctions communes et les répétitions
 s’ajoutent à ce décompte. `make contre-integration-c` ajoute une attente contraire
 à un premier résultat exact dans chaque groupe. Il exige quatre échecs identifiés
 et un retour 1 du pilote.
