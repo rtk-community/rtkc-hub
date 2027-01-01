@@ -75,3 +75,12 @@ La requête fait 181 octets, en comptant les fins de ligne. La première connexi
 aussi une GGA de 83 octets, soit 264 au total. Les anciens témoins de 177 et 260 octets
 étaient trop courts de quatre octets. L’essai `essai_temoin_vbs.py` refait ces deux
 calculs et vérifie qu’un autre nom ou une autre version reste visible.
+
+Après fermeture de la source, les cent consultations HTTP de `09-charge` demandent
+la même table sans base active que le client HTTP c3 de `01-sourcetable`.
+L’ancienne empreinte `5dda17d37c8a776f` ne correspondait pas à ce témoin complet.
+Le corps compte 293 octets. La réponse échappée, avec la date HTTP, mesure
+519 caractères. Après normalisation de la date, on obtient `0cbe1321a9025816`.
+Une lecture isolée après fermeture de la base donne la même empreinte.
+`essai_temoin_table.py` refait le calcul depuis la réponse complète et vérifie
+chaque ligne. Ce contrôle hors ligne ne mesure ni les délais ni la concurrence.
