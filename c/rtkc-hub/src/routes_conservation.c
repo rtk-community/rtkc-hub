@@ -3,7 +3,7 @@
 /*
  * Réglage de la durée de conservation, PROPRE AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le
  * hub Rust répond 404). Écran : Système › Serveur › Conservation. Audit de conservation, écarts
- * G1, G2 et G10 ; décisions D1 et D3 du propriétaire du 08/12/2026.
+ * G1, G2 et G10.
  *
  *   GET /api/v1/conservation   personnel : plafond en vigueur et durées qui en découlent (et
  *                              base_positions_days, durée des positions journalières des bases) ;
@@ -14,8 +14,7 @@
  *   PUT /api/v1/conservation/base-positions   administrateur : {days: 120 à 3 650}
  *
  * Positions journalières des bases (table base_position_daily, une médiane par base et par jour
- * UTC, pour mesurer leur mouvement) : décision du propriétaire du 16/12/2026 (« Oui 120 jours
- * minimum »), 1 095 jours (3 ans) par défaut, jamais moins de 120 jours (durée minimale du
+ * UTC, pour mesurer leur mouvement) : 1 095 jours (3 ans) par défaut, jamais moins de 120 jours (durée minimale du
  * protocole du mouvement), 3 650 au plus ; seule exception au plafond de 182 jours. Le changement
  * est noté au journal du hub (sans compte) et au journal de modération (avec le compte) ; la
  * durée raccourcie s'applique tout de suite (jours trop vieux retirés), et à chaque purge horaire.
@@ -23,14 +22,14 @@
  *   PUT /api/v1/conservation       administrateur : {days: 1 à 182}
  *   GET /api/v1/stats/retention    personnel : durée gardée des statistiques (séries)
  *   PUT /api/v1/stats/retention    administrateur : {days: 7 à 182}, remplace RETENTION_DAYS
- *       (décision du propriétaire du 16/12/2026 : « 182 jours oui max réglable » ; page Vigie
+ *       (page Vigie
  *       « Statistiques »). Changement inscrit au journal de modération (compte de l'administrateur,
  *       comme les autres réglages) ; le journal du programme ne porte que les durées.
  *
  * Le plafond dur de 182 jours ne peut que baisser. La purge (mh-poller, chaque heure ; mh-hubctl
  * purge) relit le réglage à chaque passage (conservation_db.c). Sans migration : table `settings`,
  * clé « conservation:jours », {"jours": N}. Alertes non résolues : 30 jours au moins, quel que soit le
- * réglage (décision du propriétaire du 10/12/2026). Aucun journal de ce fichier ne porte de compte.
+ * réglage. Aucun journal de ce fichier ne porte de compte.
  */
 #include <inttypes.h>
 #include <stdio.h>

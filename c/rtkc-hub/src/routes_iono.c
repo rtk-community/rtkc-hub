@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Météo GNSS, fonction 3 : surveillance de l'ionosphère, PROPRE AU HUB C (ROUTES_C_SEUL de
- * tools/routes_rust.py ; le hub Rust répond 404). Décision du propriétaire du 14/12/2026 ; calcul :
+ * tools/routes_rust.py ; le hub Rust répond 404). Calcul :
  * iono.h (ROTI fait par mh-qc à partir des phases des bases, indice Kp lu ici).
  *
  * ÉTEINT PAR DÉFAUT : réglage de l'administrateur (settings « meteo:iono ») :

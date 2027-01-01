@@ -76,7 +76,7 @@ depuis la machine d'essai. Ordres de grandeur retenus :
 
 Il faut y ajouter **MongoDB** (service `ginan-mongo`, borné à 1 cœur et 1 Go) : dans Ginan
 4.1.4, la publication SSR passe par lui (le filtre y écrit les précurseurs des corrections,
-l'émetteur NTRIP les relit) ; sans lui, le flux publié reste vide (constat du 7/11, lecture des
+l'émetteur NTRIP les relit) ; sans lui, le flux publié reste vide (lecture des
 sources de Ginan).
 
 Ginan est donc, de loin, ce qui dimensionne le serveur. On le borne dans son conteneur

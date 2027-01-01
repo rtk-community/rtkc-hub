@@ -1,6 +1,6 @@
 //! Sortie « serveur NTRIP » : ce que produit le récepteur est poussé vers un caster sous un point de
 //! montage (NTRIP 1 `SOURCE`, NTRIP 2 `POST`, TLS au choix). Le récepteur et l'appareil servent alors
-//! de base, comme avec la sortie « NTRIP Server » de GNSS Master.
+//! de base.
 //!
 //! Par défaut, seules les trames RTCM 3 valides du récepteur partent (le NMEA et l'UBX du même port
 //! restent sur l'appareil) ; `raw = true` envoie tout le flux tel quel. Reprise selon le document 7

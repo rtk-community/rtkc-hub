@@ -23,8 +23,7 @@ propre), compte IA créé par l'administrateur (POST /api/v1/agents), une copie 
 côté ; chaque programme appelle les 18 outils du Rust et dépose des propositions. Comparés : sorties
 (horodatages et identifiants masqués) et propositions enregistrées dans la base.
 
-Écarts voulus (propose et help, faux dans mcp.rs, corrigés en C : CORRIGES de tools/mcp_tools.py,
-décision du propriétaire du 29/11/2026) : ils sont vérifiés, pas ignorés. Phase 1 : chaque
+Écarts voulus (propose et help, faux dans mcp.rs, corrigés en C : CORRIGES de tools/mcp_tools.py) : ils sont vérifiés, pas ignorés. Phase 1 : chaque
 différence doit être exactement celle de la correction (voir « écarts voulus » plus bas), et elle
 doit apparaître. Phase 2 : côté Rust, toute proposition reste refusée (400) et l'aide introuvable
 (404), aucune proposition en base ; côté C, les propositions valides sont enregistrées (genre, base,
@@ -703,8 +702,8 @@ def differences(a, b):
 
 # ----------------------------------------------------------------------------- écarts voulus
 #
-# propose et help sont faux dans mcp.rs et corrigés en C (CORRIGES de tools/mcp_tools.py,
-# décision du propriétaire du 29/11/2026). Pour eux, l'égalité à l'octet n'est plus attendue :
+# propose et help sont faux dans mcp.rs et corrigés en C (CORRIGES de tools/mcp_tools.py). Pour eux,
+# l'égalité à l'octet n'est plus attendue :
 # chaque différence doit être exactement celle que la correction produit, sinon c'est un écart.
 #   - tools/list : les deux descripteurs (et eux seuls) diffèrent, chacun égal à la table ;
 #   - --list-tools : les deux lignes de ces outils, et elles seules ;

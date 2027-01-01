@@ -1,4 +1,4 @@
-//! Mot de passe oublié (demande du propriétaire, 12/11/2026). Un mot de passe est gardé en
+//! Mot de passe oublié. Un mot de passe est gardé en
 //! empreinte argon2 : on ne le retrouve pas, on le **remplace**. Deux voies :
 //!
 //! 1. **Sur la machine** (preuve qu'on la possède) : `docker compose exec backoffice hubctl

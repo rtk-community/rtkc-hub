@@ -2053,7 +2053,7 @@
   }
 
   // ---- demande de nouvelle moyenne par la Station (/api/v1/bases/{mp}/survey-requests, propre au
-  // hub C, contrat docs/contrat-api/23-demande-moyenne.md ; décision du propriétaire du 17/12/2026).
+  // hub C, contrat docs/contrat-api/23-demande-moyenne.md).
   // Ajout : carte et fenêtres reprennent celles de « Proposer au propriétaire » (carteMaj,
   // dialogueOffre). Accepter lance le levé de 24 h de la base ; rien n'est lancé sans ce clic.
   var TDM = {

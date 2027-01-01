@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * État de synchronisation de l'horloge du serveur, propre au hub C (décision du propriétaire
- * du 16/12). L'agent serveur lit l'état que le noyau tient pour la discipline NTP
+ * État de synchronisation de l'horloge du serveur, propre au hub C. L'agent serveur lit l'état que le
+ * noyau tient pour la discipline NTP
  * (adjtimex en lecture seule, modes = 0 : rien n'est réglé). L'horloge du noyau est commune
  * au conteneur et à la machine : c'est donc bien l'état de la machine.
  */

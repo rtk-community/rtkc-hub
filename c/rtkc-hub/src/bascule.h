@@ -38,7 +38,7 @@ enum {
 	MH_BASC_RESERVE_MAX = 1048576,
 	MH_BASC_SEUIL_MIN = 50,
 	MH_BASC_SEUIL_MAX = 99,
-	MH_BASC_CONSERVATION_MAX = 182, /* 6 mois, jamais 183 : décision D1 du 08/12/2026 */
+	MH_BASC_CONSERVATION_MAX = 182, /* 6 mois, jamais 183 */
 	MH_BASC_RELEVE_NOM_MAX = 96,
 	MH_BASC_RELEVES_MAX = 200, /* relevés rendus par la route ; le total est donné à part */
 };

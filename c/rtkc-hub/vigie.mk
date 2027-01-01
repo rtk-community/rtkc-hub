@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Interface Vigie du hub C (décision du propriétaire du 15/12/2026 : l'interface est celle des
+# Interface Vigie du hub C (l'interface est celle des
 # programmes C23). Les fichiers servis au navigateur (feuille de style, scripts, polices) sont
 # intégrés au programme à la construction par c_port/vigie/embarquer.c (C23, sans #embed) : rien
 # n'est lu sur le disque à l'exécution, rien ne vient de crates/. Liste fermée ci-dessous (le contenu
