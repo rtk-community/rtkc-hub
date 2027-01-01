@@ -99,6 +99,37 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       assert.match(await lignes.first().innerText(), /2026/);
       await largeur();
     });
+    await cas(vue + 'contenu de la copie et choix du détail', async () => {
+      etat.nightly[0].measurements = false;
+      etat.nightly[1].measurements = true;
+      await ouvrirPage(lg);
+      const option = main.locator('#sauv-mesures');
+      assert.equal(await option.count(), 1);
+      assert.equal(await option.isChecked(), false);
+      assert.match(await lignes.first().innerText(), fr ? /Sans mesures détaillées/ : /Without detailed measurements/);
+      assert.match(await lignes.last().innerText(), fr ? /Avec mesures détaillées/ : /With detailed measurements/);
+      await largeur();
+      await option.check();
+      await Promise.all([page.waitForEvent('download', {timeout:4500}), copie.click()]);
+      await lien.waitFor();
+      assert.deepEqual(envois, [{action:'backup', measurements:true}]);
+      assert.equal(await option.isChecked(), false, 'choix limité à cette copie');
+      await largeur();
+    });
+    await cas(vue + 'restauration sans mesures', async () => {
+      etat.task = archive('preview', {metadata:{...metadata, measurements:false}});
+      await ouvrirPage(lg);
+      const absence = fr ? /Sans mesures détaillées/ : /Without detailed measurements/;
+      assert.match(await main.locator('.sauv-contenu').innerText(), absence);
+      assert.match(await lignes.first().innerText(), fr ? /Détail inconnu/ : /Details unknown/);
+      await valider.click();
+      const confirmation = page.getByRole('dialog');
+      assert.match(await confirmation.innerText(), absence);
+      await confirmation.locator('.pied button').first().click();
+      await confirmation.waitFor({state:'detached'});
+      assert.deepEqual(envois, []);
+      await largeur();
+    });
     await cas(vue + 'reprises du banc isolé', async () => {
       await ouvrirPage(lg);
       const bilans = main.locator('#sauv-bilans'), res = main.locator('#sauv-resultats');

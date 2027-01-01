@@ -23,6 +23,8 @@ struct sauvegarde_info {
 	char version[MH_VH_ETIQUETTE_MAX];
 	char date[21];
 	uint64_t migration, bases, comptes, octets_sql;
+	/* Zéro pour un ancien manifeste. Un manifeste récent impose les deux COPY ou aucun. */
+	enum { MESURES_INCONNUES, MESURES_ABSENTES, MESURES_PRESENTES } mesures;
 };
 
 /* Flux USTAR déjà décompressé, lu sans extraction ni retour en arrière. Les hachages

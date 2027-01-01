@@ -256,6 +256,40 @@ static void remplacer(struct archive *a, const char *avant, const char *apres, i
 	assert(lire(&variante) == attendu);
 }
 
+static void contenu_mesures(void)
+{
+#define SANS "\"format\":1,\"measurements\":false"
+#define AVEC "\"format\":1,\"measurements\":true"
+#define FORMAT "\"format\":1"
+#define QC "COPY public.stream_qc (id) FROM stdin;\n11\n\\.\n"
+#define CIEL "COPY public.stream_sky (id) FROM stdin;\n22\n\\.\n"
+	struct archive a;
+	fabriquer(&a, dump, nullptr);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_OK);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+	remplacer(&a, FORMAT, FORMAT ",\"measurements\":0", SAUVEGARDE_INVALIDE);
+	remplacer(&a, FORMAT, SANS ",\"autre\":1", SAUVEGARDE_INVALIDE);
+	fabriquer(&a, BASES USERS QC CIEL FIN, nullptr);
+	assert(lire(&a) == SAUVEGARDE_OK); /* manifeste historique */
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_OK);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
+	fabriquer(&a, BASES USERS QC FIN, nullptr);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
+	fabriquer(&a, BASES USERS CIEL FIN, nullptr);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
+	fabriquer(&a, BASES USERS CIEL QC QC FIN, nullptr);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+	fabriquer(&a, BASES USERS CIEL QC CIEL FIN, nullptr);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+#undef CIEL
+#undef QC
+#undef FORMAT
+#undef AVEC
+#undef SANS
+}
+
 static void contenu(void)
 {
 	struct archive a;
@@ -326,6 +360,7 @@ int main(int argc, char **argv)
 	noms();
 	format_tar();
 	contenu();
+	contenu_mesures();
 	puts("ok    sauvegarde : USTAR, chemins, manifeste, versions, sommes, gzip, tables et fin de pg_dump");
 	return 0;
 }

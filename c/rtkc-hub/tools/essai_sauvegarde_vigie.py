@@ -9,6 +9,8 @@ La Station conserve son jeton et son AC. L'administrateur ne transfère que le f
   tools/base_jetable.sh python3 -I tools/essai_sauvegarde_vigie.py --c build/mh-backoffice-san
 """
 import argparse
+import gzip
+import hashlib
 import http.client
 import io
 import json
@@ -225,7 +227,47 @@ def journal(hub, nom, confidentiel):
     return texte
 
 
-def essai(binaire, dossiers, pg):
+def donnees(sql):
+    """Empreintes des lignes du banc, sans imprimer leur contenu. Garder les doublons."""
+    tables, sequences, table = {}, {}, None
+    for ligne in sql.split(b'\n'):
+        if table is not None:
+            if ligne == b'\\.':
+                table = None
+            else:
+                tables[table].append(hashlib.sha256(ligne).digest())
+        elif ligne.startswith(b'COPY public.'):
+            table = ligne.split()[1]
+            exiger(table not in tables, 'Table en double')
+            tables[table] = [hashlib.sha256(ligne).digest()]
+        elif ligne.startswith(b'SELECT pg_catalog.setval('):
+            nom = ligne.split(b"'")[1]
+            exiger(nom not in sequences, 'Séquence en double')
+            sequences[nom] = ligne
+    exiger(table is None and tables and sequences, 'Copie sans tables ou séquences')
+    return {k: (v[0], sorted(v[1:])) for k, v in tables.items()}, sequences
+
+
+def comparer(pg, copie, detail):
+    exiger(grappe_jetable() == pg, 'Changement de grappe')
+    apres = subprocess.run(['pg_dump', '-h', '127.0.0.1', '-p', str(pg), '-U', 'hub', '-d', 'hub',
+                            '--no-owner', '--data-only'], capture_output=True, check=True, timeout=60).stdout
+    avant, series = donnees(gzip.decompress(copie))
+    tables, compteurs = donnees(apres)
+    for nom in (b'public.stream_qc', b'public.stream_sky'):
+        if detail:
+            exiger(len(avant[nom][1]) == 1, 'Mesure détaillée manquante')
+        else:
+            exiger(nom not in avant and not tables[nom][1], 'Détail inattendu')
+            del tables[nom]
+    exiger(set(avant) == set(tables), 'Liste des tables différente après restauration')
+    for nom in avant:
+        exiger(avant[nom] == tables[nom], f'Données différentes pour {nom.decode()}')
+    exiger(series == compteurs, 'Séquences différentes après restauration')
+    print(f'{len(avant)} tables, {len(series)} séquences, mesures détaillées {"incluses" if detail else "exclues"}')
+
+
+def essai(binaire, dossiers, pg, detail):
     mdp, lecteur, temporaire = (secrets.token_urlsafe(24) for _ in range(3))
     ac = dossiers / 'station-ca.pem'
     a, b = dossiers / 'premiere', dossiers / 'nouvelle'
@@ -263,6 +305,11 @@ def essai(binaire, dossiers, pg):
         c.appel('GET', '/vigie/sauvegarde.html', vue)
         c.appel('PUT', '/api/v1/branding/name', admin, {'name': 'Hub du Nord'})
         psql(pg, "UPDATE bases SET identifier=chr(27) || chr(127) WHERE mountpoint='SAUV1'", 'hub')
+        psql(pg, """INSERT INTO stream_qc
+              (mountpoint, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands,
+               has_1005, has_1033, has_1230, has_eph, score)
+              VALUES ('SAUV1', 60, 321, 3, 0, 3, '{}', '[]', '{}', true, true, true, true, 80);
+              INSERT INTO stream_sky (mountpoint, window_s, sats, suite) VALUES ('SAUV1', 60, '[]', '[]');""", 'hub')
         # Éviter qu'une petite archive ne tienne entièrement dans le tampon réseau du système.
         (a / 'data/antex/ngs20.atx').write_bytes(secrets.token_bytes(5 << 20))
         (a / 'data/antex/antenne (1).atx').write_text('essai')
@@ -271,6 +318,9 @@ def essai(binaire, dossiers, pg):
         c.appel('GET', SAUVEGARDES, codes=(401,))
         c.appel('GET', SAUVEGARDES, vue, codes=(403,))
         c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
+        for mauvais in (0, 1, None, 'oui'):
+            c.appel('POST', SAUVEGARDES, admin, {'action': 'backup', 'measurements': mauvais}, codes=(400,))
+        c.appel('POST', SAUVEGARDES, admin, {'action': 'preview', 'measurements': True}, codes=(400,))
         fichier_env = a / '.env'
         valide = fichier_env.read_text()
         fichier_env.write_text(valide + 'SMTP_URL="valeur incomplète\n')
@@ -279,8 +329,9 @@ def essai(binaire, dossiers, pg):
         exiger(echec['error'] == 'setting' and echec['setting'] == 'SMTP_URL'
                and 'incomplète' not in str(echec), 'Erreur de réglage non expliquée')
         fichier_env.write_text(valide)
-        ident = c.demande(admin, 'backup')
+        ident = c.demande(admin, 'backup', measurements=True) if detail else c.demande(admin, 'backup')
         tache = c.tache(admin, ident, 'backup')
+        exiger(tache['metadata'].get('measurements') is detail, 'Contenu annoncé à la création')
         chemin = f'{SAUVEGARDES}/{ident}'
         c.appel('GET', chemin, codes=(401,))
         c.appel('GET', chemin, vue, codes=(403,))
@@ -325,10 +376,14 @@ def essai(binaire, dossiers, pg):
         nuit = '20261118-0230'
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             copie = tar.extractfile('base.sql.gz').read()
-        (a / 'backups' / f'hub-{nuit}.sql.gz').write_bytes(copie)
+        fichier = a / 'backups' / f'hub-{nuit}.sql.gz'
+        fichier.write_bytes(copie)
+        profil = fichier.with_name('.profil-' + fichier.name)
+        profil.write_text(f'{int(detail)} {hashlib.sha256(copie).hexdigest()}\n')
         hote.passage(a)
         nuits = c.appel('GET', SAUVEGARDES, admin)['nightly']
         exiger(len(nuits) == 1 and nuits[0]['size'] == len(copie) and nuits[0]['id'] == nuit, 'Copies de nuit')
+        exiger(nuits[0].get('measurements') is detail, 'Contenu de la copie de nuit')
         avant = 'avant-maj-20261118-035959'
         (a / 'backups' / f'hub-{avant}.sql.gz').write_bytes(copie)
         hote.passage(a)
@@ -391,6 +446,7 @@ def essai(binaire, dossiers, pg):
         # Plus d'une heure en tout, mais des données arrivent toujours : l'envoi va au bout.
         apercu = c.televerser(admin, archive, lent=True)
         details = c.tache(admin, apercu, 'preview')['metadata']
+        exiger(details.get('measurements') is detail, 'Contenu annoncé avant restauration')
         exiger(details['bases'] == 1 and details['comptes'] == 2 and details['date'] and details['version'],
                'Contenu annoncé dans l’aperçu')
         (b / 'volume-plein').touch()
@@ -424,6 +480,7 @@ def essai(binaire, dossiers, pg):
     print('6. Restauration par l’hôte et redémarrage avec la configuration restaurée')
     hote.passage(b)
     journal(b, 'neuf', confidentiel)
+    comparer(pg, copie, detail)
     exiger(any((b / 'backups').glob('hub-avant-restauration-*.sql.gz')), 'Copie de retour absente')
     exiger(psql(pg, "SELECT identifier = chr(27) || chr(127) FROM bases WHERE mountpoint='SAUV1'", 'hub')
            == 't', 'Les caractères ESC et DEL doivent traverser la sauvegarde')
@@ -464,6 +521,7 @@ def essai(binaire, dossiers, pg):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--c', type=Path, default=ICI.parent / 'build/mh-backoffice')
+    parser.add_argument('--avec-mesures', action='store_true')
     args = parser.parse_args()
     os.umask(0o077)
     pg = grappe_jetable()
@@ -472,7 +530,7 @@ def main():
     psql(pg, 'CREATE ROLE hub LOGIN SUPERUSER')
     psql(pg, 'CREATE DATABASE hub OWNER hub')
     with tempfile.TemporaryDirectory(prefix='sauvegarde-vigie.') as chemin:
-        essai(args.c.resolve(), Path(chemin), pg)
+        essai(args.c.resolve(), Path(chemin), pg, args.avec_mesures)
 
 
 if __name__ == '__main__':

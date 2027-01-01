@@ -6,6 +6,7 @@
 (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc, URL_COPIES = "/api/v1/host/backups", TRANCHE = 2 * 1024 * 1024;
+  var avecMesures = false;
   var minuterie, lecture = 0, local = null, incident = null, muet = false;
   var avance, animation, dateCopie, suivreAction = false, ancreVue = false;
   var RESTAURATION = "rtkc.restauration", TELECHARGER = "rtkc.telecharger", demandeFichier;
@@ -17,7 +18,10 @@
       preparation: "Le service de sauvegarde se prépare. Patientez quelques minutes.", mfa: "Activez la double authentification dans votre compte pour accéder aux sauvegardes.",
       lecture: "Impossible de lire les sauvegardes.", relire: "Réessayer", place: function (libre, besoin) { return "Il reste " + libre + ". Une sauvegarde demande " + besoin + "."; },
       placeRequise: function (libre, besoin) { return "Il reste " + libre + ". Cette opération demande " + besoin + "."; },
-      copier: "Sauvegarder", maintenant: "Sauvegarder sur mon ordinateur", contenu: "Base de données, comptes, réglages, clés et certificats. Les enregistrements sont exclus.",
+      copier: "Sauvegarder", maintenant: "Sauvegarder sur mon ordinateur", contenu: "Comptes, bases, positions, réglages, clés, certificats, journaux et résumés. Les enregistrements sont exclus.",
+      optionMesures: "Inclure les mesures détaillées de qualité et du ciel", effetMesures: "Le fichier sera plus volumineux. Ce choix vaut pour cette copie.",
+      mesures: "Qualité et ciel", avec: "Avec mesures détaillées", sans: "Sans mesures détaillées", inconnu: "Détail inconnu",
+      avertirMesures: "Les anciennes mesures détaillées ne seront pas restaurées. La collecte reprendra après le redémarrage.",
       alerte: "Le fichier de sauvegarde contient les mots de passe et les clés du hub. Gardez-le en lieu sûr, ailleurs que sur cette machine.",
       conseil: "Téléchargez une sauvegarde et rangez-la sur un autre appareil.", doc: "Automatiser la copie hors de la machine",
       derniere: "Dernière sauvegarde téléchargée", jamais: "Aucun téléchargement complet enregistré.",
@@ -62,7 +66,10 @@
       preparation: "The backup service is starting. Wait a few minutes.", mfa: "Enable two-factor authentication in your account to access backups.",
       lecture: "Could not read the backup list.", relire: "Try again", place: function (libre, besoin) { return libre + " free. A backup needs " + besoin + "."; },
       placeRequise: function (libre, besoin) { return libre + " free. This operation needs " + besoin + "."; },
-      copier: "Back up", maintenant: "Back up to my computer", contenu: "Database, accounts, settings, keys and certificates. Recordings are excluded.",
+      copier: "Back up", maintenant: "Back up to my computer", contenu: "Accounts, bases, positions, settings, keys, certificates, logs and summaries. Recordings are excluded.",
+      optionMesures: "Include detailed quality and sky measurements", effetMesures: "This increases the file size. Your choice applies to this backup only.",
+      mesures: "Quality and sky", avec: "With detailed measurements", sans: "Without detailed measurements", inconnu: "Details unknown",
+      avertirMesures: "Past detailed measurements will not be restored. Collection will resume after restart.",
       alerte: "The backup file contains the hub’s passwords and keys. Keep it safe, somewhere other than this machine.",
       conseil: "Download a backup and store it on a different device.", doc: "Automate off-site backups",
       derniere: "Last backup downloaded", jamais: "No completed downloads recorded.",
@@ -200,9 +207,13 @@
   function avertir(noms, libelle) {
     return Array.isArray(noms) && noms.length ? S.message("warn", libelle + " · " + esc(noms.join(", "))) : "";
   }
+  function mesures(t, m) {
+    return m.measurements === true ? t.avec : m.measurements === false ? t.sans : t.inconnu;
+  }
   function resume(t, m, lg) {
     return '<div class="sauv-contenu">' + S.cle(t.date, date(m.date, lg)) + S.cle(t.version, esc(m.version || "—")) +
-      S.cle(t.bases, S.nb(m.bases, lg)) + S.cle(t.comptes, S.nb(m.comptes, lg)) + "</div>";
+      S.cle(t.bases, S.nb(m.bases, lg)) + S.cle(t.comptes, S.nb(m.comptes, lg)) +
+      S.cle(t.mesures, mesures(t, m)) + "</div>";
   }
   function suivi(lg, d) {
     var t = T[lg], a = local || d.task;
@@ -236,7 +247,7 @@
       function bouton(act, label) {
         return S.bouton(label, { act: act, donnee: n.id, desactive: stop, attrs: ' aria-label="' + label + ' · ' + quand + '"' });
       }
-      return '<li><time>' + quand + "</time><span>" + S.octets(n.size, lg) + '</span><div>' +
+      return '<li><time>' + quand + "</time><span>" + mesures(t, n) + " · " + S.octets(n.size, lg) + '</span><div>' +
         bouton("download", t.prendre) + bouton("preview", t.lire) + "</div></li>";
     }).join("");
     return S.panneau("c12", "horloge", t.nuits, t.total + " · " + S.octets(taille, lg),
@@ -344,6 +355,9 @@
     var stop = !!bloquee(d), etat = !d.available ? S.message("warn", d.at ? t.indisponible : t.preparation) : manque(d) ?
       direErreur(t, { error: "space", free: d.free, needed: d.needed }, lg) : S.bilanPage(espace(t, d, lg));
     var copie = S.panneau("c6", "disque", t.copier, "", "<p>" + t.contenu + "</p>" +
+      '<label class="sauv-option"><input id="sauv-mesures" type="checkbox" aria-describedby="sauv-effet"' +
+      (avecMesures ? " checked" : "") + (stop ? " disabled" : "") + '><span>' + t.optionMesures + "</span></label>" +
+      '<small id="sauv-effet">' + t.effetMesures + "</small>" +
       S.rangee(S.bouton(t.maintenant, { act: "backup", plein: true, icone: "plus", desactive: stop, attrs: ' id="sauv-ordinateur"' })));
     var choix = S.panneau("c6", "relancer", t.ouvrir, "", "<p>" + t.source + '</p><label class="sauv-fichier">' +
       '<span>' + t.choisir + '</span><input type="file" id="sauv-fichier" aria-describedby="sauv-max"' +
@@ -489,6 +503,7 @@
   async function demander(d, o, action, source, fichier) {
     if (bloquee(d)) { return; }
     var corps = { action: action };
+    if (action === "backup" && avecMesures) { corps.measurements = true; }
     if (source) { corps.source = source; }
     if (action === "restore") {
       if (!d.task || d.task.id !== source || d.task.action !== "preview" || d.task.state !== "done" || !complete(d.task.metadata) || manque(d.task) || autreCompte(d) || expire(d.task)) {
@@ -516,6 +531,7 @@
     try {
       var recu = await o.api(URL_COPIES, { methode: "POST", corps: corps });
       if (!recu || !identifiant(recu.id)) { throw new Error(); }
+      if (action === "backup") { avecMesures = false; }
       if (action === "backup" || action === "download") { fichierAttendu(recu.id); }
       if (fichier) { await Vigie.ecriture(function () { return envoyer(fichier, recu.id, o); }); }
       d.task = { id: recu.id, action: fichier ? "preview" : action, state: "pending", percent: 0, step: "wait" };
@@ -543,7 +559,10 @@
       restore: function (b, id) {
         var lg = o.langue(), t = T[lg];
         if (expire(d.task)) { o.rendre(); return; }
-        S.confirmer(t.confirmer, date(d.task.metadata.date, lg) + " · " + esc(d.task.metadata.version) + "<br>" + t.consequence, t.ouvrir, { danger: true }, function () {
+        var meta = d.task.metadata, detail = mesures(t, meta);
+        if (meta.measurements === false) { detail += ". " + t.avertirMesures; }
+        S.confirmer(t.confirmer, date(meta.date, lg) + " · " + esc(meta.version) + "<br>" + detail +
+          "<br>" + t.consequence, t.ouvrir, { danger: true }, function () {
           S.fermer(true);
           demander(d, o, "restore", id);
         }, b);
@@ -551,6 +570,8 @@
     });
     suite(main, d, o);
     lireReprises(main, o.langue());
+    var option = main.querySelector("#sauv-mesures");
+    if (option) { option.addEventListener("change", function () { avecMesures = option.checked; }); }
     var champ = main.querySelector("#sauv-fichier");
     if (champ) {
       champ.addEventListener("change", function () {

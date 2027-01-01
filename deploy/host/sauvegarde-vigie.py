@@ -178,6 +178,9 @@ def tuyau(args, sortie=None):
         codes = [p.wait() for p in processus]
         if codes[-1] and '/usr/local/bin/mh-sauvegarde' in args[-1]:
             raise Refus({2: 'invalid', 3: 'incomplete', 4: 'newer', 5: 'large'}.get(codes[-1], 'failed'))
+        for outils, code in zip(args, codes):
+            if code and '/usr/local/bin/mh-sauvegarde-sql' in outils:
+                raise Refus('large' if code == 5 else 'incomplete')
         exiger(not any(codes), 'invalid')
         return resultat
     finally:
@@ -266,7 +269,22 @@ def place_restauration(octets, meta):
 COPIE = re.compile(r'(?:[0-9]{8}-[0-9]{4}|avant-(?:maj|restauration)-[0-9]{8}-[0-9]{6})')
 
 
-def inventaire():
+# Seules ces deux séries de mesures sont facultatives. Les résumés et
+# toutes les autres tables restent soumis au contrôle complet du catalogue.
+DETAIL = ('stream_qc', 'stream_sky')
+
+
+def profil(p):
+    fichier = p.with_name('.profil-' + p.name)
+    if not present(fichier):
+        return None, None
+    with regulier(fichier, 80) as f:
+        marque = re.fullmatch(rb'([01]) ([a-f0-9]{64})\n', f.read())
+    exiger(marque, 'incomplete')
+    return marque[1] == b'1', marque[2].decode('ascii')
+
+
+def inventaire(avec_mesures=False):
     nuits = []
     for p in (HUB / 'backups').glob('hub-*.sql.gz'):
         nom = p.name[4:-7]
@@ -274,7 +292,11 @@ def inventaire():
         if COPIE.fullmatch(nom) and stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
             genre = ('before_update' if nom.startswith('avant-maj-') else
                      'before_restore' if nom.startswith('avant-restauration-') else 'nightly')
-            nuits.append(dict(id=nom, size=st.st_size, date=utc(st.st_mtime), kind=genre,
+            try:
+                detail, _ = profil(p)
+            except (OSError, Refus):
+                detail = None
+            nuits.append(dict(id=nom, size=st.st_size, date=utc(st.st_mtime), kind=genre, measurements=detail,
                               settings=genre == 'before_restore' and (PRIVE / nom / 'liste.json').is_file()))
     etat['nightly'] = sorted(nuits, key=lambda x: x['date'], reverse=True)
     db, migration = commande(SQL + ["SELECT pg_database_size('hub'), max(version) FROM _sqlx_migrations WHERE success"]).split(b'|')
@@ -285,6 +307,11 @@ def inventaire():
         if stat.S_ISREG(st.st_mode) and st.st_size <= plafond(nom) and admissible(nom):
             config += st.st_size
     taille = next((x['size'] for x in etat['nightly'] if x['kind'] == 'nightly'), int(db) // 3)
+    # Une petite copie de nuit ne permet pas de prévoir le volume avec
+    # les mesures. Au minimum, reprendre l'estimation de première copie,
+    # dans la limite de la taille que le format permet effectivement.
+    if avec_mesures:
+        taille = max(taille, min(int(db) // 3, 8192 * MIO))
     etat.update(free=libre(), needed=3 * taille + 2 * config + 128 * MIO + reserve())
     t = etat.get('task')
     if t and t['state'] == 'done' and t['action'] == 'preview':
@@ -309,7 +336,7 @@ def reglages(source):
         yield from fichiers()
 
 
-def fabriquer(archive, source):
+def fabriquer(archive, source, detail=False):
     noter(step='database', percent=10)
     base = TRAVAIL / 'base.sql.gz'
     date = utc(time.time())
@@ -317,11 +344,22 @@ def fabriquer(archive, source):
         nuit = next((x for x in etat['nightly'] if x['id'] == source), None)
         exiger(nuit and COPIE.fullmatch(source), 'expired')
         date = nuit['date']
-        with regulier(HUB / 'backups' / ('hub-' + source + '.sql.gz')) as f:
+        chemin = HUB / 'backups' / ('hub-' + source + '.sql.gz')
+        detail, empreinte = profil(chemin)
+        with regulier(chemin) as f:
+            exiger(os.fstat(f.fileno()).st_size < 8192 * MIO, 'large')
             ecrire(base, f)
+        if empreinte:
+            with base.open('rb') as f:
+                h = hashlib.sha256()
+                for bloc in iter(lambda: f.read(MIO), b''):
+                    h.update(bloc)
+            exiger(h.hexdigest() == empreinte, 'incomplete')
     else:
         with base.open('xb') as f:
-            tuyau([DUMP + ['-Z', '6']], f)
+            options = [] if detail else ['--exclude-table-data=public.' + nom for nom in DETAIL]
+            tuyau([DUMP + options + ['-Z', '6']], f)
+    exiger(base.stat().st_size < 8192 * MIO, 'large')
     chiffres = tuyau([['gzip', '-dc', base], IMAGE + ['/usr/local/bin/mh-sauvegarde-sql', '--inventaire']])
     bases, comptes, migration = map(int, chiffres.split())
     noter(step='files', percent=50)
@@ -358,6 +396,8 @@ def fabriquer(archive, source):
         etat['task']['skipped'] = ignores
         doc = dict(format=1, version=VERSION, migration=migration, date=date, bases=bases,
                    comptes=comptes, sha256=sommes)
+        if detail is not None:
+            doc['measurements'] = detail
         manifeste = TRAVAIL / 'manifeste.json'
         manifeste.write_text(json.dumps(doc))
         tar.add(manifeste, 'manifeste.json', recursive=False)
@@ -371,7 +411,7 @@ def verifier(archive, migration):
                              IMAGE + ['/usr/local/bin/mh-sauvegarde', VERSION, str(migration)]]))
 
 
-def reconstruire(version, migration):
+def reconstruire(version, migration, detail=None):
     # Pour une copie ancienne, retrouver le catalogue de sa version à partir des seuls
     # fichiers SQL locaux. Cette base vide ne sert qu'à produire le schéma.
     ancienne = version < migration
@@ -383,20 +423,30 @@ def reconstruire(version, migration):
         if ancienne:
             commande(['docker', 'compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl',
                       'migrate-restore', 'prepare', str(version)])
-        return assembler('hub_restauration' if ancienne else 'hub', version)
+        return assembler('hub_restauration' if ancienne else 'hub', version, detail)
     finally:
         if ancienne:
             commande(admin + ['DROP DATABASE hub_restauration WITH (FORCE)'])
 
 
-def assembler(base, version):
+def assembler(base, version, detail=None):
     # Jamais de psql alimenté par l'archive. Les deux parties du schéma et le catalogue
     # viennent de la même base locale. Le filtre ne rend que les COPY et les compteurs.
     sql = DB + ['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', base, '-c']
     dump = DB + ['pg_dump', '-U', 'hub', '-d', base, '--no-owner']
     source = TRAVAIL / 'contenu/base.sql.gz'
     catalogue = TRAVAIL / 'catalogue'
-    catalogue.write_bytes(commande(sql + [CATALOGUE]) + b'\n')
+    modele = commande(sql + [CATALOGUE])
+    vide = b''
+    if detail is False:
+        # Deux COPY vides, déduits exclusivement du schéma de la version locale.
+        # Le filtre exige toujours chaque table exactement une fois. Une table
+        # de mesures inattendue dans le fichier ferait donc refuser le doublon.
+        for nom in DETAIL:
+            entetes = [l for l in modele.splitlines() if l.startswith(b'COPY public.' + nom.encode() + b' (')]
+            exiger(len(entetes) == 1, 'incomplete')
+            vide += entetes[0] + b'\n\\.\n'
+    catalogue.write_bytes(modele + b'\n' + vide)
     donnees = TRAVAIL / 'donnees.gz'
     with donnees.open('xb') as f:
         tuyau([['bash', '-eo', 'pipefail', '-c', 'cat "$1"; gzip -dc "$2"', 'copie', catalogue, source],
@@ -412,7 +462,7 @@ def assembler(base, version):
     return cible
 
 # L'installation cible garde ses accès à PostgreSQL et ses choix d'exécution.
-LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HUB_AUTH', 'HUB_MFA',
+LOCAUX = {'HUB_BACKUP_DETAIL', 'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HUB_AUTH', 'HUB_MFA',
           'HUB_ALLOWED_HOSTS', 'HUB_ALLOWED_ORIGINS', 'HUB_TRUSTED_PROXIES', 'HUB_TLS_ADMIN',
           'HUB_ADMIN_NETWORKS', 'HUB_HTTP_BIND', 'HUB_LAN_ADDR', 'HUB_TLS_PUBLISH_LAN',
           'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS',
@@ -840,7 +890,7 @@ def travail(q, migration, precedente):
         commande(['tar', '--no-same-owner', '--no-same-permissions', '-xzf', archive, '-C', contenu])
         parametres(contenu)
         noter(step='database', percent=25)
-        pret = reconstruire(precedente['metadata']['migration'], migration)
+        pret = reconstruire(precedente['metadata']['migration'], migration, precedente['metadata'].get('measurements'))
         noter(step='swap', percent=65)
         commande(['bash', 'deploy/restore.sh', str(pret), '--vigie'], input=b'oui\n', pass_fds=(9,))
         exiger(JOURNAL.exists())
@@ -858,7 +908,7 @@ def travail(q, migration, precedente):
         taille = next((x['size'] for x in etat['nightly'] if x['id'] == source), 0)
         derniere = next((x['size'] for x in etat['nightly'] if x['kind'] == 'nightly'), 0)
         place(3 * max(0, taille - derniere))
-        fabriquer(archive, source)
+        fabriquer(archive, source, q.get('measurements', False))
     noter(step='check', percent=82)
     meta = verifier(archive, migration)
     taille = archive.stat().st_size
@@ -886,6 +936,7 @@ def lire_demande(demande):
         with regulier(demande, 1024) as f:
             q = json.load(f)
         exiger(isinstance(q, dict) and isinstance(q.get('id'), str) and re.fullmatch('[a-f0-9]{32}', q['id'])
+               and ('measurements' not in q or (q.get('action') == 'backup' and type(q['measurements']) is bool))
                and q.get('action') in ('backup', 'download', 'preview', 'restore')
                and isinstance(q.get('source'), str) and isinstance(q.get('actor'), int) and q['actor'] > 0
                and isinstance(q.get('size'), int) and 0 <= q['size'] <= MAX and isinstance(q.get('at'), int))
@@ -932,7 +983,7 @@ def traiter():
     try:
         exiger(time.time() - 900 <= q['at'] <= time.time() + 30 and
                q['at'] >= int((HOST / 'agent-installed').lstat().st_mtime), 'expired')
-        migration = inventaire()
+        migration = inventaire(avec_mesures=q.get('measurements', False))
         travail(q, migration, precedente)
     except Exception as e:
         if JOURNAL.exists():

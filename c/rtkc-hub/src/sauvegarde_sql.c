@@ -30,7 +30,7 @@ struct copie {
 };
 
 struct filtre {
-	bool inventaire, catalogue;
+	bool inventaire, catalogue, trop_gros;
 	bool vus[4];
 	uint64_t bases, comptes, migration;
 	size_t nombre, taille;
@@ -291,8 +291,10 @@ static bool filtrer(struct filtre *f)
 				goto fin;
 			if (!f->catalogue) {
 				total += len + (lf ? 1u : 0u);
-				if (total > SQL_MAX)
+				if (total > SQL_MAX) {
+					f->trop_gros = true;
 					goto fin;
+				}
 			}
 			if (utilise + len + 1 > capacite) {
 				capacite = utilise + len + sizeof bloc;
@@ -331,5 +333,5 @@ int main(int argc, char **argv)
 	bool ok = filtrer(&f);
 	for (size_t i = 0; i < f.nombre; i++)
 		free(f.objets[i].entete);
-	return ok ? 0 : 1;
+	return ok ? 0 : (f.trop_gros ? 5 : 1);
 }

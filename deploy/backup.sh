@@ -37,7 +37,13 @@ if [ -r "$RESERVE" ]; then . "$RESERVE"; else rtkc_place_ok() { return 0; }; fi
 # pg_dump vers le fichier $1, arrêté si la réserve est entamée en route.
 copier() {
   # 6 h au plus : une copie bloquée (verrou, réseau) ne retient pas les suivantes.
-  $DOUX timeout 6h pg_dump -h db -U hub -d hub --no-owner -Z 6 -f "$1" &
+  cible=$1
+  case "${HUB_BACKUP_DETAIL:-0}" in
+    0) set -- --exclude-table-data=public.stream_qc --exclude-table-data=public.stream_sky ;;
+    1) set -- ;;
+    *) echo "HUB_BACKUP_DETAIL doit valoir 0 ou 1" >&2; return 1 ;;
+  esac
+  $DOUX timeout 6h pg_dump -h db -U hub -d hub --no-owner "$@" -Z 6 -f "$cible" &
   copie=$!
   while kill -0 "$copie" 2>/dev/null; do
     if ! rtkc_place_ok /backups; then
@@ -71,8 +77,49 @@ faire_place() {
     perimee=$(find "$vieille" -mtime +"$KEEP" -print) || return 1
     [ -n "$perimee" ] || continue
     rm -f "$vieille" || return 1
+    rm -f "${vieille%/*}/.profil-${vieille##*/}" || return 1
     echo "place : copie de plus de $KEEP jours effacée ($vieille)"
   done
+}
+# Deux passages à priorité basse, sans fichier SQL décompressé. Le premier
+# vérifie le flux gzip, CRC compris, et mesure les octets. En sh, la réussite
+# de wc seule ne prouve rien. Le producteur écrit donc un témoin après la fin.
+verifier_copie() {
+  local octets brut
+  octets=$(stat -c %s "$1") || return 1
+  if [ "$octets" -ge 8589934592 ]; then
+    echo "ALERTE : sauvegarde compressée de 8 Gio ou plus, copie précédente conservée" >&2
+    return 1
+  fi
+  brut=$({ $DOUX gzip -dc "$1" && printf 'ok\n' > "$2"; } | $DOUX wc -c) || return 1
+  [ -s "$2" ] || return 1
+  if [ "$brut" -gt 68719476736 ]; then
+    echo "ALERTE : sauvegarde SQL de plus de 64 Gio, copie précédente conservée" >&2
+    return 1
+  fi
+  $DOUX gunzip -c "$1" | $DOUX tail -n 5 | grep -q 'PostgreSQL database dump complete'
+}
+# L'empreinte rattache le descriptif à cette seule copie. Réserver son nom
+# avant le renommage du SQL empêche deux copies de la même minute de se croiser.
+publier() {
+  local somme marque profil
+  profil="${2%/*}/.profil-${2##*/}"
+  if [ -f "$2" ] && [ ! -L "$2" ]; then
+    echo "ALERTE : copie déjà présente pour cette minute, elle est conservée" >&2
+    return 1
+  fi
+  marque=$(mktemp /backups/.profil.XXXXXX) || return 1
+  if verifier_copie "$1" "$marque" &&
+     somme=$($DOUX sha256sum < "$1") &&
+     printf '%s %s\n' "${HUB_BACKUP_DETAIL:-0}" "${somme%% *}" > "$marque" &&
+     ln -T "$marque" "$profil"; then
+    if rm -f "$marque" && mv -fT "$1" "$2"; then
+      return 0
+    fi
+    rm -f "$profil"
+  fi
+  rm -f "$marque"
+  return 1
 }
 copie() {
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"
@@ -90,7 +137,7 @@ copie() {
     echo "ALERTE : sauvegarde non faite, $RTKC_PLACE" >&2
     return 1
   fi
-  compressed=$(mktemp /backups/.hub-compressed.XXXXXX)
+  compressed=$(mktemp /backups/.hub-compressed.XXXXXX) || { touch "$ECHEC"; return 1; }
   # pg_dump compresse lui-même au fil de l'eau (-Z) et écrit le fichier d'un seul jet, en priorité
   # basse. Avant, la copie entière était écrite non compressée (plusieurs Go) puis relue par
   # gzip -9 : deux passages qui saturaient le disque de la base, et les Stations n'avaient plus
@@ -99,11 +146,9 @@ copie() {
   # tronquée passait pour valide, puis partait chiffrée). Une copie complète se termine par la
   # ligne « PostgreSQL database dump complete ».
   if copier "$compressed" \
-     && gzip -t "$compressed" \
-     && gunzip -c "$compressed" | tail -n 5 | grep -q 'PostgreSQL database dump complete' \
-     && mv -fT "$compressed" "$f"; then
+     && publier "$compressed" "$f"; then
     rm -f "$ECHEC"
-    echo "sauvegarde OK : $f ($(du -h "$f" | cut -f1))"
+    echo "sauvegarde OK : $f ($(du -h "$f" | cut -f1)), détail QC et ciel = ${HUB_BACKUP_DETAIL:-0}"
     if ! faire_place "$f"; then
       touch "$ECHEC"
       echo "ALERTE : purge des sauvegardes impossible" >&2
