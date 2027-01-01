@@ -2711,6 +2711,14 @@ bool mh_poll_minute_mode(mh_poller *p, mh_common_mode *mode)
 	int sync = mh_caster_sync(db, p->cfg, err, sizeof err);
 	if (sync < 0)
 		mh_warn("configuration du caster : %s", err);
+	const mh_caster_volume *volume = mh_caster_dernier_volume();
+	if (volume->mesure) {
+		char msg[700];
+		snprintf(msg, sizeof msg, "Fichiers du caster à 80 %% ou plus de leur limite. Vérifier %s.", volume->texte);
+		alert_set(db, *volume->texte && !volume->refus, "caster:taille_fichiers", "warning", "caster", nullptr, msg);
+		snprintf(msg, sizeof msg, "Le Hub a conservé le lot précédent. Vérifier la taille de %s.", volume->texte);
+		alert_set(db, volume->refus, "caster:lot_incomplet", "critical", "caster", nullptr, msg);
+	}
 	/* Caster injoignable ou base illisible : rien de nouveau à dire, l'alerte reste comme elle est. */
 	if (sync >= 0 || *mh_caster_refuses()) {
 		char msg[700];

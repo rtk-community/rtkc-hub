@@ -271,12 +271,25 @@ function hubNeuf(cas, role) {
     for (const langue of ['fr', 'en']) {
       const panne = dos('caster', 'caster', 'rovers', 'classe', [al('caster:down', 'critical', 120)], []);
       const fichier = dos('simple', 'caster', 'risque', 'classe', [al('caster:fichier_refuse', 'warning', 60)], []);
-      const s = await ouvrir(hubNeuf(reponse([panne, fichier]), 'operator'), { langue });
+      const proche = dos('simple', 'caster', 'risque', 'dernier', [al('caster:taille_fichiers', 'warning', 40)], []);
+      const trop = dos('simple', 'caster', 'risque', 'niveau', [al('caster:lot_incomplet', 'critical', 30)], []);
+      const s = await ouvrir(hubNeuf(reponse([panne, fichier, trop, proche]), 'operator'), { langue });
       const liens = s.dossier(0).locator('.af-liens a');
       eq(await liens.first().getAttribute('href'), 'serveur.html#services', langue + ' : premier geste sur le service');
       eq(await liens.first().innerText(), langue === 'fr' ? 'Vérifier le service caster' : 'Check the caster service', 'geste explicite');
       eq(await liens.last().getAttribute('href'), 'caster.html', 'les réglages restent accessibles');
       eq(await s.dossier(1).locator('.af-liens a[href="serveur.html#services"]').count(), 0, 'un fichier refusé ne signale pas un service arrêté');
+      for (const [i, mots] of [[3, ['ajouter des comptes', 'adding more accounts']], [2, ['lot précédent', 'previous files']]]) {
+        const d = s.dossier(i);
+        eq(await d.locator('.etq').first().textContent(), langue === 'fr' ? 'Fichiers du caster' : 'Caster files',
+          langue + ' : la rubrique et la gravité sont distinctes');
+        eq((await d.innerText()).includes(langue === 'fr' ? 'avertissement' : 'warning'), i === 3,
+          langue + ' : seul le seuil de taille est un avertissement');
+        eq(await d.locator('.af-liens a').first().getAttribute('href'), 'caster.html', langue + ' : taille des fichiers');
+        eq(await d.locator('.af-liens a[href="caster.html"]').count(), 1, langue + ' : une seule entrée dans les réglages');
+        eq(await d.locator('.af-liens a[href^="/manuel?"]').count(), 1, langue + ' : le manuel reste disponible');
+        eq((await d.innerText()).includes(mots[langue === 'fr' ? 0 : 1]), true, langue + ' : geste sur la taille');
+      }
       await s.fermer();
     }
     { // 1. tous les dossiers, en français

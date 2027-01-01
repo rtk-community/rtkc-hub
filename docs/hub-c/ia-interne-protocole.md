@@ -600,6 +600,8 @@ elle seule, dans la famille `autre`.
 | `bases:silence` | muette | critical | caster |  | au moins 10 bases muettes en même temps, ou 3 si c'est plus de 30 % d'entre elles, caster en marche |
 | `caster:down` | caster | critical | caster |  | le hub ne joint plus le caster, deux essais de suite (environ 10 s) |
 | `caster:fichier_refuse` | caster | critical | caster |  | le caster garde l'ancienne version d'un fichier du hub |
+| `caster:taille_fichiers` | caster | warning | caster |  | au moins un fichier du caster atteint 80 % de sa limite |
+| `caster:lot_incomplet` | caster | critical | caster |  | le Hub conserve les fichiers précédents quand la limite est dépassée ou la génération est incomplète |
 | `qc:latency:<base>` | flux | warning | qc |  | corrections en retard de plus de 2 000 ms |
 | `watch:network:<base>` | flux | warning ou info | surveillance |  | connexions répétées ou latence anormale ; `info` en panne commune |
 | `base:unstable:<base>` | flux | critical | base |  | deux coupures de la base en moins de 15 minutes ; se ferme après 15 minutes sans coupure |

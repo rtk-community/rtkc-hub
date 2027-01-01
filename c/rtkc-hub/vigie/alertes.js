@@ -116,6 +116,8 @@
     ["hub:poller", "Tâches de fond arrêtées", "Background tasks stopped"],
     ["hub:archives", "Dossier des archives fermé en écriture", "Archive folder cannot be written"],
     ["caster:fichier_refuse", "Fichier refusé par le caster", "File refused by the caster"],
+    ["caster:taille_fichiers", "Fichiers du caster proches de la limite", "Caster files near their size limit"],
+    ["caster:lot_incomplet", "Fichiers du caster non publiés", "Caster files not published"],
     ["frontal:down", "Frontal arrêté", "Front end down"], ["dns-repartition:", "DNS dynamique", "Dynamic DNS"],
     ["survey-request:", "Nouvelle moyenne demandée par la Station", "New average requested by the Station"]
   ];

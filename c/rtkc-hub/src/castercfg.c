@@ -1499,6 +1499,52 @@ out:
 	return rc;
 }
 
+/* Identiques aux bornes de la copie préparée (table/sourcetable.h et les trois en-têtes d'accès).
+ * Vérification sur les octets rendus, jamais sur une estimation du nombre de comptes. */
+enum { MIO_CASTER = 1024 * 1024, MAX_ACCES = 16 * MIO_CASTER, MAX_TABLE = 8 * MIO_CASTER };
+static thread_local mh_caster_volume volume;
+
+const mh_caster_volume *mh_caster_dernier_volume(void)
+{
+	return &volume;
+}
+
+static void relever_volume(const char *nom, const mh_buf *b, size_t maximum)
+{
+	/* Le premier octet à 80 % est l'arrondi supérieur de 4 * maximum / 5. */
+	if (!mh_buf_failed(b) && b->len < maximum - maximum / 5)
+		return;
+	size_t pos = strlen(volume.texte);
+	snprintf(volume.texte + pos, sizeof volume.texte - pos, "%s%s (%zu / %zu octets)%s",
+		 pos ? ", " : "", nom, b->len, maximum, mh_buf_failed(b) ? " incomplet" : "");
+	if (b->len > maximum || mh_buf_failed(b))
+		volume.refus = true;
+}
+
+static void mesurer(const mh_buf *st, const mh_buf *auth, const mh_buf *bl, const mh_buf *rauth)
+{
+	volume = (mh_caster_volume){.mesure = true};
+	relever_volume("sourcetable.dat", st, MAX_TABLE);
+	relever_volume("source.auth", auth, MAX_ACCES);
+	relever_volume("blocklist", bl, MAX_ACCES);
+	relever_volume("rover.auth", rauth, MAX_ACCES);
+}
+
+int mh_caster_publier_lot(const mh_config *cfg, const mh_buf *st, const mh_buf *auth, const mh_buf *bl,
+			  const mh_buf *rauth, char *err, size_t el)
+{
+	mesurer(st, auth, bl, rauth);
+	if (volume.refus) {
+		snprintf(err, el, "fichiers du caster trop grands ou incomplets, lot non publié : %s", volume.texte);
+		return -1;
+	}
+	caster_file files[] = {{.name = "sourcetable.dat", .content = st},
+			       {.name = "source.auth", .content = auth},
+			       {.name = "blocklist", .content = bl},
+			       {.name = "rover.auth", .content = rauth}};
+	return publish(cfg, files, sizeof files / sizeof files[0], true, err, el);
+}
+
 /* Verrou fcntl (POSIX) sur sync.lock du dossier privé, attendu 10 s au plus. Sans lui,
  * deux processus pourraient publier des générations différentes en même temps. */
 #define LOCK_WAIT_MS 10000
@@ -1756,6 +1802,7 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 static _Atomic uint64_t demandes;
 static uint64_t couvert;
 static int couvert_rc;
+static mh_caster_volume volume_couvert;
 static const mh_config *couvert_cfg;
 
 static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, size_t el)
@@ -1984,6 +2031,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	bool rendu_ok = false;
 	int rc = -1;
 	rover_auth_ok = false;
+	volume = (mh_caster_volume){};
 	*refuses = 0;
 	bool tx = false;
 	mh_buf st, auth, bl, rauth;
@@ -1997,6 +2045,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	}
 	if (partage_possible(cfg, moi, force)) {
 		rover_auth_ok = true;
+		volume = volume_couvert;
 		int resultat = couvert_rc;
 		pthread_mutex_unlock(&sync_lock);
 		return resultat;
@@ -2061,11 +2110,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		else if (!refus)
 			atomic_store(&garde, false);
 	}
-	caster_file files[] = {{.name = "sourcetable.dat", .content = &st},
-			       {.name = "source.auth", .content = &auth},
-			       {.name = "blocklist", .content = &bl},
-			       {.name = "rover.auth", .content = &rauth}};
-	int changed = publish(cfg, files, sizeof files / sizeof files[0], true, err, el);
+	int changed = mh_caster_publier_lot(cfg, &st, &auth, &bl, &rauth, err, el);
 	if (changed < 0)
 		goto out;
 	rover_auth_ok = true;
@@ -2100,6 +2145,13 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		rc = 1;
 	}
 out:
+	/* Un tampon peut être arrivé au bout pendant le rendu, avant la publication.
+	 * Ne jamais annoncer une réduction de taille à partir d'un lot incomplet. */
+	if (!volume.mesure && (mh_buf_failed(&st) || mh_buf_failed(&auth) ||
+				mh_buf_failed(&rauth) || mh_buf_failed(&bl))) {
+		mesurer(&st, &auth, &bl, &rauth);
+		snprintf(err, el, "lot du caster incomplet, publication refusée : %s", volume.texte);
+	}
 	/* Un calcul terminé reste réutilisable même si la publication doit
 	 * être retentée. Seule une publication réussie couvre un autre appel. */
 	if (rendu_ok)
@@ -2110,6 +2162,7 @@ out:
 		couvert_cfg = cfg;
 		couvert = jusqua;
 		couvert_rc = rc;
+		volume_couvert = volume;
 	}
 	vider_sources(&nouvelle);
 	vider_sources(&avance);

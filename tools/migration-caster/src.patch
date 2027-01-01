@@ -2457,9 +2457,12 @@ index 158499d..4d8d6ce 100644
 +	const struct regle_blocage *r = blocklist_regle(b, famille, adresse);
 +	return r != nullptr ? r->quota : BLOCKLIST_SANS_LIMITE;
 diff --git a/src/acces/blocklist.h b/src/acces/blocklist.h
-index 795c366..289bd42 100644
+index 795c366..f97b1e2 100644
 --- a/src/acces/blocklist.h
 +++ b/src/acces/blocklist.h
+@@ -18 +18 @@ enum {
+-	BLOCKLIST_TAILLE_MAX = 4 * 1024 * 1024,
++	BLOCKLIST_TAILLE_MAX = 16 * 1024 * 1024,
 @@ -50,0 +51,3 @@ void blocklist_liberer(struct blocklist *b);
 +// La règle elle-même, ou nullptr : distingue « -1 » écrit par l'opérateur d'une absence de règle.
 +[[nodiscard]] const struct regle_blocage *blocklist_regle(const struct blocklist *b, int famille,
@@ -4732,3 +4735,17 @@ index e92a51108..84274d410 100644
 @@ -109 +110 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t
 -			debut = place + 1;
 +			return;
+diff --git a/src/acces/auth.h b/src/acces/auth.h
+index 247eed4..d5aeac4 100644
+--- a/src/acces/auth.h
++++ b/src/acces/auth.h
+@@ -20 +20 @@ enum {
+-	AUTH_TAILLE_MAX = 4 * 1024 * 1024, // octets du fichier
++	AUTH_TAILLE_MAX = 16 * 1024 * 1024, // octets du fichier
+diff --git a/src/acces/comptes.h b/src/acces/comptes.h
+index 5612c5d..60aa6c0 100644
+--- a/src/acces/comptes.h
++++ b/src/acces/comptes.h
+@@ -31 +31 @@ enum {
+-	COMPTES_TAILLE_MAX = 4 * 1024 * 1024, // octets du fichier
++	COMPTES_TAILLE_MAX = 16 * 1024 * 1024, // octets du fichier

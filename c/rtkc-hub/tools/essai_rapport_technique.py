@@ -98,6 +98,8 @@ def semer(q):
       INSERT INTO alerts(key,level,source,message,data) VALUES ('near:ZXQHV','warning','QJZWT','{trace}','{{}}');
       INSERT INTO alerts(key,level,source,message,data,opened_at,resolved_at) VALUES
         ('caster:down','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',NULL),
+        ('caster:taille_fichiers','warning','QJZWT','{trace}','{{}}',now()-interval '2 days',now()),
+        ('caster:lot_incomplet','critical','QJZWT','{trace}','{{}}',now(),NULL),
         ('host:disk','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',now());
       INSERT INTO alert_deliveries(alert_id,channel,ok) SELECT id,'email',true FROM alerts WHERE key='near:ZXQHV';
       INSERT INTO error_reports(origin,reporter,level,code,message,fingerprint,hour)
@@ -223,6 +225,11 @@ def jouer(racine):
         avant7, encours = rapport.split("alertes encore ouvertes\n")
         cas("Diffusion interrompue / 1" in encours and "Diffusion interrompue" not in avant7 and
             "Occupation du disque" not in encours and "caster:down" not in rapport, "alerte ouverte depuis huit jours")
+        seuil = "Occupation des fichiers du caster à 80 % ou plus / 1"
+        refus = "Synchronisation des fichiers du caster en échec / 1"
+        cas(seuil in avant7 and seuil not in encours and refus in avant7 and refus in encours and
+            "caster:taille_fichiers" not in rapport and "caster:lot_incomplet" not in rapport,
+            "taille des fichiers et publication refusée distinguées sans afficher les clés")
         q("UPDATE sessions SET started_at=now()-interval '8 days' WHERE kind='source'")
         stable = lire(admin)
         cas("[RIEN VU] reconnexions" in stable and "== Reconnexions ==\naucune\n" in stable,

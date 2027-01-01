@@ -53,6 +53,8 @@
     "bases:silence": ["Plusieurs bases muettes en même temps", "Several bases silent at the same time", "muette", "sessions.html", "rovers-sans-correction"],
     "caster:down": ["Le hub ne joint plus le caster", "The hub no longer reaches the caster", "caster", "caster.html", "rovers-sans-correction"],
     "caster:fichier_refuse": ["Fichier refusé par le caster", "File refused by the caster", "caster", "caster.html", ""],
+    "caster:taille_fichiers": ["Fichiers du caster proches de la limite", "Caster files near their size limit", "caster", "caster.html", ""],
+    "caster:lot_incomplet": ["Fichiers du caster non publiés", "Caster files not published", "caster", "caster.html", ""],
     "qc:latency:*": ["Corrections en retard", "Late corrections", "suivi", "", ""],
     "watch:network:*": ["Liaison irrégulière", "Unsteady link", "suivi", "", ""],
     "base:unstable:*": ["Base instable", "Unstable base", "suivi", "", "base-muette"],
@@ -194,6 +196,8 @@
   // Mêmes gestes pour d'autres sortes : leur message dit mieux que la famille ce qu'il faut regarder.
   GESTES["fleet:hub.silent"] = GESTES["bases:silence"] = GESTES.groupe = window.VigieCauses.groupe;
   ["qc:duplicate:*", "osnma:*", "decipede:pps:*", "watch:action:*", "base:state:*", "network:adopt:*"].forEach(function (f) { GESTES[f] = GESTES.message; });
+  GESTES["caster:taille_fichiers"] = ["Vérifiez la taille des fichiers cités avant d’ajouter des comptes.", "Check the listed files before adding more accounts."];
+  GESTES["caster:lot_incomplet"] = ["Le lot précédent reste en service. Vérifiez la taille des fichiers cités.", "The previous files remain in use. Check the sizes of the listed files."];
   ["caster:fichier_refuse", "hub:poller", "hub:archives"].forEach(function (f) { GESTES[f] = GESTES.autre; });
 
   // n : un nombre, ou déjà écrit par nb(). En français, zéro se dit au singulier.
@@ -218,10 +222,10 @@
       rienX: "Aucun dossier n’est ouvert. Lisez aussi la liste de ce que je n’ai pas pu voir : une panne peut s’y cacher.",
       rienNouveau: "Aucun nouveau dossier parmi ce que j’ai pu voir",
       rienNouveauX: "Des dossiers déjà vus sont encore ouverts, juste au-dessus.",
-      classes: { rovers: "Rovers touchés", risque: "Risque d’arrêt", securite: "Sécurité", demarrage: "À confirmer", autre: "Alerte critique", degrade: "Dégradé", admin: "Sans urgence" },
+      classes: { rovers: "Rovers touchés", risque: "Risque d’arrêt", fichiers: "Fichiers du caster", securite: "Sécurité", demarrage: "À confirmer", autre: "Alerte critique", degrade: "Dégradé", admin: "Sans urgence" },
       classeX: { rovers: "des rovers peuvent être privés de corrections en ce moment", risque: "le hub peut s’arrêter ou perdre des données",
         securite: "quelqu’un essaie peut-être d’entrer dans le hub", demarrage: "le hub vient de démarrer, il n’a pas fini de retrouver les bases",
-        autre: "le hub la dit critique", degrade: "une base ou un calcul marche mal", admin: "une décision à prendre, sans urgence" },
+        fichiers: "le caster risque de conserver des réglages anciens", autre: "le hub la dit critique", degrade: "une base ou un calcul marche mal", admin: "une décision à prendre, sans urgence" },
       devant: { vu: "Le dossier suivant a déjà été vu.", classe: "Le dossier suivant est moins urgent : ", niveau: "Le dossier suivant est aussi urgent, mais son alerte est moins grave.",
         bases: "Le dossier suivant est aussi urgent, mais touche moins de bases.", age: "Le dossier suivant est aussi urgent, mais plus récent.",
         masque: "Les suivants de la même famille ne sont pas montrés.", dernier: "Aucun dossier après lui." },
@@ -301,10 +305,10 @@
       rienX: "No case is open. Also read the list of what I could not see: a failure may be hiding there.",
       rienNouveau: "No new case among what I could see",
       rienNouveauX: "Cases already seen are still open, just above.",
-      classes: { rovers: "Rovers affected", risque: "Risk of a stop", securite: "Security", demarrage: "To be confirmed", autre: "Critical alert", degrade: "Degraded", admin: "Not urgent" },
+      classes: { rovers: "Rovers affected", risque: "Risk of a stop", fichiers: "Caster files", securite: "Security", demarrage: "To be confirmed", autre: "Critical alert", degrade: "Degraded", admin: "Not urgent" },
       classeX: { rovers: "rovers may be without corrections right now", risque: "the hub may stop or lose data",
         securite: "someone may be trying to get into the hub", demarrage: "the hub has just started and is still finding its bases",
-        autre: "the hub calls it critical", degrade: "a base or a computation is working badly", admin: "a decision to make, not urgent" },
+        fichiers: "the caster may keep using old settings", autre: "the hub calls it critical", degrade: "a base or a computation is working badly", admin: "a decision to make, not urgent" },
       devant: { vu: "The next case has already been seen.", classe: "The next case is less urgent: ", niveau: "The next case is as urgent, but its alert is less serious.",
         bases: "The next case is as urgent, but affects fewer bases.", age: "The next case is as urgent, but more recent.",
         masque: "The next ones of the same family are not shown.", dernier: "No case after it." },
@@ -420,6 +424,7 @@
   // La classe d'urgence du moteur, plus précise là où une même classe couvre des faits sans rapport.
   function classeDe(x) {
     if (x.classe !== "risque" || x.famille === "serveur") { return x.classe; }
+    if (x.famille === "caster") { return "fichiers"; }
     return x.sorte === "demarrage" ? "demarrage" : x.famille === "securite" ? "securite" : "autre";
   }
   // La page de cette sorte d'alerte, si ce compte peut l'ouvrir.
@@ -474,11 +479,14 @@
     var fiches = formes.map(function (f) { return sorte(f)[4]; }).filter(function (f, k, v) { return f && v.indexOf(f) === k && d.fiches.indexOf(f) >= 0; });
     // Le premier geste se fait sur la page Serveur. Les réglages restent accessibles ensuite.
     if (formes[0] === "caster:down" && !d.proprietaire) { l.push(lien("serveur.html#services", t.verifierCaster)); }
+    var page = pageDe(s, d);
+    var fichiers = page && (formes[0] === "caster:taille_fichiers" || formes[0] === "caster:lot_incomplet");
+    if (fichiers) { l.push(lien(page, t.page(PAGES[page][i]))); }
     if (fiches.length) { l.push(lien("/manuel/incidents/" + fiches[0], t.fiche(FICHES[fiches[0]][i]))); }
     l.push(lien("/manuel?lang=" + lg + "#" + MANUEL[s[2]][2 * i], t.manuel(MANUEL[s[2]][2 * i + 1])));
     if (x.famille === "muette" && x.sorte !== "demarrage") { l.push(lien("accueil.html", t.accueil)); }
     if (x.n_bases === 1) { l.push(lien("base.html#" + encodeURIComponent(x.bases[0].nom), t.pageBase)); }
-    if (pageDe(s, d)) { l.push(lien(s[3], t.page(PAGES[s[3]][i]))); }
+    if (page && !fichiers) { l.push(lien(page, t.page(PAGES[page][i]))); }
     return '<div class="af-liens" style="display:flex;flex-wrap:wrap;gap:0 20px;font-size:13.5px">' + l.join("") + "</div>";
   }
 

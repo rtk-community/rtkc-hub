@@ -76,6 +76,18 @@ bool mh_caster_rover_auth_ok(void);
 /* Fichiers que le caster a refusés au dernier passage de ce fil, en clair ; vide sinon. Il garde alors
  * les anciens, le rechargement échoue et reste à refaire. */
 const char *mh_caster_refuses(void);
+
+/* État du dernier lot de ce fil. Une lecture incomplète ne résout pas une alerte en cours. */
+typedef struct {
+	bool mesure, refus;
+	char texte[512];
+} mh_caster_volume;
+const mh_caster_volume *mh_caster_dernier_volume(void);
+
+/* Déjà sous les verrous de synchronisation. Aucun fichier préparé avant le contrôle du lot. */
+NODISCARD int mh_caster_publier_lot(const mh_config *cfg, const mh_buf *st, const mh_buf *auth, const mh_buf *bl,
+				   const mh_buf *rauth, char *err, size_t el);
+
 /* `fichier` (« blocklist », « source.auth », « rover_auth »…) est en service après un passage de ce fil
  * qui a rendu `sync` : vrai aussi quand le caster n'en a refusé que d'autres. */
 NODISCARD bool mh_caster_repris(int sync, const char *fichier);
