@@ -34,6 +34,8 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
         (cd "$dossier" && "$travail/essai-file")
     done
     sh tests/binaire.sh build/test/caster
+    python3 -I "$ici/essai_temoin_vbs.py"
+    python3 -I "$ici/essai_temoin_table.py"
     # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
     build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
@@ -64,6 +66,7 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
         lances="$lances $!:$1"
     }
     lances=''
+    lancer $((port + 770)) "$ici/essai_silence.py" "$travail/essais"
     lancer $((port + 790)) "$ici/essai_taille.py" "$travail/essais"
     lancer $((port + 780)) "$ici/essai_journal.py" "$travail/essais"
     lancer "$port" "$ici/essai_continuite.py" "$travail/essais" # et les ports suivants, dix par scénario

@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..5f950a5 100644
+index 2888d54..d2074bf 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -20,18 +20,25 @@ index 2888d54..5f950a5 100644
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1184 +1191 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -725,0 +733 @@ static const struct champ CHAMPS_VBS[] = {
++	CHAMP(struct cfg_vbs, silence_timeout, T_ENTIER, 1, JOUR, false),
+@@ -732 +740,3 @@ static void defauts_vbs(void *e, unsigned long ligne)
+-	*(struct cfg_vbs *)e = (struct cfg_vbs){ .ligne = ligne, .port = 2101, .hysteresis_m = 500.0, .retry_delay = 60 };
++	*(struct cfg_vbs *)e = (struct cfg_vbs){
++		.ligne = ligne, .port = 2101, .hysteresis_m = 500.0, .retry_delay = 60, .silence_timeout = 10,
++	};
+@@ -1184 +1194 @@ static const struct section SECTION_RTCM_FILTER = {
 -// Liste de noms de points de montage (`cle`), chacun une seule fois.
 +// Noms de montage ou de compte (même alphabet), chacun une seule fois.
-@@ -1194 +1201,2 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1194 +1204,2 @@ static const struct section SECTION_RTCM_FILTER = {
 -		erreur_fixer(ch->err, p->ligne, "« %s » : liste de points de montage attendue", cle);
 +		erreur_fixer(ch->err, p->ligne, "« %s » : liste de %s attendue", cle,
 +			     strcmp(cle, "original_stream_accounts") == 0 ? "comptes" : "points de montage");
-@@ -1209 +1217,2 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1209 +1220,2 @@ static const struct section SECTION_RTCM_FILTER = {
 -				     "« %s » : point de montage (lettres, chiffres, _ - ., 100 au plus) attendu", cle);
 +				     "« %s » : %s (lettres, chiffres, _ - ., 100 au plus) attendu", cle,
 +				     strcmp(cle, "original_stream_accounts") == 0 ? "compte" : "point de montage");
-@@ -1225,0 +1235,7 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1225,0 +1238,7 @@ static const struct section SECTION_RTCM_FILTER = {
 +[[nodiscard]] static bool special_originaux(struct chargeur *ch, const struct yaml_paire *p, void *base)
 +{
 +	struct caster_config *cfg = base;
@@ -39,18 +46,18 @@ index 2888d54..5f950a5 100644
 +			     &cfg->nb_original_stream_accounts);
 +}
 +
-@@ -1260,0 +1277 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1260,0 +1280 @@ static const struct champ CHAMPS_RACINE[] = {
 +	SPECIAL("original_stream_accounts", special_originaux),
-@@ -1269,0 +1287,3 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1269,0 +1290,3 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, log_private, T_BOOLEEN, 0, 0, false), // extension (journaux.md § 4 ter)
 +	CHAMP(struct caster_config, log_detail_file, T_TEXTE, 0, 0, false),
 +	CHAMP(struct caster_config, log_detail_keep, T_BOOLEEN, 0, 0, false),
-@@ -1270,0 +1291,2 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1270,0 +1294,2 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, gps_l2py_correction, T_BOOLEEN, 0, 0, false), // extension (ntrip.md § 2.2)
 +	CHAMP(struct caster_config, gps_l2py_fixed_build, T_ENTIER, 0, 999999999, false),
-@@ -1292,0 +1315 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1292,0 +1318 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
-@@ -1293,0 +1317,9 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1293,0 +1320,9 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
 +	CHAMP(struct caster_config, vbs_connections_per_client, T_ENTIER, 0, 1024, false), // extension (ntrip.md § 6.2)
 +	CHAMP(struct caster_config, vbs_new_tiles_per_client, T_ENTIER, 0, 10000, false),
@@ -60,9 +67,9 @@ index 2888d54..5f950a5 100644
 +	CHAMP(struct caster_config, dead_peer_timeout, T_ENTIER, 0, 3600, false),
 +	CHAMP(struct caster_config, session_takeover, T_BOOLEEN, 0, 0, false),
 +	CHAMP(struct caster_config, start_without_bad_lines, T_BOOLEEN, 0, 0, false),
-@@ -1362,0 +1395 @@ static void defauts_racine(struct caster_config *cfg)
+@@ -1362,0 +1398 @@ static void defauts_racine(struct caster_config *cfg)
 +		.vbs_new_tile_delay = 10,
-@@ -1653,0 +1687,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1653,0 +1690,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -73,7 +80,7 @@ index 2888d54..5f950a5 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1754,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1757,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -85,44 +92,44 @@ index 2888d54..5f950a5 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1718 +1760 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1718 +1763 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	if (c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
 +	if (c->special == special_originaux || c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
-@@ -1894,0 +1937,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1894,0 +1940,4 @@ void config_liberer(struct caster_config *cfg)
 +	for (size_t k = 0; k < cfg->nb_original_stream_accounts; k++) {
 +		free(cfg->original_stream_accounts[k]);
 +	}
 +	free(cfg->original_stream_accounts);
-@@ -1924,0 +1971 @@ void config_liberer(struct caster_config *cfg)
+@@ -1924,0 +1974 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->log_detail_file);
-@@ -1946 +1993,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1996,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +2005 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +2008 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +2014,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +2017,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +2016 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +2019 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +2018 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +2021 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +2020 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +2023 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +2023 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +2026 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2031 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2034 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2033 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2036 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2035,102 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2038,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -139,9 +146,7 @@ index 2888d54..5f950a5 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-+	return ok;
-+}
-+
+@@ -1986,0 +2057,106 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -225,7 +230,9 @@ index 2888d54..5f950a5 100644
 +			}
 +		}
 +	}
-@@ -1986,0 +2140,20 @@ void config_liberer(struct caster_config *cfg)
++	return ok;
++}
++
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f)
 +{
 +	struct caster_config cfg;
@@ -246,7 +253,14 @@ index 2888d54..5f950a5 100644
 +	return ok && !ferror(f);
 +}
 +
-@@ -2078,0 +2252,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2027 +2203,2 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+-		fprintf(f, "VBS : « %s » vers %s:%u, de %g à %g km, hystérésis %g m, nouvel essai après %lld s\n",
++		fprintf(f, "VBS : « %s » vers %s:%u, de %g à %g km, hystérésis %g m, nouvel essai après %lld s, "
++			"silence maximal %lld s\n",
+@@ -2029 +2206 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+-			(long long)v->retry_delay);
++			(long long)v->retry_delay, (long long)v->silence_timeout);
+@@ -2078,0 +2256,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->log_private) {
 +		(void)fprintf(f, "  adresses des clients réduites à leur réseau, positions des rovers au dixième de degré\n");
 +	}
@@ -254,12 +268,12 @@ index 2888d54..5f950a5 100644
 +		(void)fprintf(f, "  journal détaillé, %s : %s\n",
 +			      cfg->log_detail_keep ? "gardé, 30 jours au plus par ligne" : "24 h au plus", cfg->log_detail_file);
 +	}
-@@ -2140,0 +2321,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2140,0 +2325,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +		if (cfg->ban_address_failures > 0) {
 +			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
 +				      (long long)cfg->ban_address_failures);
 +		}
-@@ -2157,0 +2342,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2157,0 +2346,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->max_clients_per_address > 0) {
 +		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
 +			      (long long)cfg->max_clients_per_address);
@@ -289,26 +303,31 @@ index 2888d54..5f950a5 100644
 +		(void)fprintf(f, "  démarrage : une ligne fautive des fichiers d'accès est ignorée, avec un avertissement\n");
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..5eb005b 100644
+index e5d3c89..54a2102 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
-@@ -197,0 +198,4 @@ struct caster_config {
+@@ -74,0 +75 @@ struct cfg_vbs {
++	int64_t silence_timeout; // durée de silence du moteur avant repli, en secondes
+@@ -197,0 +199,4 @@ struct caster_config {
 +	// Journaux sans adresse entière ni position exacte (journaux.md § 4 ter) ; absente : non.
 +	bool log_private;
 +	char *log_detail_file; // ce que log_private retire, 24 h au plus, pour un dépannage
 +	bool log_detail_keep;  // gardé plutôt en permanence, 30 jours au plus par ligne
-@@ -199,0 +204,5 @@ struct caster_config {
+@@ -199,0 +205,5 @@ struct caster_config {
 +	// Retrait du signal GPS L2 P(Y) d'un UM980 en présence de L2C (rtcm/msm.h) ; absente : non.
 +	char **original_stream_accounts; // noms des comptes vérifiés qui gardent tous les signaux GPS
 +	size_t nb_original_stream_accounts;
 +	bool gps_l2py_correction;
 +	int64_t gps_l2py_fixed_build; // premier micrologiciel qui n'en a plus besoin ; 0 : aucun connu
-@@ -225,0 +235,4 @@ struct caster_config {
+@@ -213 +223 @@ struct caster_config {
+-	int64_t ntripcli_default_read_timeout;  // connexions sortantes (VBS)
++	int64_t ntripcli_default_read_timeout;  // début de la connexion aux relais
+@@ -225,0 +236,4 @@ struct caster_config {
 +	// 0 : ban_failures échecs bannissent l'adresse. Au-delà : ils n'écartent que le compte en
 +	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
-@@ -226,0 +240,11 @@ struct caster_config {
+@@ -226,0 +241,11 @@ struct caster_config {
 +	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
 +	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
 +	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
@@ -320,13 +339,13 @@ index e5d3c89..5eb005b 100644
 +	int64_t vbs_connections_per_client; // rovers servis en même temps
 +	int64_t vbs_new_tiles_per_client;   // réserve de tuiles nouvelles
 +	int64_t vbs_new_tile_delay;         // délai (s) pour en retrouver une
-@@ -298,0 +323,4 @@ struct caster_config {
+@@ -298,0 +324,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..d4cf559 100644
+index 97c2d9a..78836af 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -382,6 +401,9 @@ index 97c2d9a..d4cf559 100644
 +	  "rover déjà servi garde sa tuile et un nouveau reçoit la base la plus proche. 0 : sans limite."),
 +	R("vbs_new_tile_delay", "near_vbs", A_RECHARGEMENT, "s", S_AUCUN,
 +	  "Temps pour retrouver une tuile nouvelle. Sans effet si vbs_new_tiles_per_client vaut 0."),
+@@ -319 +347 @@ static const struct reglage REGLAGES[] = {
+-	  "Délai de lecture des connexions sortantes (VBS). 0 : 60 s."),
++	  "Délai de lecture du relais avant le début du flux. 0 vaut 60 s."),
 @@ -337,0 +366,3 @@ static const struct reglage REGLAGES[] = {
 +	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
 +	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
@@ -409,7 +431,10 @@ index 97c2d9a..d4cf559 100644
 +	  "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, "
 +	  "blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le "
 +	  "caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier."),
-@@ -640,0 +694,18 @@ struct ecriture {
+@@ -475,0 +529,2 @@ static const struct reglage REGLAGES[] = {
++	R("vbs.silence_timeout", "near_vbs", A_RECHARGEMENT, "s", S_AUCUN,
++	  "Après ce nombre de secondes sans lecture du moteur VBS, le rover revient à la base la plus proche."),
+@@ -640,0 +696,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -1042,7 +1067,7 @@ index 9552447..b00e138 100644
 +			source->base->rovers_filtree = false;
 +			source->base->rovers_generation = 0;
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..e382c50 100644
+index 023807e..851af08 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -39,0 +40 @@
@@ -1076,9 +1101,11 @@ index 023807e..e382c50 100644
 +	struct rtcm_decoupe preparation;
 +	unsigned char position[NEAR_TRAME_POSITION_MAX];
 +	size_t longueur_position;
-@@ -139,0 +165 @@ struct connexion {
+@@ -96,0 +122 @@ struct vbs_sortie {
++	int64_t silence_timeout;     // copié à l'ouverture pour les essais sur les autres adresses
+@@ -139,0 +166 @@ struct connexion {
 +	bool du_hub;             // le pair est une adresse du hub (comptée dans nb_connexions_hub)
-@@ -146,0 +173,10 @@ struct connexion {
+@@ -146,0 +174,10 @@ struct connexion {
 +	size_t requete_octets;     // octets de requête lus et gardés (http_request_max_size)
 +	size_t memoire;            // mémoire comptée pour elle dans service->memoire (acces_memoire)
 +	bool sortie_partagee;      // réponse faite du corps partagé de la sourcetable : non comptée
@@ -1089,13 +1116,13 @@ index 023807e..e382c50 100644
 +	int64_t epreuve_ms;            // début (horloge monotone) ; 0 : aucune
 +	int64_t epreuve_vive_ms;       // liaison reconnue vivante, ou 0
 +	uint64_t epreuve_partis;       // octets confirmés par le client au début de la vérification
-@@ -161,0 +198 @@ struct connexion {
+@@ -161,0 +199 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -196,0 +234 @@ struct connexion {
+@@ -196,0 +235 @@ struct connexion {
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
-@@ -207,0 +246 @@ struct connexion {
+@@ -207,0 +247 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +290,15 @@ struct base_vivante {
+@@ -250,0 +291,15 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Seuls un gel et une interruption récente survivent
 +	// à la source (gel_note).
 +	struct epoque_suivie {
@@ -1111,53 +1138,53 @@ index 023807e..e382c50 100644
 +	bool rechute; // interrompue de nouveau moins de RECHUTE_S après la dernière reprise
 +	bool relancee; // source revenue sur une base figée, sans rechute : deux époques lèvent le gel
 +	bool rompue;  // une reprise après rechute s'est figée avant la minute
-@@ -277,0 +332,3 @@ struct base_vivante {
+@@ -277,0 +333,3 @@ struct base_vivante {
 +	// Code GPS L2 P(Y) de cette base (clé gps_l2py_correction, rtcm/msm.h).
 +	struct rtcm_l2py_identite l2py_id;
 +	bool l2py_annonce, l2py_sans_l2c;
-@@ -329,0 +387,4 @@ struct service {
+@@ -329,0 +388,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
 +	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
 +	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
-@@ -331,0 +393 @@ struct service {
+@@ -331,0 +394 @@ struct service {
 +	uint64_t paquets_suivis, remises; // activité de la minute, y compris les bases déjà parties
-@@ -341,0 +404,2 @@ struct service {
+@@ -341,0 +405,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +430,3 @@ struct service {
+@@ -365,0 +431,3 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
 +	struct gel_note gels[GELS_CASES];
-@@ -373,0 +441,3 @@ struct service {
+@@ -373,0 +442,3 @@ struct service {
 +	struct vbs_clients vbs_clients; // connexions et tuiles de chaque compte ou adresse
 +	uint64_t vbs_refus_dits;      // refus déjà annoncés au journal
 +	time_t dernier_vbs_places;    // dernière ligne « VBS: places limited »
-@@ -407,0 +478,4 @@ void connexion_fermer(struct connexion *c);
+@@ -407,0 +479,4 @@ void connexion_fermer(struct connexion *c);
 +// Écrit la tête de ses lignes de journal : son adresse, réduite si log_private est réglée, et son numéro.
 +void connexion_prefixe(struct connexion *c);
 +// Interroge la liaison chaque seconde (`presser`), ou revient au réglage dead_peer_timeout.
 +void connexion_sonder(struct connexion *c, bool presser);
-@@ -430,0 +505,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +506,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +529,2 @@ void near_regler(struct service *s);
+@@ -451,0 +530,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +550,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +551,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -472 +553,3 @@ void vbs_lacher(struct connexion *rover);
+@@ -472 +554,3 @@ void vbs_lacher(struct connexion *rover);
 -void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n);
 +void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p);
 +// Rend la place d'une connexion sortante, si ce n'est déjà fait.
 +void vbs_rendre(struct connexion *f);
-@@ -510,0 +594,3 @@ void acces_regler(struct service *s);
+@@ -510,0 +595,3 @@ void acces_regler(struct service *s);
 +// Sélection du chemin d’authentification, même sur une base ouverte. Aucun droit par le seul nom.
 +[[nodiscard]] bool acces_original_demande(const struct service *s, const char *nom);
 +[[nodiscard]] bool acces_original(const struct service *s, const struct connexion *c);
-@@ -519,6 +605,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -519,6 +606,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -1195,7 +1222,7 @@ index 023807e..e382c50 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +637,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +638,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -1212,10 +1239,10 @@ index 023807e..e382c50 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +716,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +717,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +861,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +862,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -2003,9 +2030,12 @@ index 0131999..f95092c 100644
 @@ -1469,0 +1658 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	acces_memoire_noter(c, false);
 diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
-index 06ebe3e..eaf1188 100644
+index 06ebe3e..5b9f71f 100644
 --- a/src/ntrip/vbs.c
 +++ b/src/ntrip/vbs.c
+@@ -14 +14 @@
+-// boucle), bornée en temps (ntripcli_default_read_timeout, ntripcli_default_write_timeout), en
++// boucle), bornée en temps (vbs.silence_timeout, ntripcli_default_write_timeout), en
 @@ -39,0 +40 @@
 +#include "rtcm/msm.h"
 @@ -45 +46 @@ enum {
@@ -2196,6 +2226,9 @@ index 06ebe3e..eaf1188 100644
 +			journal_ecrire(NIVEAU_INFO, "%s failed request on %s, status_code %d", f->prefixe,
 +				       chemin_a_ecrire(f), v->reponse.code);
 +			refuse(f);
+@@ -553 +720 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg);
+-		struct timeval lecture = {.tv_sec = delai(s->cfg.ntripcli_default_read_timeout)};
++		struct timeval lecture = {.tv_sec = (time_t)v->silence_timeout};
 @@ -575 +742 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
 -		journal_ecrire(NIVEAU_INFO, "%s Connected to %s for %s", f->prefixe, v->hote, v->chemin);
 +		journal_ecrire(NIVEAU_INFO, "%s Connected to %s for %s", f->prefixe, v->hote, chemin_a_ecrire(f));
@@ -2205,17 +2238,19 @@ index 06ebe3e..eaf1188 100644
 +					      struct near_position p)
 @@ -634,0 +803 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	rtcm_decoupe_init(&v->preparation);
-@@ -650 +819 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -648,0 +818 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	v->silence_timeout = cv->silence_timeout;
+@@ -650 +820 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	if (vbs_chemin(rover->near_pos, &rover->near_gga, rover->id, rover->vbs_essais, v->chemin, sizeof v->chemin)) {
 +	if (vbs_chemin(p, &rover->near_gga, rover->id, rover->vbs_essais, v->chemin, sizeof v->chemin)) {
-@@ -692,0 +862,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -692,0 +863,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	if (c->vbs_essai != nullptr) {
 +		if (r->nb == 0 || !vbs_dans_fenetre(r->d[0], cv->vbs_min_km, cv->vbs_max_km)) {
 +			vbs_lacher(c);
 +		}
 +		return false; // NEAR reste responsable du choix et des exclusions pendant l'essai
 +	}
-@@ -700,0 +876,13 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -700,0 +877,13 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	struct vbs_reglage reg = reglage(s);
 +	struct vbs_client *client = vbs_client_trouver(&s->vbs_clients, c->compte, &c->client, &reg, service_millisecondes());
 +	if (client == nullptr) {
@@ -2229,12 +2264,12 @@ index 06ebe3e..eaf1188 100644
 +		c->vbs_repli_ms = fin_repli(cv);
 +		return false;
 +	}
-@@ -703 +891 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -703 +892 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	bool plein_clients = s->max_clients > 0 && s->nb_connexions >= s->max_clients;
 +	bool plein_clients = !acces_place_flux(s, 1);
-@@ -708,0 +897 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -708,0 +898 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +		metriques_refus_vbs(&s->metriques, MX_VBS_CONNEXIONS);
-@@ -722 +911,8 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -722 +912,8 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct connexion *f = ouvrir(c, cv, k);
 +	struct near_position p = c->near_pos;
 +	bool prise;
@@ -2244,19 +2279,19 @@ index 06ebe3e..eaf1188 100644
 +		return false;
 +	}
 +	struct connexion *f = ouvrir(c, cv, k, p);
-@@ -727,0 +924,4 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -727,0 +925,4 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +		if (prise) {
 +			vbs_client_rembourser(client, &reg, p);
 +		}
 +		vbs_client_quitter(&s->vbs_clients, client, service_millisecondes(), p);
-@@ -729,0 +930,3 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -729,0 +931,3 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	f->vbs->client = client;
 +	f->vbs->lieu = p;
 +	f->vbs->tuile_prise = prise;
-@@ -732 +935 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -732 +936 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct base_vivante *b = base_creer_vbs(nom, f->vbs->chemin + 1, f);
 +	struct base_vivante *b = base_creer_vbs(nom, chemin_a_ecrire(f) + 1, f);
-@@ -743,15 +946,7 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -743,15 +947,7 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct base_vivante *avant = c->abonnement;
 -	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
 -		       avant != nullptr ? avant->nom : "(null)", b->nom);
@@ -2279,22 +2314,22 @@ index 06ebe3e..eaf1188 100644
 +	if (f->vbs->secours && service_secondes() - c->dernier_envoi < delai - delai / 3) {
 +		c->vbs_essai = f;
 +		return false;
-@@ -758,0 +954 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -758,0 +955 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	attacher(c, f);
-@@ -764 +960 @@ void vbs_lacher(struct connexion *rover)
+@@ -764 +961 @@ void vbs_lacher(struct connexion *rover)
 -	struct connexion *f = rover->vbs_sortante;
 +	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
-@@ -767,0 +964 @@ void vbs_lacher(struct connexion *rover)
+@@ -767,0 +965 @@ void vbs_lacher(struct connexion *rover)
 +	rover->vbs_essai = nullptr;
-@@ -788,0 +986 @@ void vbs_lacher(struct connexion *rover)
+@@ -788,0 +987 @@ void vbs_lacher(struct connexion *rover)
 +	vbs_rendre(f); // un rover qui revient ne compte pas deux fois
-@@ -795 +993 @@ void vbs_lacher(struct connexion *rover)
+@@ -795 +994 @@ void vbs_lacher(struct connexion *rover)
 -void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
 +void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p)
-@@ -797 +995 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
+@@ -797 +996 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
 -	struct connexion *f = rover->vbs_sortante;
 +	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
-@@ -805,0 +1004,10 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
+@@ -805,0 +1005,10 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
 +	struct vbs_sortie *v = f->vbs;
 +	struct vbs_reglage r = reglage(f->service);
 +	enum vbs_suite suite = vbs_client_avancer(v->client, &r, service_millisecondes(), &v->lieu, p);

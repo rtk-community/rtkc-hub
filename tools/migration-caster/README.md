@@ -55,3 +55,32 @@ réouverture et l’annonce des 17 refus. Les deux essais font partie de `essai.
 ## Mise à jour
 
 Lors d’une nouvelle version du composant, vérifier d’abord si les changements sont déjà intégrés. Pour ceux qui restent nécessaires, les reporter dans un dossier de travail distinct de la copie épinglée et relire le résultat. Les correctifs correspondent aux différences Git sans contexte (`git diff --relative=caster -U0`), séparées entre `src` et `tests`. Pour chaque jeu, calculer les empreintes SHA-256 des fichiers concernés, chemins relatifs à la racine du composant, avant et après modification. Respecter les fins de ligne LF. Mettre à jour ensemble les correctifs et les empreintes, puis rejouer les essais sur les deux versions.
+
+## Silence du moteur VBS
+
+Chaque élément de `vbs` peut définir `silence_timeout`, de 1 à 86 400 secondes. Sans ce
+réglage, 10 secondes sans lecture déclenchent le repli sur la base la plus proche.
+Après rechargement, le nouveau délai s’applique aux nouvelles connexions. Le délai
+avant un nouvel essai du moteur reste réglé séparément par `retry_delay`.
+
+Les relais conservent leurs deux délais, 60 secondes par défaut. Le réglage global
+`ntripcli_default_read_timeout` s’applique au début de la connexion. Le réglage
+`silence_timeout` du relais s’applique ensuite pendant la diffusion.
+
+L’essai `essai_silence.py` suspend seulement son propre moteur simulé puis le réveille.
+Le scénario figé `10-vbs` garde sa comparaison exacte. Le nom du client contient deux
+mots, là où l’ancienne règle en attendait un. Seule la ligne exacte de ce client est
+remplacée par le repère du banc. Les compteurs du journal portent sur les octets réels.
+La requête fait 181 octets, en comptant les fins de ligne. La première connexion envoie
+aussi une GGA de 83 octets, soit 264 au total. Les anciens témoins de 177 et 260 octets
+étaient trop courts de quatre octets. L’essai `essai_temoin_vbs.py` refait ces deux
+calculs et vérifie qu’un autre nom ou une autre version reste visible.
+
+Après fermeture de la source, les cent consultations HTTP de `09-charge` demandent
+la même table sans base active que le client HTTP c3 de `01-sourcetable`.
+L’ancienne empreinte `5dda17d37c8a776f` ne correspondait pas à ce témoin complet.
+Le corps compte 293 octets. La réponse échappée, avec la date HTTP, mesure
+519 caractères. Après normalisation de la date, on obtient `0cbe1321a9025816`.
+Une lecture isolée après fermeture de la base donne la même empreinte.
+`essai_temoin_table.py` refait le calcul depuis la réponse complète et vérifie
+chaque ligne. Ce contrôle hors ligne ne mesure ni les délais ni la concurrence.

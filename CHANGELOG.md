@@ -5,6 +5,8 @@
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Caster. Les fichiers d’accès acceptent 16 Mio chacun. Le Hub avertit à 80 % du plafond et garde le lot en service si un fichier le dépasse ou si le rendu est incomplet.
 
+- Caster. Après 10 secondes de silence du moteur VBS, le rover revient à la base la plus proche. Chaque bloc `vbs` peut régler `silence_timeout`. Les relais ordinaires gardent leurs délais.
+
 - Caster. Le journal conserve l’annonce du premier paquet et résume ensuite la diffusion une fois par minute. Si la sortie se bloque, les corrections continuent et le journal signale le nombre de lignes perdues à la reprise.
 
 - Essais. Les preuves longues du port C23 suivent les derniers changements voulus (script des rovers, aide du simulateur, repère vide, résumé d’alerte) et se lancent aussi sans compte administrateur.
