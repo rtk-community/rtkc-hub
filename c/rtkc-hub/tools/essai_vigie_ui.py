@@ -967,6 +967,12 @@ CAPTURES = None
 def groupe_compte(h, base):
     code = node('test-hub-vigie-compte.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
     verifier(code == 0, f'page « Mon compte » dans Chromium (code {code})')
+    base_url = os.environ["MH_PUB_DB_URL"]
+    u = urllib.parse.urlsplit(base_url)
+    code = node('test-hub-vigie-cles-api.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP,
+                '--psql', str(socle.pg_bin() / 'psql'), '--pg-hote', u.hostname, '--pg-port', str(u.port),
+                '--pg-user', u.username, '--pg-base', base, *(['--captures', CAPTURES] if CAPTURES else []))
+    verifier(code == 0, f'clés d’API dans Chromium (code {code})')
 
 
 def semer_etat(h, base_url, base):

@@ -29,6 +29,8 @@
 - Restauration. Le succès n’est annoncé qu’après le retour des services installés ; sinon l’ancienne base est gardée. L’exercice de restauration ne dépend plus de l’heure.
 - Sauvegardes. Les deux dernières copies complètes restent toujours, même après une longue interruption.
 - Caster. Un rover NEAR en attente repart au retour de sa base. Le passage en flux brut efface l’ancienne position. Le début d’un flux VBS n’est plus perdu. Le choix de la base reste rapide avec beaucoup de positions identiques.
+- Comptes et droits. Les clés d’API donnent à un logiciel un seul droit, la lecture de l’état du réseau ou la gestion des comptes des rovers. Chacune a une durée et peut être retirée.
+
 - Qualité. La part des trames rejetées se calcule sur toutes les trames reçues, et une heure trop courte ne compte plus dans la couverture du signal.
 - Vigie. Appairages donne le port à recopier et dit pourquoi une position manque. La cadence médiane est corrigée. Le détail d’un rapport reste celui de la base choisie. La liste des bases en observation se lit en une requête.
 - Clients Python et JavaScript. Reprise après une coupure pendant la connexion ; l’annulation et le délai couvrent toute la lecture.
