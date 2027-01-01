@@ -803,7 +803,7 @@ dependencies = [
 name = "ntrip"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "rustls",
  "rustls-pemfile",
@@ -1169,7 +1169,7 @@ dependencies = [
  "bytes",
  "gnss-codec",
  "ntrip",
- "rand 0.8.8",
+ "rand 0.10.3",
  "releve",
  "reqwest",
  "serde",
