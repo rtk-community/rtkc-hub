@@ -3,7 +3,7 @@
 # Copyright (C) 2026 RTK Community
 #
 # Logiciels d'autres projets, un dossier par logiciel (tiers/NOM/) : **téléchargés et vérifiés, jamais
-# copiés dans le dépôt** (AGENTS.md § 4 quater ; décision du propriétaire : tous les programmes
+# copiés dans le dépôt** (AGENTS.md § 4 quater ; tous les programmes
 # extérieurs dans un répertoire, un sous-répertoire par logiciel). Le dépôt ne garde que nos
 # fichiers : ORIGINE (la version, écrite là seulement), MANIFESTE.sha256 (l'empreinte de chaque fichier
 # gardé), recette.sh, LISEZMOI.md et LICENCE.md, et pour un moteur ou un service : Dockerfile,

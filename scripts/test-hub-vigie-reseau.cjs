@@ -389,7 +389,7 @@ function ok(cond, quoi) {
     const vb2 = await vbVbs();
     ok(vb2[0] < vb1[0] && vb2[2] === vb1[2], 'vbs : glisser déplace la carte zoomée (x ' + vb1[0].toFixed(1) + ' → ' + vb2[0].toFixed(1) + ')');
     eq(await main(p).locator('form[data-vbs="decider"] input[name="lat"]').inputValue(), '', 'vbs : un glissé ne remplit pas la position');
-    // Molette seule (décision du 21/12/2026), puis Ctrl + molette : zoom autour du pointeur, événement
+    // Molette seule, puis Ctrl + molette : zoom autour du pointeur, événement
     // retenu (la page ne défile pas), sans nouveau rendu de la page.
     await p.evaluate(() => {
       window.__rendusVbs = 0; document.addEventListener('vigie:rendu', () => { window.__rendusVbs++; });
@@ -1361,7 +1361,7 @@ function ok(cond, quoi) {
     await tr.first().locator('button').first().click();
     await p.waitForFunction(() => document.querySelector('#tr-ok') && document.querySelector('#tr-ok').textContent === 'Enregistrer');
     // Interrupteurs de la maquette (nom qui dit l'état), annoncés comme interrupteurs pour un opérateur
-    // (rôle « switch », aria-checked ; décision du 16/12/2026), maniables à la souris et au clavier.
+    // (rôle « switch », aria-checked), maniables à la souris et au clavier.
     eq(await p.getAttribute('#tr-msm7', 'data-on'), 'true', 'transformations : MSM7 gardé au départ');
     eq(await p.getAttribute('#tr-msm7', 'role'), 'switch', 'transformations : interrupteur de rôle « switch »');
     eq(await p.getAttribute('#tr-msm7', 'aria-checked'), 'true', 'transformations : aria-checked « true » au départ');

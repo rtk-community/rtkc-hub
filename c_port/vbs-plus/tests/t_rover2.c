@@ -582,7 +582,7 @@ static void glonass_sans_canal_de_frequence_est_ecarte(void)
 
 static void une_pseudo_distance_demesuree_est_ecartee_sans_bloquer_le_calcul(void)
 {
-    /* Trouvé par le fuzz (29/11/2026) : une pseudo-distance GLONASS de −1e300 m mettait l'instant d'émission à
+    /* Trouvé par le fuzz : une pseudo-distance GLONASS de −1e300 m mettait l'instant d'émission à
      * des années de l'éphéméride, et l'intégration pas à pas de l'orbite GLONASS ne finissait jamais. Sans la
      * garde de distance_sat, cet essai ne rend pas la main. */
     static const double folles[] = {-1e300, 1e300, INFINITY, -INFINITY, NAN, 4.0e9};

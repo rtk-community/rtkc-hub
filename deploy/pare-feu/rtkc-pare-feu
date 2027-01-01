@@ -15,7 +15,7 @@ généré et commenté : /etc/rtkc/pare-feu.nft (voir « Renommage rtkc » plus 
                                                   pièges, alerte (hub) ou Diagnostics (Station)
     rtkc-pare-feu installer                       copie l'outil et pose les services systemd
 
-Renommage rtkc (docs/renommage-rtkc.md, décision du propriétaire du 17/12/2026), avec les anciens
+Renommage rtkc (docs/renommage-rtkc.md), avec les anciens
 noms acceptés pendant la transition ; rien n'est déplacé automatiquement :
   - commande rtkc-pare-feu ; l'ancien nom rtkc-pare-feu est un lien posé par « installer » ;
   - règles /etc/rtkc/pare-feu.nft ; l'ancien fichier /etc/rtkc/pare-feu.nft reste lu et écrit

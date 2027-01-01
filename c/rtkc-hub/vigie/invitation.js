@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C, page « Invitation » (invitation.html), propre au hub C (décision du
-// propriétaire du 16/12) : la personne invitée ouvre le lien reçu (#jeton=…), choisit son mot de
+// Interface Vigie du hub C, page « Invitation » (invitation.html), propre au hub C :
+// la personne invitée ouvre le lien reçu (#jeton=…), choisit son mot de
 // passe, et le hub crée son compte (POST /api/v1/account-invitations/accept). Le jeton est retiré
 // de l'adresse dès la lecture ; rien n'est gardé dans le navigateur. Mêmes éléments que la page
 // « Connexion » (champ, message, bouton).

@@ -137,7 +137,7 @@ x-logging: &logging
 services:
   db:
     security_opt: ["no-new-privileges:true"]
-    # PostgreSQL 19 (décision du propriétaire du 28/11/2026 : dernière version). Une base créée par
+    # PostgreSQL 19 (dernière version). Une base créée par
     # une version plus ancienne est refusée par la garde, sans rien toucher : la monter avec
     # deploy/postgres/monter-postgresql.sh (docs/exploitation/montee-postgresql.md).
     # HUB_POSTGRES_IMAGE sert seulement au retour arrière (postgres:17 sur l'ancien volume).

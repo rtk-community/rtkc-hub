@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Données des pages Rovers de Vigie, PROPRES AU HUB C (décision du propriétaire du 16/12/2026) :
+ * Données des pages Rovers de Vigie, PROPRES AU HUB C :
  * fonctions pures, essayées par tests/test_rover_donnees.c et fuzzées (fuzz/fuzz_rover_donnees.c).
  * Les routes sont dans routes_rover_donnees.c.
  *

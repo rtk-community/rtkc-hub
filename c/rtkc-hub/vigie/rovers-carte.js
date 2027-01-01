@@ -323,7 +323,7 @@
     var meta = st.zone[0] ? VR.nb(surZone, lg) + L(lg, " en ", " in ") + lieu + " · " + VR.nb(enMer, lg) + L(lg, " en mer", " at sea") : VR.nb(proches.length, lg) + L(lg, " placés", " placed") + " · " + VR.nb(enMer, lg) + L(lg, " en mer", " at sea");
     var corpsMap;
     // Sans rover placé, le fond du monde et les bases restent dessinés : la carte n'est jamais
-    // une case vide (retour du propriétaire du 21/12/2026).
+    // une case vide.
     if (!tous.length || !b) {
       corpsMap = carte([], d.bases, MONDE, D, lg, null) +
         VR.note(!tous.length ? L(lg, "Rien encore enregistré : chaque rover connecté apparaîtra ici dès que le premier rover se connectera. Les cercles creux sont les bases.", "Nothing recorded yet: each connected rover will appear here as soon as the first rover connects. Hollow circles are bases.")

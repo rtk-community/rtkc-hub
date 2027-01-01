@@ -9,8 +9,8 @@
 //
 // Partie ajoutée : le lien « Voir par panne » vers la page « À faire », la fenêtre « Réglages des notifications » (champs et boutons), les filtres par niveau et par texte (affichés dès que la liste
 // dépasse 10 alertes) et les données jointes aux alertes (affichées seulement quand une alerte en a).
-// Le lien et les filtres sont au-dessus de la liste, dans la grille de base (bloc <!-- vigie:ajouts-haut -->,
-// décision du propriétaire du 16/12/2026, quatrième amendement du protocole de comparaison) ; les données
+// Le lien et les filtres sont au-dessus de la liste, dans la grille de base (bloc <!--
+// vigie:ajouts-haut -->, quatrième amendement du protocole de comparaison) ; les données
 // jointes sont dans la partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->).
 /* global Vigie, VA */
 (function () {
