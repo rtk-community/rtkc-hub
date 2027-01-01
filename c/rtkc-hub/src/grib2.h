@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Décodeur GRIB2 (édition 2 du format de l'OMM, FM 92), PROPRE AU HUB C, écrit de zéro d'après la
- * spécification publique seulement (décision du propriétaire du 16/12/2026). Aucun code d'ecCodes,
+ * spécification publique seulement. Aucun code d'ecCodes,
  * wgrib2, g2clib, libaec ni libbzip2 n'est repris. Documentation : docs/hub-c/grib2.md.
  *
  * But : lire PAR POINT (latitude, longitude) la pression de surface, la température et le point de

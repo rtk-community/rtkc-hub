@@ -5012,37 +5012,37 @@
    "selecteur": "main > .g > section.p.c12:nth-child(3) tbody > tr:nth-child(7) > td:nth-child(4) span.he",
    "critere": "C1",
    "raison": "ordre des lignes, D7 : la maquette range les bases à traiter sans ordre lisible (quarantaine, à regarder, deux en validation, deux dégradées, puis de nouveau quarantaine). La page les range par urgence, comme l'ancienne interface (#/bases/moderation) : quarantaine, dégradée, en validation, puis les bases actives à regarder ; avec les mêmes sept bases, la dernière ligne est donc une base « à regarder » et non la seconde quarantaine (XNRD), et sa pastille est jaune hachurée au lieu de rouge. (ordinateur)",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
+   "decision": "écart voulu : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(3) tbody > tr:nth-child(7) > td:nth-child(4) span.he",
    "critere": "C2",
    "raison": "ordre des lignes, D7 : la maquette range les bases à traiter sans ordre lisible (quarantaine, à regarder, deux en validation, deux dégradées, puis de nouveau quarantaine). La page les range par urgence, comme l'ancienne interface (#/bases/moderation) : quarantaine, dégradée, en validation, puis les bases actives à regarder ; avec les mêmes sept bases, la dernière ligne est donc une base « à regarder » et non la seconde quarantaine (XNRD), et sa pastille est jaune hachurée au lieu de rouge. Couleur et hachures de la pastille (ordinateur).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
+   "decision": "écart voulu : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(3) > div:nth-child(8)",
    "critere": "C1",
    "raison": "ordre des lignes, D7 : la maquette range les bases à traiter sans ordre lisible (quarantaine, à regarder, deux en validation, deux dégradées, puis de nouveau quarantaine). La page les range par urgence, comme l'ancienne interface (#/bases/moderation) : quarantaine, dégradée, en validation, puis les bases actives à regarder ; avec les mêmes sept bases, la dernière ligne est donc une base « à regarder » et non la seconde quarantaine (XNRD), et sa pastille est jaune hachurée au lieu de rouge. Dernière ligne (téléphone).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
+   "decision": "écart voulu : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(3) tbody > tr:nth-child(7) > td:nth-child(7) > span",
    "critere": "C1",
    "raison": "bouton sans objet, D7 : la maquette propose « Rétablir » sur une base active « à regarder » (RCHG, bouge autrement que sa plaque). Une base active n'a pas d'état à rétablir et le hub n'a pas de route pour classer un constat : la page garde le bouton à sa place, désactivé (attribut disabled, rendu par le navigateur), au lieu d'un bouton qui ne ferait rien.",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
+   "decision": "écart voulu : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(3) tbody > tr:nth-child(7) > td:nth-child(7) > span > button:nth-child(1)",
    "critere": "C2",
    "raison": "bouton sans objet, D7 : la maquette propose « Rétablir » sur une base active « à regarder » (RCHG, bouge autrement que sa plaque). Une base active n'a pas d'état à rétablir et le hub n'a pas de route pour classer un constat : la page garde le bouton à sa place, désactivé (attribut disabled, rendu par le navigateur), au lieu d'un bouton qui ne ferait rien. Largeur du bouton désactivé.",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
+   "decision": "écart voulu : la page suit les vraies données ; routes GET /api/v1/moderation/base-rules, /api/v1/watch/bases, POST /api/v1/bases/{mp}/state"
   },
   {
    "selecteur": "main > .g > section.p.c12:nth-child(1) > div:nth-child(1) > span:nth-child(3)",
    "critere": "C2",
    "raison": "texte vrai, D7 : la maquette écrit « 148 bases en service » pour toutes les bases non archivées, y compris les deux en quarantaine, qui sont retirées de la sourcetable. La page écrit « 148 bases non archivées » : le texte, plus long, déplace la marge automatique qui pousse ce nombre à droite (ordinateur et téléphone).",
-   "decision": "décision D7 du propriétaire (16/12/2026) : la page suit les vraies données ; route GET /api/v1/bases"
+   "decision": "écart voulu : la page suit les vraies données ; route GET /api/v1/bases"
   }
  ]
 }

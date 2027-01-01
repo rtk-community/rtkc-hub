@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Données des pages Rovers de Vigie, PROPRES AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le
- * hub Rust répond 404 ; décision du propriétaire du 16/12/2026). Fonctions pures : rover_donnees.h.
+ * hub Rust répond 404). Fonctions pures : rover_donnees.h.
  *
  *   GET  /api/v1/rover/devices/details      propriétaire (compte du hub) des
  *                                            appareils visibles par l'appelant ; le nom du compte

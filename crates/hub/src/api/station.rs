@@ -588,7 +588,7 @@ async fn status_body(st: &AppState, mp: &str) -> Result<Value, StationError> {
         "health".into(),
         json!({ "score": qc.get::<i32, _>("score"), "detail": qc.get::<Option<Value>, _>("health_detail") }),
     );
-    // Fonctions annoncées aux stations (6/11) : une station n'envoie un champ de télémétrie ou ne
+    // Fonctions annoncées aux stations : une station n'envoie un champ de télémétrie ou ne
     // lit une ressource nouvelle que si le hub l'annonce ici.
     m.insert("features".into(), json!(FEATURES));
     Ok(Value::Object(m))
@@ -717,7 +717,7 @@ pub async fn generations(
     m.insert("reference_generation".into(), json!(c.reference_generation));
     m.insert("generations".into(), json!(list));
     // État de la base sur le hub (en validation, active…) : la Station l'affiche tel quel, sans
-    // dire « diffusée » tant que le hub ne l'a pas validée (11/11).
+    // dire « diffusée » tant que le hub ne l'a pas validée.
     let base_state: Option<String> =
         sqlx::query_scalar("SELECT state FROM bases WHERE mountpoint = $1")
             .bind(&s.mountpoint)

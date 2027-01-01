@@ -90,7 +90,7 @@ identique au bit près.
 ## Ce qui n'est pas fait
 
 - Rien n'est branché dans `espace-rover` ni dans l'application Android : la bibliothèque est prête à
-  l'être, c'est une décision du propriétaire.
+  l'être, ce choix reste à faire.
 - Le rayon borne **une époque**, pas une trajectoire ; il n'y a pas de séparation de solutions
   complète (rejouer la solution sans chaque satellite).
 - Les facteurs de gonflement sont mesurés sur le **simulateur** du banc et sur le moteur du rover

@@ -24,7 +24,7 @@ Relevé du 16/12/2026, branche `travail/sans-rust-hub-1-autonome` (partie de `tr
 | Hub C complet avec le vrai caster, à côté du hub Rust complet (`make verif-hub-complet`) | témoin Rust contre Rust 0 écart ; pile Rust contre pile C **0 écart**, 0 défaut | **local, 29/11/2026**. Sur la CI : une seule exécution de la tâche « Chaînes complètes » ([49135582167](https://github.com/rtk-community/rtkc-hub/actions/runs/49135582167), 13/12/2026), **en échec** ; **pas rejouée ici** (voir « Pas rejoué ») |
 | Oracles de parité au bit près (`compare`, `compare-qc`, `compare-transform`, `compare-gnss`, `compare-tls`, `compare-frontal`, `compare-markdown`, `compare-mcp`, `compare-host`, `compare-ssr`, `compare-survey`, `compare-gnss-sim*`, `compare-sim-flotte`…) | 0 écart à leur entrée, chacun au nombre de cas noté à cette date | **locaux, à l'entrée de chaque lot** (le journal de suivi n'est pas dans ce dépôt) ; **pas rejoués ici** |
 
-## Décision du 16/12/2026 et dernier passage de `verif-hub-complet`
+## Dernier passage de `verif-hub-complet`
 
 **Le 16/12/2026, les résultats du Rust ont été figés avant son retrait.** Avant de figer, `make verif-hub-complet` a été relancé une fois avec le Rust
 présent (16/12/2026, `c57250c5d`, hub Rust construit à ce commit, sur 127.0.0.1) :
@@ -56,8 +56,8 @@ La ligne « Hub C complet » du tableau du haut est donc remplacée par ce passa
 - **Aucune construction du Rust sur cette machine** : il reste moins de 3 Go de disque, partagés
   avec d'autres chantiers en cours ; un hub Rust en mode débogage en demande plusieurs. Les
   résultats ci-dessus qui viennent de la CI sont ceux de la dernière exécution verte connue.
-- **`make verif-hub-complet`** n'a jamais été vert sur la CI : sa seule exécution (13/12) a échoué,
-  et la dernière preuve verte est locale (29/11). **Avant de fusionner l'étape 4, il faut la
+- **`make verif-hub-complet`** n'a jamais été vert sur la CI : sa seule exécution a échoué,
+  et la dernière preuve verte est locale. **Avant de fusionner l'étape 4, il faut la
   relancer une fois** (tâche « Chaînes complètes » de `c23-preuves.yml`, lancement à la main) et
   inscrire son résultat ici.
 - **Oracles au bit près** : relancés à l'entrée de chaque lot, pas depuis. Ils restent disponibles

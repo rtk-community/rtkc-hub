@@ -169,7 +169,7 @@ python3 -I deploy/altimetrie/installer-grilles.py ign --dossier /srv/alti/ign --
 
 ## Essais et mesures
 
-| Essai | Résultat (13/12/2026) |
+| Essai | Résultat |
 |---|---|
 | `tests/test_altimetrie.c` (`make alti-check`, ASan/UBSan ; `make alti-valgrind`) | 513 vérifications ; extraits réels de RAF20, EGM2008, EGM96 (GeoTIFF et GTX) comparés à `cct` sur les grilles entières : écart ≤ 2 µm ; Lambert-93 contre `cs2cs` ; 10 sortes de GeoTIFF synthétiques, GTX mondial, ASCII Grid ; mosaïques Copernicus de part et d'autre de 50° N et IGN 5 m / 25 m ; choix automatique sur 13 lieux ; fichiers tronqués et abîmés |
 | même essai avec `ALTI_VRAIES=<dossier des grilles entières>` | emprises de la table confrontées aux 9 grilles réelles du mode automatique : identiques |

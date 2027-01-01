@@ -652,7 +652,7 @@ static bool module_de_json(const json_t *o, mh_meteo_reglage_module *m)
 	    !lire_u32(o, "rate_per_min", 1, MH_METEO_PAR_MIN_MAX, &m->par_min) ||
 	    !lire_u32(o, "daily_quota", 1, MH_METEO_QUOTA_MAX, &m->quota_jour))
 		return false;
-	/* lecture de l'exécution (18/12/2026) : facultatif dans un réglage d'avant (éteint), sinon strict */
+	/* lecture de l'exécution : facultatif dans un réglage d'avant (éteint), sinon strict */
 	const json_t *ex = json_object_get(o, "local_run_check");
 	if (ex || json_object_get(o, "max_run_age_s")) {
 		if (!json_is_boolean(ex) || !lire_u32(o, "max_run_age_s", 0, MH_METEO_EXEC_AGE_MAX, &m->exec_age_max_s))

@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * « Proposer au propriétaire » une mise à jour de la Station d'une base, PROPRE AU HUB C (fiche
- * d'une base, pages Vigie, décision D7 du propriétaire du 16/12/2026) : qui peut faire quoi, note
+ * d'une base, pages Vigie) : qui peut faire quoi, note
  * saisie, plan de l'acceptation. Fonctions pures (fuzzées, fuzz/fuzz_bases_offres.c) ; les routes
  * sont dans routes_bases_offres.c.
  */

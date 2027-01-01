@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Collectes de données des pages Vigie, PROPRES AU HUB C (décision du propriétaire du 13/12/2026,
- * « on construit tout » ; le hub Rust ne les connaît pas). Chaque collecte garde quelque chose de
+ * Collectes de données des pages Vigie, PROPRES AU HUB C (le hub Rust ne les connaît pas). Chaque
+ * collecte garde quelque chose de
  * neuf en base : elle est ÉTEINTE PAR DÉFAUT et s'allume dans le back-office (Système › Serveur ›
  * Conservation, routes /api/v1/collectes).
  *

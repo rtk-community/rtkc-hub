@@ -141,7 +141,7 @@
    "selecteur": "main > div.g > section.p.c8 > div:nth-child(5) > div:nth-child(3) > button",
    "critere": "C1",
    "raison": "bouton « Tester sans couper » du boîtier d’isolement remplacé par la phrase « Test du boîtier non disponible : … » : le hub ne connaît pas la façon de parler au boîtier (adaptateur externe du contrôleur deploy/failover, GET /api/v1/bascule/assistant controller_proposal.fencing_adapter) et le seul essai possible couperait la prise, une action réelle",
-   "decision": "donnée et fonction que le hub n’a pas : test du boîtier d’isolement (décision D7 du propriétaire, 16/12/2026, « non disponible » ; AGENTS.md § 5, aucune action réelle sans accord)"
+   "decision": "donnée et fonction que le hub n’a pas : test du boîtier d’isolement (« non disponible » ; AGENTS.md § 5, aucune action réelle sans accord)"
   }
  ]
 }
