@@ -25,12 +25,13 @@ par les vôtres. Aucun mot de passe n'y figure.
 | [Hub sur un serveur dédié](installer-hub-serveur-dedie.md) | vous louez une machine physique entière ; ce qui change par rapport au VPS |
 | [Hub à la maison](installer-hub-maison.md) | un PC chez vous, derrière votre box |
 
-## Après l'installation : deux fonctions facultatives
+## Après l’installation
 
 | Guide | Ce que c'est |
 | --- | --- |
 | [Installer le VBS (station virtuelle)](installer-vbs.md) | une base virtuelle calculée près de chaque rover ; le moteur de calcul, extérieur, s'installe avec le hub, éteint, et s'allume d'un clic |
 | [Open-Meteo, la météo du hub](installer-open-meteo.md) | pression, température et humidité près des bases : inclus, éteint d'origine, s'allume d'un clic |
+| [Reprendre des bases](reprise-bases.md) | conserver les accès NTRIP déjà distribués, avec aperçu avant confirmation |
 
 ## Installer une Station
 
