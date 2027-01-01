@@ -20,6 +20,7 @@ CREATE TABLE station_computed_positions (
     horizontal_m     DOUBLE PRECISION,
     up_m             DOUBLE PRECISION,
     checked_at       TIMESTAMPTZ,
+    tried_at         TIMESTAMPTZ, -- dernier essai sans mesure, pour un tour équitable
     UNIQUE (mountpoint, idem_key),
     UNIQUE (mountpoint, computation_id)
 );

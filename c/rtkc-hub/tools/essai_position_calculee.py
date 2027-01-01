@@ -12,7 +12,9 @@ Lancé par « make essai-position-calculee » sous tools/base_jetable.sh.
 import argparse
 import json
 import os
+import subprocess
 import sys
+import time
 import tempfile
 import uuid
 from pathlib import Path
@@ -52,7 +54,44 @@ def surveillance(mp, calcul, etat, **plus):
                  from_broadcast={'horizontal_m': 0.02, 'up_m': 0.0}, series={'days': 7, 'state': etat}, **plus)
 
 
-def jouer(binaire, base_url, racine, eprouve):
+SANS_AVIS = {'status': 'not_checked', 'reason': 'threshold_unproven', 'horizontal_m': 0.003, 'up_m': 0.004}
+
+
+def tour_equitable(h, q, poller, racine, n=60):
+    """Des envois plus anciens qui attendent leurs mesures ne bloquent pas les suivants (tâche de la minute)."""
+    for mp in ('ATTE', 'TOUR'):
+        q("INSERT INTO bases (mountpoint, origin, state, ref_x, ref_y, ref_z, ref_frame) VALUES"
+          f" ('{mp}', 'local', 'active', {ICI[0]}, {ICI[1]}, {ICI[2]}, 'ITRF2020')")
+        q(f"INSERT INTO base_rtk_links (mountpoint, reference, baseline_km, status) VALUES ('{mp}', 'PCN', 4.2, 'ok')")
+    p = VOISINES['PCN']
+    for _ in range(3):
+        q("INSERT INTO base_rtk (mountpoint, reference, fixed, sigma_u, x, y, z, ref_x, ref_y, ref_z, at) VALUES"
+          f" ('TOUR', 'PCN', true, 0.005, {ICI[0]}, {ICI[1]}, {ICI[2]}, {p[0]}, {p[1]}, {p[2]}, now() + interval '3 minutes')")
+    insertion = ("INSERT INTO station_computed_positions (mountpoint, idem_key, body_sha256, computation_id, kind, data,"
+                 " check_state, received_at) SELECT '{mp}', 'k' || i, 'x', 'c' || i, 'applied', '{data}'::jsonb, 'pending',"
+                 " now() - interval '{age} minutes' FROM generate_series(1, {n}) i")
+    q(insertion.format(mp='ATTE', data=json.dumps(corps('ATTE', 'c')), age=60, n=n))
+    q(insertion.format(mp='TOUR', data=json.dumps(corps('TOUR', 'c')), age=11, n=1))
+    journal = (racine / 'poller.log').open('wb')
+    p = subprocess.Popen([str(poller)], env=h.env_hubctl, cwd=racine, stdout=journal, stderr=subprocess.STDOUT)
+    try:
+        fin = time.time() + 200
+        etat = ''
+        while time.time() < fin and p.poll() is None:
+            etat = q("SELECT check_state FROM station_computed_positions WHERE mountpoint = 'TOUR'")
+            if etat != 'pending':
+                break
+            time.sleep(1)
+        verifier(etat not in ('', 'pending'), f'tour équitable : le dernier envoi est contrôlé ({etat})')
+    finally:
+        p.terminate()
+        p.wait(timeout=30)
+        journal.close()
+    texte = (racine / 'poller.log').read_text(errors='replace')
+    verifier('runtime error:' not in texte and 'AddressSanitizer' not in texte, 'mh-poller : aucun rapport')
+
+
+def jouer(binaire, base_url, racine, eprouve, poller):
     nom = 'essai_position_' + ('eprouve' if eprouve else 'sans_fichier')
     socle.psql(base_url, 'postgres', f'CREATE DATABASE {nom}')
     q = lambda sql: socle.psql(base_url, nom, sql)  # noqa: E731
@@ -196,6 +235,27 @@ def jouer(binaire, base_url, racine, eprouve):
         verifier(st == 200 and len(js.get('items', [])) == 3 and 'ecef' not in json.dumps(js), f'liste de l\'équipe ({st})')
         st, _ = requete(h.port, 'GET', '/api/v1/bases/QVNT/computed-positions')
         verifier(st == 401, f'liste sans compte refusée ({st})')
+        # Point de référence autre que l'ARP : la mesure n'est pas comparable.
+        q("UPDATE bases SET ref_point = 'apc_l1' WHERE mountpoint = 'QVNT'")
+        envoyer('QVNT', corps('QVNT', 'calc-apc'))
+        js = controle('QVNT')
+        verifier(js.get('check') == 'not_checkable' and js.get('reason') == 'frame_unsupported', f'point autre que l\'ARP ({js})')
+        q("UPDATE bases SET ref_point = NULL WHERE mountpoint = 'QVNT'")
+        # Second calcul sans avis : statut, motif et écarts rendus à l'équipe ; la carte ne dit ni accord ni vérifié.
+        q("UPDATE bases SET antenna_real = NULL WHERE mountpoint = 'MMAT'")
+        q("DELETE FROM base_positions WHERE mountpoint = 'MMAT'")
+        q("DELETE FROM station_computed_positions WHERE mountpoint = 'MMAT'")
+        envoyer('MMAT', corps('MMAT', 'avis', pride=SANS_AVIS))
+        controle('MMAT')
+        st, js = requete(h.port, 'GET', '/api/v1/bases/MMAT/computed-positions', jeton=admin)
+        x = (js.get('items') or [{}])[0]
+        verifier(x.get('pride') == 'not_checked' and x.get('pride_reason') == 'threshold_unproven'
+                 and x.get('pride_horizontal_m') == 0.003 and x.get('pride_up_m') == 0.004, f'second calcul sans avis ({x})')
+        if not eprouve:
+            r = subprocess.run(['node', str(socle.DEPOT / 'scripts' / 'test-hub-vigie-position-calculee.cjs'),
+                                f'http://127.0.0.1:{h.port}', ADMIN, 'MMAT'], cwd=socle.DEPOT, timeout=300)
+            verifier(r.returncode == 0, 'carte de Vigie dans Chromium')
+            tour_equitable(h, q, poller, racine)
         # Effacé avec la base.
         q("DELETE FROM bases WHERE mountpoint = 'SEUL'")
         verifier(q("SELECT count(*) FROM station_computed_positions WHERE mountpoint = 'SEUL'") == '0',
@@ -210,11 +270,12 @@ def jouer(binaire, base_url, racine, eprouve):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('--c', required=True)
+    a.add_argument('--poller', required=True)
     args = a.parse_args()
     base_url = os.environ['MH_PUB_DB_URL']
     for eprouve in (True, False):
         with tempfile.TemporaryDirectory(prefix='essai-position-') as d:
-            jouer(Path(args.c).resolve(), base_url, Path(d), eprouve)
+            jouer(Path(args.c).resolve(), base_url, Path(d), eprouve, Path(args.poller).resolve())
     print(f'essai_position_calculee : {len(ECHECS)} échec(s)')
     sys.exit(bool(ECHECS))
 

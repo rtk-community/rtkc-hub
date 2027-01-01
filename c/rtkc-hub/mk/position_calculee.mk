@@ -4,12 +4,17 @@
 # Position calculée par la Station (contrat docs/contrat-api/24-position-calculee.md), PROPRE AU
 # HUB C : la Station envoie, le hub compare aux bases voisines. Migration 0215.
 PC_PUR = src/position_calculee.c
-PC_HUB = src/position_calculee.c src/routes_position_calculee.c
+PC_TOUR = src/position_calculee.c src/position_calculee_db.c
+PC_HUB = $(PC_TOUR) src/routes_position_calculee.c
 HUB_SRC += $(PC_HUB)
+# La tâche de la minute est dans mh-poller, sans les routes.
+POLLER_SRC += $(PC_TOUR)
+$(B)/mh-poller: $(patsubst src/%.c,$(B)/%.o,$(PC_TOUR))
+$(B)/mh-poller-san: $(PC_TOUR) src/position_calculee.h src/position_calculee_db.h
 ALL_C += tests/test_position_calculee.c fuzz/fuzz_position_calculee.c
 FUZZ_TARGETS += fuzz_position_calculee
 $(B)/mh-backoffice: $(patsubst src/%.c,$(B)/%.o,$(PC_HUB))
-$(B)/mh-backoffice-san: $(PC_HUB) src/position_calculee.h src/routes_position_calculee.h
+$(B)/mh-backoffice-san: $(PC_HUB) src/position_calculee.h src/position_calculee_db.h
 
 $(B)/test-position-calculee-san: tests/test_position_calculee.c $(PC_PUR) src/position_calculee.h $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_position_calculee.c $(PC_PUR) -ljansson -lm -o $@
@@ -21,8 +26,8 @@ $(B)/fuzz_position_calculee: fuzz/fuzz_position_calculee.c $(PC_PUR) src/positio
 
 # De bout en bout, hub C seul sur une base jetable (127.0.0.1) : cas d'essai du contrat 24.
 .PHONY: essai-position-calculee
-essai-position-calculee: $(B)/mh-backoffice-san
-	tools/base_jetable.sh $(PYTHON) -I tools/essai_position_calculee.py --c $(B)/mh-backoffice-san
+essai-position-calculee: $(B)/mh-backoffice-san $(B)/mh-poller-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_position_calculee.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san
 
 .PHONY: position-calculee-check position-calculee-valgrind fuzz-position-calculee
 check: position-calculee-check essai-position-calculee

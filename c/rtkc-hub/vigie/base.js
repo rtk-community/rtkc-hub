@@ -2100,11 +2100,11 @@
       raisons: { no_neighbour: "aucune base voisine mesurée", neighbour_unverified: "les voisines sont elles-mêmes à vérifier",
         frame_unsupported: "repère non convertible", too_far: "voisines trop éloignées" },
       series: { not_enough: "pas encore assez de jours", stable: "stable", moved_suspected: "déplacement possible" },
-      pride: { agreed: "concordant", not_checked: "non fait", disagreed: "en désaccord" },
-      recue: "Envoi reçu", jour: "Jour mesuré", heures: function (j, h) { return j + " (" + h + " h)"; }, compare: "Comparaison", raison: "Pourquoi",
+      pride: { agreed: "concordant", not_checked: "non fait", disagreed: "en désaccord", sans: "fait, sans avis" },
+      recue: "Envoi reçu", jour: "Jour mesuré", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Pourquoi",
       plat: "Écart à plat", haut: "Écart en hauteur", voisines: "Bases voisines", second: "Second calcul de la Station", avis: "Avis de la Station",
       confirmer: "à confirmer", surveillance: "Surveillance de la Station", jours: function (e, n) { return e + " (" + n + (n > 1 ? " jours)" : " jour)"); },
-      mesure: "Le hub montre les écarts sans les juger : le seuil n’est pas encore éprouvé.",
+      mesure: "Le hub montre ces écarts sans donner d’avis : ses essais ne sont pas terminés.",
       note: "La Station calcule sa position et l’envoie ; le hub la compare à ce que les bases voisines mesurent. Aucune position n’est changée ici."
     },
     en: {
@@ -2114,11 +2114,11 @@
       raisons: { no_neighbour: "no neighbouring base measured", neighbour_unverified: "the neighbours themselves need checking",
         frame_unsupported: "frame cannot be converted", too_far: "neighbours too far away" },
       series: { not_enough: "not enough days yet", stable: "stable", moved_suspected: "possible movement" },
-      pride: { agreed: "agrees", not_checked: "not done", disagreed: "disagrees" },
-      recue: "Received", jour: "Day measured", heures: function (j, h) { return j + " (" + h + " h)"; }, compare: "Comparison", raison: "Why",
+      pride: { agreed: "agrees", not_checked: "not done", disagreed: "disagrees", sans: "done, no opinion" },
+      recue: "Received", jour: "Day measured", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Why",
       plat: "Horizontal difference", haut: "Height difference", voisines: "Neighbouring bases", second: "Station’s second computation", avis: "Station’s opinion",
       confirmer: "to be confirmed", surveillance: "Station monitoring", jours: function (e, n) { return e + " (" + n + (n > 1 ? " days)" : " day)"); },
-      mesure: "The hub shows the differences without judging them: the threshold has not been proven yet.",
+      mesure: "The hub shows these differences without giving an opinion: its trials are not finished.",
       note: "The Station computes its position and sends it; the hub compares it with what the neighbouring bases measure. No position is changed here."
     }
   };
@@ -2130,17 +2130,20 @@
     var x = TPC[l], lignes = "", mal = !!a && (a.check === "disagrees" || a.check === "reference_mismatch");
     var mm = function (v) { return VB.nb(Math.abs(v) * 1000, 0, l) + " mm"; };
     if (a) {
-      lignes += VB.kv(x.compare, esc(x.etats[a.check] || a.check), mal ? "var(--warnt)" : null) +
-        (a.reason ? VB.kv(x.raison, esc(x.raisons[a.reason] || a.reason)) : "") +
+      // L'état est dit dans le titre de la carte (en orange s'il alerte) : pas de ligne qui le répète.
+      // Second calcul fait mais pas encore éprouvé : ni accord ni désaccord, ses écarts seulement.
+      var sans = a.pride === "not_checked" && a.pride_reason === "threshold_unproven";
+      lignes += (a.reason ? VB.kv(x.raison, esc(x.raisons[a.reason] || a.reason)) : "") +
         (typeof a.horizontal_m === "number" ? VB.kv(x.plat, esc(mm(a.horizontal_m))) + VB.kv(x.haut, esc(mm(a.up_m))) + VB.kv(x.voisines, esc(String(a.neighbours_used))) : "") +
-        VB.kv(x.recue, esc(VB.quand(a.received_at_utc, l))) + VB.kv(x.jour, esc(x.heures(a.observed_day, VB.nb(a.duration_h, 0, l)))) +
-        VB.kv(x.second, esc(x.pride[a.pride] || a.pride)) + (a.verdict === "confirm" ? VB.kv(x.avis, esc(x.confirmer)) : "");
+        VB.kv(x.recue, esc(VB.quand(a.received_at_utc, l))) + VB.kv(x.jour, esc(x.heures(VB.quand(a.observed_day + "T12:00:00Z", l), VB.nb(a.duration_h, 0, l)))) +
+        VB.kv(x.second, esc(sans ? x.pride.sans + (typeof a.pride_horizontal_m === "number" && typeof a.pride_up_m === "number" ? " (" + mm(a.pride_horizontal_m) + " / " + mm(a.pride_up_m) + ")" : "") : x.pride[a.pride] || a.pride)) + (a.verdict === "confirm" ? VB.kv(x.avis, esc(x.confirmer)) : "");
     }
     if (s) {
       var bouge = s.series.state === "moved_suspected" && s.movement_proven === true;
       lignes += VB.kv(x.surveillance, esc(x.jours(x.series[s.series.state] || s.series.state, s.series.days)), bouge ? "var(--warnt)" : null);
     }
-    return VB.card("pin", x.titre, esc(a ? x.etats[a.check] || a.check : x.series[s.series.state] || ""), lignes +
+    var droite = esc(a ? x.etats[a.check] || a.check : x.series[s.series.state] || "");
+    return VB.card("pin", x.titre, mal ? '<span style="color:var(--warnt)">' + droite + "</span>" : droite, lignes +
       (a && a.check === "measured" ? '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)">' + esc(x.mesure) + "</p>" : "") +
       '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.note) + "</p>", "c12", " data-position-calculee");
   }
