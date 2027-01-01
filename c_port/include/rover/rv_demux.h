@@ -12,8 +12,15 @@
 #include "c_port/compat.h"
 
 #define RV_MAX_UBX_PAYLOAD 8192
+#define RV_OSNMA_VERSION 3
 
 typedef enum { RV_ITEM_NMEA, RV_ITEM_UBX, RV_ITEM_RTCM } rv_item_kind;
+
+/* Rapport UBX-SEC-OSNMA issu du récepteur. Ces champs ne qualifient pas sa position. */
+typedef struct {
+    bool present, enabled, header_authenticated, no_data, inconsistent_data;
+    uint8_t service_status, satellites_collecting, satellites_reported, satellites_authenticated;
+} rv_osnma_report;
 
 typedef struct {
     rv_item_kind k;
@@ -22,6 +29,7 @@ typedef struct {
     size_t len;
     uint8_t ubx_class, ubx_id;
     uint16_t msg_type;
+    rv_osnma_report osnma;
 } rv_item;
 
 typedef struct {

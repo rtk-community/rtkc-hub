@@ -344,6 +344,29 @@ static rj source_json(const rv_source_status *x)
     return o;
 }
 
+static rj osnma_json(const rv_shared *s)
+{
+    const rv_osnma_report *r = &s->osnma;
+    /* Date de réception locale. Un saut de l'horloge civile ne rajeunit pas le rapport. */
+    const int64_t expiration_s = 120;
+    int64_t age_ms = rv_mono_ms() - s->osnma_received_mono_ms;
+    rj o = rj_obj();
+    rj_set(&o, "source", rj_str("ubx_sec_osnma"));
+    rj_set(&o, "version", rj_u64(RV_OSNMA_VERSION));
+    rj_set(&o, "age_s", age_ms >= 0 ? rj_f64((double)age_ms / 1000.0) : rj_null());
+    rj_set(&o, "stale", rj_bool(age_ms < 0 || age_ms >= expiration_s * 1000));
+    rj_set(&o, "stale_after_s", rj_i64(expiration_s));
+    rj_set(&o, "enabled", rj_bool(r->enabled));
+    rj_set(&o, "header_authenticated", rj_bool(r->header_authenticated));
+    rj_set(&o, "service_status", rj_u64(r->service_status));
+    rj_set(&o, "satellites_collecting", rj_u64(r->satellites_collecting));
+    rj_set(&o, "satellites_reported", rj_u64(r->satellites_reported));
+    rj_set(&o, "satellites_authenticated", rj_u64(r->satellites_authenticated));
+    rj_set(&o, "no_data", rj_bool(r->no_data));
+    rj_set(&o, "inconsistent_data", rj_bool(r->inconsistent_data));
+    return o;
+}
+
 rj rv_shared_status(rv_shared *s)
 {
     int64_t now = rv_now_ms();
@@ -357,6 +380,7 @@ rj rv_shared_status(rv_shared *s)
     rj_set(&o, "uptime_s", rj_i64((up > 0 ? up : 0) / 1000));
     rj_set(&o, "stale_after_s", rj_u64(10));
     rj_set(&o, "receiver", link_json(&s->link));
+    if (s->osnma.present) rj_set(&o, "osnma", osnma_json(s));
     rj p = rj_obj();
     rj_set(&p, "valid", rj_bool(fix.valid));
     rj_set(&p, "quality", rj_str(rv_quality_name(fix.quality)));

@@ -115,6 +115,8 @@ typedef struct {
     int64_t started_ms;
     rv_fix_tracker fix;
     rv_link_status link;
+    rv_osnma_report osnma;
+    int64_t osnma_received_mono_ms;
     rv_corr_status corr;
     rv_out_status *outs;
     size_t n_outs;
