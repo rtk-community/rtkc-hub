@@ -86,6 +86,7 @@ jobs:
           python3 -I tools/images_epinglees.py --essai
           python3 -I tools/images_epinglees.py controle
           python3 -I scripts/test_veille_outils.py
+          python3 -I scripts/essai-images-nuit.py
           python3 -I tools/version_publication.py --essai
           python3 -I tools/environnement_publication.py --essai
           python3 -I tools/signature_publication.py --essai
