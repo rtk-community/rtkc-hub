@@ -118,6 +118,10 @@ Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** mi
 
 ### Configuration de la machine
 
+L’installateur accepte les serveurs 64 bits **amd64** et **arm64**. Les images du Hub, du caster et de vbsd sont
+construites pour vérification chaque nuit sur amd64 et chaque dimanche sur arm64 sous émulation. Les repères
+ci-dessous concernent les serveurs x86. Pour Ginan sur arm64, voir [le guide Ginan](deploy/ginan/README.md).
+
 | | Petit réseau | **Nominale** | **Optimale** |
 | --- | --- | --- | --- |
 | Pour quel réseau | jusqu'à 100 bases | **1 500 bases et 10 000 rovers** | la même taille avec tous les calculs, et de la marge pour grandir |

@@ -102,6 +102,10 @@ The hub runs on a **rented server or a PC**, freshly installed with a minimal **
 
 ### Machine configuration
 
+The installer supports **amd64** and **arm64** servers. The Hub, caster and vbsd images are built for verification
+every night on amd64 and every Sunday under arm64 emulation. The sizing guidance below is for x86 servers.
+For Ginan on arm64, see the [Ginan guide](deploy/ginan/README.md) (in French).
+
 | | Small network | **Nominal** | **Optimal** |
 | --- | --- | --- | --- |
 | Network size | up to 100 bases | **1,500 bases and 10,000 rovers** | the same size with every computation, and room to grow |
