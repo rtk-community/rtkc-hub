@@ -218,6 +218,9 @@ def jouer(args, base_url, racine):
                  and not any(str(i.get('mountpoint')).startswith('R') for i in js.get('items') or [])
                  and js.get('bases_live') == 2 and js.get('bases_silent') == 1,
                  f'bases-live : 3 bases (2 diffusent, 1 muette), 50 absentes à part ({js and {k: js.get(k) for k in ("bases_total", "bases_live", "bases_silent", "absentes")}})')
+        st, ov = requete(e.h.port, 'GET', '/api/v1/overview?unacked=true', jeton=admin)
+        verifier(st == 200 and ov.get('bases_comptees') == 3,
+                 f'en-tête de Vigie : 3 bases, comme l’accueil, sans les 50 absentes ({ov and ov.get("bases_comptees")})')
         st, js = requete(e.h.port, 'GET', '/api/v1/bases-absentes', jeton=lect)
         it = (js or {}).get('items') or []
         verifier(st == 200 and js.get('total') == 50 and [i['mountpoint'] for i in it] == relayees
