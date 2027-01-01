@@ -6,6 +6,6 @@
 FROM nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 RUN apk add --no-cache openssl
 COPY deploy/frontal/nginx.conf.template deploy/frontal/entrypoint.sh /opt/rtkc/
-RUN chmod 0755 /opt/rtkc/lanceur.sh
+RUN chmod 0755 /opt/rtkc/entrypoint.sh
 EXPOSE 80 443
-ENTRYPOINT ["/opt/rtkc/lanceur.sh"]
+ENTRYPOINT ["/opt/rtkc/entrypoint.sh"]

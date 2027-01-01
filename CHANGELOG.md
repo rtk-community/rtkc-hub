@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Frontal. L’image Docker rend exécutable et démarre le fichier effectivement copié pendant la construction.
+
 - Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
 
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.

@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import shlex
 import socket
 import subprocess
 import unittest
@@ -11,6 +13,18 @@ spec.loader.exec_module(frontal)
 
 
 class FrontalCI(unittest.TestCase):
+    def test_programme_de_demarrage_de_l_image(self):
+        lignes = (frontal.HERE / 'Dockerfile').read_text(encoding='utf-8').splitlines()
+        commande, = [json.loads(l.split(' ', 1)[1]) for l in lignes if l.startswith('ENTRYPOINT ')]
+        executable, = commande
+        # Le script exercé par le banc doit être celui que l'image dépose puis démarre.
+        source = 'deploy/frontal/entrypoint.sh'
+        self.assertTrue((frontal.HERE / Path(source).name).is_file())
+        copie, = [shlex.split(l) for l in lignes if l.startswith('COPY ') and source in shlex.split(l)]
+        cible = str(Path(copie[-1]) / Path(source).name) if copie[-1].endswith('/') else copie[-1]
+        self.assertEqual(executable, cible)
+        self.assertIn(['RUN', 'chmod', '0755', cible], [shlex.split(l) for l in lignes if l.startswith('RUN ')])
+
     def test_limites_avant_demarrage(self):
         for cle, valeur, message in (
                 ('HUB_FRONTAL_CONNECTIONS', '255', 'HUB_FRONTAL_CONNECTIONS'),
