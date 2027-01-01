@@ -596,13 +596,13 @@
    "selecteur": "main .g > section:nth-of-type(1) > div:nth-of-type(4) [role=group][aria-label=Type] > a:nth-child(1)",
    "critere": "C1",
    "raison": "ordre des pastilles « Type » : la page range les types dans le même ordre que Connectés et Carte (et que les maquettes de ces deux pages : Géomètre avant Engin agricole) ; la maquette Modération met Engin agricole d'abord. Le style des pastilles est celui de la maquette ; le sixième amendement apparie les pastilles par plus longue suite commune : la pastille « Engin agricole », première dans la maquette, n'a pas de correspondant à cette place dans la page (« absent »)",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   },
   {
    "selecteur": "main .g > section:nth-of-type(1) > div:nth-of-type(4) [role=group][aria-label=Type]",
    "critere": "C1",
    "raison": "ordre des pastilles « Type » : la page range les types dans le même ordre que Connectés et Carte (et que les maquettes de ces deux pages : Géomètre avant Engin agricole) ; la maquette Modération met Engin agricole d'abord. Le style des pastilles est celui de la maquette ; le sixième amendement apparie les pastilles par plus longue suite commune : la pastille « Engin agricole » de la page, deuxième après « Géomètre », est comptée « en plus » sous le groupe",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   }
  ]
 }

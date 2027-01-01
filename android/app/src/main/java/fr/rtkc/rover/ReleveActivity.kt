@@ -37,7 +37,7 @@ import java.util.Locale
 import kotlin.math.hypot
 
 /**
- * Relevé et carte (« façon SW Maps », libre ; plan : `docs/rover/releve.md`). Carte IGN ou OSM,
+ * Relevé et carte (plan : `docs/rover/releve.md`). Carte IGN ou OSM,
  * position RTK avec sa qualité, Lambert-93 et altitude NGF ; couches de points, lignes et
  * surfaces avec attributs, enregistrées dans un GeoPackage ; mesure d'un point moyenné selon des
  * règles dites (un refus est expliqué) ; implantation d'un point.

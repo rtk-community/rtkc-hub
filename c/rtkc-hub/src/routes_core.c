@@ -25,7 +25,7 @@
 
 #include "mh_common.h"
 
-/* Sous-titre par défaut : vide (aucun nom de réseau tiers ; décision du 17/12/2026, recette de
+/* Sous-titre par défaut : vide (aucun nom de réseau tiers, recette de
  * l'interface Vigie). Écart voulu avec le Rust, qui écrit le nom d'un réseau tiers. */
 #define DEFAULT_TAGLINE ""
 
@@ -239,7 +239,7 @@ void mh_h_core_well_known(mh_ctx *c)
 	mh_buf_init(&name, 4096);
 	/* « <nom du hub> — <sous-titre> », nom de service que la Station montre pour un hub trouvé.
 	 * Le nom est celui que l'administrateur a réglé (« hub:name », Système › Serveur), « RTKC Hub »
-	 * par défaut (décision du propriétaire du 17/12/2026 : tout renommer en rtkc ; le Rust écrit
+	 * par défaut (tout renommer en rtkc ; le Rust écrit
 	 * « Hub de RTK Community », écart voulu, banc/ecarts_c.json). Le sous-titre étant vide par défaut côté
 	 * C (DEFAULT_TAGLINE), le nom seul tant qu'aucun n'est réglé, sans tiret pendant. `service`
 	 * garde l'identifiant « rtkc-hub » lu par les Stations déjà installées. */

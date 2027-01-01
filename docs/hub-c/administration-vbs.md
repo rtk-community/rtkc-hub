@@ -32,7 +32,7 @@ Le suivi préexistant `GET /probes` reste disponible pour la carte. La création
 
 Pour chaque session, le lecteur voit uniquement les sept indicateurs publics `session_id`, `vbs_active`, `virtual_mountpoint`, `duration_s`, `ttff_s`, `fix_losses` et `fix_pct`.
 
-L’opérateur et l’administrateur voient aussi les douze champs réservés (décision du 24/12/2026).
+L’opérateur et l’administrateur voient aussi les douze champs réservés.
 
 - Connexion et logiciel du rover — `caster_id`, `ip`, `user_agent`, `software` et `class`.
 - Position et qualité — `lat`, `lon`, `distance_km`, `nsats` et `quality`.

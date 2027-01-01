@@ -3347,7 +3347,7 @@
    "selecteur": "main > div.g > section.p.c7:nth-child(4)",
    "critere": "C1",
    "raison": "ligne « Caster » du panneau Système : la maquette montre « version 1.9.2 » (couleur du texte), la page montre « version inconnue : l’image du caster n’annonce pas de version » en gris (var(--mut)), car l’image du caster n’a pas d’étiquette de version (GET /api/v1/host, last.data.containers[service=caster].image_version = null) ; les lignes du panneau n’ont donc plus toutes la même description",
-   "decision": "donnée que le hub n’a pas : version du caster (décision D7 du propriétaire, 16/12/2026, « non disponible »)"
+   "decision": "donnée que le hub n’a pas : version du caster (« non disponible »)"
   }
  ]
 }

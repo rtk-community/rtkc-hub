@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-"""Positions journalières des bases (table base_position_daily, propre au hub C ; décision du
-propriétaire du 16/12/2026 : « Oui 120 jours minimum »), de bout en bout.
+"""Positions journalières des bases (table base_position_daily, propre au hub C), de bout en bout.
 
 Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1, avec RETENTION_DAYS=30
 (le détail de base_ppp gardé 30 jours, comme par défaut). L'essai sème 200 jours de positions PPP

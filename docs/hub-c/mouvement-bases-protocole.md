@@ -1,9 +1,8 @@
 # Mouvement des bases : protocole gelé (hub C)
 
-Décision D7 du propriétaire (16/12/2026, « coder le manque ») : le hub C mesure le mouvement de
+Le hub C mesure le mouvement de
 chaque base et dit si elle bouge comme ses voisines, ou comme sa plaque tectonique faute de
-voisines. Question du propriétaire du 16/12/2026 (« pourquoi le mouvement des plaques et pas la
-triangulation ») : la comparaison **principale** est faite aux bases voisines ; la plaque sert quand
+voisines. La comparaison **principale** est faite aux bases voisines ; la plaque sert quand
 la base n'a pas assez de voisines, et pour l'information « comme la plaque ».
 
 Ce protocole est commité **seul**, dans un commit « gel : », **avant toute mesure** (AGENTS.md
@@ -21,8 +20,7 @@ un nouveau commit « gel : » avant la mesure qu'elle concerne.
   base et par jour UTC = **médiane** de `x`, de `y` et de `z` des lignes du jour (la médiane écarte
   les minutes de convergence après un redémarrage). Un jour compte s'il a **au moins 12 lignes**.
 - Profondeur : `base_ppp` est une série purgée à `min(RETENTION_DAYS, plafond)` jours (30 par
-  défaut, plafond de 182 jours, décision D1 du 08/12/2026). **Amendement du 16/12/2026 (décision
-  du propriétaire : « Oui 120 jours minimum »)** : chaque jour terminé est aussi résumé, avant la
+  défaut, plafond de 182 jours). **Amendement du 16/12/2026** : chaque jour terminé est aussi résumé, avant la
   purge du détail, en **une position par base et par jour UTC** (table `base_position_daily`,
   migration `0160` : médiane de `x`, `y`, `z` et nombre de lignes, **même règle** que ci-dessus :
   rayon, 12 lignes au moins), gardée selon un réglage du back-office de **120 à 3 650 jours,

@@ -14,7 +14,7 @@
  *
  * Conservation : MH_CSP_RELEVE_JOURS jours (6 mois), purge à borne stricte : un jour plus ancien
  * que (aujourd'hui − 182 jours, UTC) est supprimé et n'est jamais rendu. 182 jours, jamais 183 :
- * plafond dur du projet (décision D1 du propriétaire du 08/12/2026).
+ * plafond dur du projet.
  */
 #ifndef MH_CSP_RELEVE_H
 #define MH_CSP_RELEVE_H

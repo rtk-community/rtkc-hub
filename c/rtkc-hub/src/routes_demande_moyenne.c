@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Demande de nouvelle moyenne par la Station, PROPRE AU HUB C (ROUTES_C_SEUL de
- * tools/routes_rust.py ; le hub Rust répond 404). Décision du propriétaire du 17/12/2026, contrat
+ * tools/routes_rust.py ; le hub Rust répond 404). Contrat
  * docs/contrat-api/23-demande-moyenne.md.
  *
  *   POST /api/v1/station/survey-request          Station (reference:declare) : demande → 201

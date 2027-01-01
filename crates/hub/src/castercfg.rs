@@ -430,7 +430,7 @@ async fn write_if_changed(path: &Path, content: &str) -> anyhow::Result<bool> {
         return Ok(false);
     }
     // Nom propre à chaque écriture et droits posés à la création : source.auth (mots de passe)
-    // n'est jamais lisible par tous, même un instant (audit du 8/11).
+    // n'est jamais lisible par tous, même un instant.
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
@@ -455,7 +455,7 @@ async fn write_if_changed(path: &Path, content: &str) -> anyhow::Result<bool> {
 
 /// Rechargement dû : fichiers réécrits mais pas encore acceptés par le caster. Vrai au démarrage
 /// (le caster peut tourner avec d'anciens fichiers) ; un rechargement en échec reste dû et sera
-/// retenté au tour suivant du poller (audit du 8/11 : il ne l'était jamais, les fichiers étant
+/// retenté au tour suivant du poller (il ne l'était jamais, les fichiers étant
 /// déjà à jour).
 static RELOAD_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// Une seule génération à la fois (poller et API).

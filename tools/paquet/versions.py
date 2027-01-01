@@ -7,8 +7,7 @@ Un fichier VERSION par produit, une seule ligne MAJEUR.MINEUR.CORRECTIF :
     station  c_port/station/VERSION    (lu par c_port/station/station.mk : ST_VERSION)
 
 Journal : un seul CHANGELOG.md. Les agents écrivent toujours sous « ## À venir ». Un paquet
-(décision du propriétaire du 19/12/2026 : « regrouper en pack et modifier le numéro de la version
-au passage ») renomme cette rubrique en
+ renomme cette rubrique en
     ## Hub 1.0.1 · Station 1.0.3 — 2026-12-21
 (seuls les produits relevés y figurent) et ouvre une nouvelle rubrique « À venir » vide au-dessus.
 Le journal d'un produit est la suite des rubriques qui portent son nom

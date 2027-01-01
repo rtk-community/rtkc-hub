@@ -6,8 +6,8 @@
 // page donne ses données et son contenu (Vigie.page) ; la coquille les relit à intervalle régulier et ne
 // redessine que ce qui a changé (rendu partiel, docs/hub-c/rendu-partiel.md).
 //
-// Règle (décision D6 du 16/12/2026) : le gabarit donne le design, les données sont celles du hub.
-// Aucune valeur fictive n'est écrite ici. Mode démonstration (décision du propriétaire du 21/12/2026) :
+// Règle : le gabarit donne le design, les données sont celles du hub.
+// Aucune valeur fictive n'est écrite ici. Mode démonstration :
 // les bases et rovers fictifs viennent du hub (champ « demo »: true) ; la coquille n'écrit que le
 // bandeau qui le dit, en tête de chaque page, tant que le hub en montre (/api/v1/demo/settings).
 //
@@ -677,8 +677,8 @@ var Vigie = (function () {
   // relectures dont le rendu attend (saisie ou dialogue en cours),
   // nœuds remplacés par le dernier rendu et en tout.
   var rendus = { faits: 0, sautes: 0, reportes: 0, remplaces: 0, total: 0 };
-  // Rendu partiel, pour toutes les pages (plainte du propriétaire du 21/12/2026 : « un rafraîchissement de
-  // la page entière alors que ça sert à rien ») : le balisage neuf est accordé à la page affichée, bloc par
+  // Rendu partiel, pour toutes les pages :
+  // le balisage neuf est accordé à la page affichée, bloc par
   // bloc ; ce qui n'a pas changé n'est pas touché (défilement, focus, saisie, volets ouverts, survol et zoom
   // des cartes gardés). Une relecture périodique dont le balisage est le même ne touche rien du tout, pas
   // même les branchements de la page. Seul le premier rendu écrit tout.
@@ -1261,7 +1261,7 @@ var Vigie = (function () {
 
   // ---- Zoom des cartes (svg[data-zoom], dans un cadre [data-zoom-cadre]) : molette (avec ou sans Ctrl)
   // et pincement autour du pointeur, glisser pour déplacer une fois zoomée, boutons « + », « − » et
-  // « recadrer » (zoomBoutons, au clavier aussi). Décision du propriétaire du 21/12/2026 : la molette seule
+  // « recadrer » (zoomBoutons, au clavier aussi). La molette seule
   // zoome la carte sous le pointeur. Garde-fou : carte entièrement dézoomée, la molette vers le bas (sans
   // Ctrl) n'est pas retenue et la page défile, pour ne jamais piéger le défilement. Hors d'une carte, la
   // molette fait défiler la page et Ctrl + molette zoome la page comme d'habitude. Au doigt, un seul doigt

@@ -90,7 +90,7 @@ const char *mh_storage_kind(const char *sys)
 	return k;
 }
 
-/* Propre au hub C (décision du 16/12) : par quel bus le disque est branché. Le chemin réel
+/* Propre au hub C : par quel bus le disque est branché. Le chemin réel
  * de /sys/block/<nom> (lien vers /sys/devices/...) passe par un nœud « usbN » pour un disque
  * USB ; sinon « nvme » ou « mmc » d'après le nom, « unknown » pour le reste. Aucune écriture. */
 const char *mh_storage_transport(const char *sys)

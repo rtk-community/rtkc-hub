@@ -1,8 +1,8 @@
 # Rover de RTK Community pour Android (jalon 3)
 
 Application libre (AGPL-3.0), **sans services Google** : elle tourne aussi sur les téléphones Huawei
-(EMUI, HarmonyOS 4 et antérieurs), /e/OS, LineageOS ou GrapheneOS, et vise F-Droid. Elle reprend
-l'écran de GNSS Master : liaison avec le récepteur, corrections, sorties, hauteur d'instrument.
+(EMUI, HarmonyOS 4 et antérieurs), /e/OS, LineageOS ou GrapheneOS, et vise F-Droid. Son écran
+réunit la liaison avec le récepteur, les corrections, les sorties et la hauteur d'instrument.
 
 | Fonction | Ce que fait l'application |
 | --- | --- |
@@ -11,7 +11,7 @@ l'écran de GNSS Master : liaison avec le récepteur, corrections, sorties, haut
 | Récepteur en Bluetooth LE | Nordic UART, HM-10, Microchip Transparent UART, u-blox SPS ; MTU négocié jusqu'à 247 octets |
 | Récepteur en TCP/IP | ESP32 en Wi-Fi, ser2net, récepteur réseau (`hôte:port`) |
 | Corrections | client NTRIP v1 et v2 de `rover-core`, plusieurs casters enregistrés, liste des points de montage lue sur le caster (`NEAR` et `VBS` en tête, puis les bases par distance), GGA envoyée au caster |
-| Position fictive | toutes les applications reçoivent la position corrigée, ramenée au sol par la hauteur d'instrument, avec sa précision ; **seule voie vers SW Maps** (qui ne lit le NMEA qu'en Bluetooth ou USB, plus un lien privé réservé à GNSS Master) |
+| Position fictive | toutes les applications reçoivent la position corrigée, ramenée au sol par la hauteur d'instrument, avec sa précision ; à utiliser avec les applications qui ne lisent pas le NMEA en TCP |
 | Sortie vers QField, QGIS, Vespucci | serveur NMEA TCP (`127.0.0.1:10110` par défaut, ou ouvert au réseau local pour un ordinateur voisin) : GGA, GST, RMC, GSA, GSV inchangés, donc l'état fixe ou flottant et les précisions arrivent jusqu'au logiciel |
 | Client TCP | le NMEA envoyé à un serveur distant (`hôte:port`), reconnexion de 2 à 30 s |
 | Serveur NTRIP | le récepteur sert de base : ses trames RTCM 3 (ou tout son flux) poussées vers un caster, NTRIP 1 (`SOURCE`) ou 2 (`POST`), TLS au choix |
@@ -23,7 +23,7 @@ l'écran de GNSS Master : liaison avec le récepteur, corrections, sorties, haut
 | État et ciel | en tête, toujours visible : RTK fixe (vert), flottant (orange), autonome ou différentiel (bleu), pas de position (rouge), avec précision, satellites et âge des corrections ; vue du ciel (skyplot) d'après les GSV, une couleur par constellation, pastille pleine si le satellite est utilisé |
 | Journal de session | chaque marche enregistre les octets du récepteur (GGA, GSV, GST…), une ligne d'état par seconde (qualité, précision, satellites, âge et état des corrections, base) et les événements ; « Exporter le journal de la session (.zip) » ; trois sessions gardées, sans mot de passe |
 | Arrêt inattendu | la trace est gardée et proposée au lancement suivant (« Partager »), pour correction |
-| **Relevé et carte** (en cours, `docs/rover/releve.md`) | écran à part, façon SW Maps, libre : carte (plan IGN, photographies aériennes, OSM, cadastre en surimpression ; tuiles gardées hors ligne), position et précision, **Lambert-93 et altitude NGF** (grille RAF20 de l'IGN, RAC23 en Corse) ; **couches** de points, lignes, surfaces avec attributs (texte, nombre, liste, case, date) dans un **GeoPackage** lisible par QGIS ; mesure d'un point moyenné selon des **règles dites** (fixe seulement, époques, dispersion, âge des corrections ; un refus est expliqué) ; base et repère écrits avec chaque objet ; **implantation** d'un point (saisi en Lambert-93, pris dans une couche ou sur la carte) : distance, gisement, écarts nord et est, déblai ou remblai ; exports GeoJSON, CSV, GeoPackage |
+| **Relevé et carte** (en cours, `docs/rover/releve.md`) | écran à part : carte (plan IGN, photographies aériennes, OSM, cadastre en surimpression ; tuiles gardées hors ligne), position et précision, **Lambert-93 et altitude NGF** (grille RAF20 de l'IGN, RAC23 en Corse) ; **couches** de points, lignes, surfaces avec attributs (texte, nombre, liste, case, date) dans un **GeoPackage** lisible par QGIS ; mesure d'un point moyenné selon des **règles dites** (fixe seulement, époques, dispersion, âge des corrections ; un refus est expliqué) ; base et repère écrits avec chaque objet ; **implantation** d'un point (saisi en Lambert-93, pris dans une couche ou sur la carte) : distance, gisement, écarts nord et est, déblai ou remblai ; exports GeoJSON, CSV, GeoPackage |
 
 Préparation F-Droid, **sans envoi au dépôt** : métadonnées dans `fastlane/metadata/android/fr-FR/`.
 `Cargo.lock` est versionné et la CI Android fige Gradle et le JDK. Une construction bit à bit
@@ -79,10 +79,9 @@ cd android && gradle assembleDebug        # Gradle 9.9, JDK 17, SDK Android 35
 
 **ArduSimple RTK Smart Antenna (« SmartAnt »)** : Bluetooth LE par défaut (le Bluetooth classique
 s'active dans son interface web) ; choisir « Bluetooth LE ». Android 14 et suivants négocient le
-MTU à 517 : les écritures sont limitées à 512 octets (la version du 4/11 dépassait et s'arrêtait
-dès les premières corrections, corrigé le 5/11).
+MTU à 517 : les écritures sont limitées à 512 octets.
 
-**Mettre à jour l'APK** : depuis le 5/11 (10 h 35), les APK de la CI sont signés d'une clé de
+**Mettre à jour l'APK** : les APK de la CI sont signés d'une clé de
 débogage fixe (`android/app/debug.keystore`, empreinte SHA-256 `9C:44:76:87:…:1A:EC`) et
 s'installent par-dessus la version précédente, réglages gardés. Une seule désinstallation est
 nécessaire pour passer d'un APK antérieur à celui-ci. Cette clé, lisible par qui a accès au dépôt,

@@ -826,7 +826,7 @@ int mh_ha_docker_stats(const mh_ha_paths *p, json_t **containers, mh_storage_pla
 			json_decref(service);
 			continue;
 		}
-		/* Propre au hub C (décision du 16/12) : version annoncée par l'image (étiquette OCI,
+		/* Propre au hub C : version annoncée par l'image (étiquette OCI,
 		 * héritée par le conteneur), bornée ; null si l'image n'en annonce pas. */
 		const json_t *ivl = jget(jget(c, "Labels"), "org.opencontainers.image.version");
 		bool ivok = json_is_string(ivl) && json_string_length(ivl) > 0 && json_string_length(ivl) <= 128;

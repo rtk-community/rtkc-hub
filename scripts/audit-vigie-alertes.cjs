@@ -99,7 +99,7 @@ function haut(mx) {
     eq(await vis().locator('section.c8 > div[style*="border-top"]').count(), enCours.length, 'alertes : une ligne par alerte en cours du hub');
     ok(enCours.length > 10, 'alertes : plus de 10 en cours (' + enCours.length + ')');
     // Filtres (plus de 10 alertes) : niveau, puis texte.
-    // Filtres au-dessus de la liste (décision du propriétaire du 16/12/2026), dans le bloc vigie:ajouts-haut.
+    // Filtres au-dessus de la liste, dans le bloc vigie:ajouts-haut.
     ok(await p.evaluate((ids) => {
       const b = [...document.querySelectorAll('[data-lang]')].find((e) => !e.hidden);
       const f = b.querySelector(ids[0]), l = b.querySelector(ids[1]);
@@ -156,7 +156,7 @@ function haut(mx) {
     ok(r30.length > r7.length, 'rapports : le hub a plus de groupes sur 30 jours (' + r30.length + ') que sur 7 (' + r7.length + ')');
     eq(await vis().locator('section.c12 tbody tr').count(), r7.length, 'rapports : une ligne par groupe des 7 jours');
     ok(await vis().locator('#rp-heures').count() === 1, 'rapports : filtres affichés, car des groupes plus anciens existent (correction de l\'audit)');
-    // Filtres au-dessus de la liste (décision du propriétaire du 16/12/2026), dans le bloc vigie:ajouts-haut.
+    // Filtres au-dessus de la liste, dans le bloc vigie:ajouts-haut.
     ok(await p.evaluate((ids) => {
       const b = [...document.querySelectorAll('[data-lang]')].find((e) => !e.hidden);
       const f = b.querySelector(ids[0]), l = b.querySelector(ids[1]);

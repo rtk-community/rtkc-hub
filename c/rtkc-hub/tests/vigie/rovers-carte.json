@@ -20102,7 +20102,7 @@
    "selecteur": "main .g > section:nth-of-type(1) > svg[role=img]",
    "critere": "C1",
    "raison": "hauteur de la carte (viewBox) : la page cadre la carte sur les positions réelles des rovers de la zone choisie (GET /api/v1/rovers, positions arrondies par le hub) ; la maquette fixe un cadre de 5,5° O à 10° E et de 41,2° à 51,6° N",
-   "decision": "décision du propriétaire du 16/12/2026 (D6, docs/maquettes/INVENTAIRE-VIGIE.md) : graphiques et données réels du hub"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : graphiques et données réels du hub"
   }
  ]
 }

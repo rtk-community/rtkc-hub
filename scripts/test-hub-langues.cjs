@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Langues de l'interface du hub (audit des casters, A5 ; décision du propriétaire du 15/12/2026).
+// Langues de l'interface du hub (audit des casters, A5).
 // - Sans choix : rien ne change (français si le navigateur est en français, anglais sinon ; jamais
 //   d'espagnol, d'allemand ou d'italien deviné du navigateur).
 // - es, de, it : choisis sur l'écran de connexion ; l'anglais sert de base, /i18n/<langue>.json
