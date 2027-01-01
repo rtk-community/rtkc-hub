@@ -30,7 +30,8 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
         "$cc" -std=c23 -Wall -Wextra -Wpedantic -Werror -O1 -g -Isrc \
             "$ici/essai_file.c" src/journal/journal.c src/commun/erreur.c \
             -pthread -Wl,--wrap=write -lcrypto -o "$travail/essai-file"
-        (cd "$travail" && ./essai-file)
+        dossier=$(mktemp -d "$travail/file.XXXXXXXX")
+        (cd "$dossier" && "$travail/essai-file")
     done
     sh tests/binaire.sh build/test/caster
     # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
