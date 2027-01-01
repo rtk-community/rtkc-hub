@@ -26,6 +26,16 @@ $(B)/mh-gnss-sim-san $(B)/mh-gnss-sim-vg $(B)/test-gnss-sim-san $(B)/test-gnss-s
   $(SIM_FLOTTE_SRC) $(SIM_FLOTTE_HDR)
 ALL_C += $(SIM_FLOTTE_SRC) tests/test_sim_flotte.c fuzz/fuzz_sim_flotte.c
 
+# Exécutable distinct pour que VmHWM ne compte que les rovers et leur caster factice.
+# Uniquement sur demande, en dehors de check, des assainisseurs et de Valgrind.
+ALL_C += tests/test_flotte_empreinte.c
+$(B)/test-flotte-empreinte: tests/test_flotte_empreinte.c $(GNSS_SIM_LIB_SRC) $(SIM_FLOTTE_HDR) $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) -O2 -g $< $(GNSS_SIM_LIB_SRC) $(GNSS_LIB) $(HUB_LIBS) -o $@
+
+.PHONY: essai-flotte-empreinte
+essai-flotte-empreinte: $(B)/test-flotte-empreinte
+	unshare -rn $(PYTHON) -I tools/essai_flotte_empreinte.py $(abspath $<)
+
 $(B)/test-sim-flotte-san: tests/test_sim_flotte.c $(GNSS_SIM_LIB_SRC) $(SIM_FLOTTE_HDR) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_sim_flotte.c $(GNSS_SIM_LIB_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
 $(B)/test-sim-flotte-vg: tests/test_sim_flotte.c $(GNSS_SIM_LIB_SRC) $(SIM_FLOTTE_HDR) $(HUB_HDR) $(GNSS_LIB) | $(B)
