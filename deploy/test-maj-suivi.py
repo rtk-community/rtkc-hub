@@ -17,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from unittest.mock import patch
 
 DEPLOY = pathlib.Path(__file__).resolve().parent
 T = pathlib.Path(tempfile.mkdtemp(prefix="rtkc-maj-"))
@@ -160,10 +159,10 @@ def attendre(condition, delai=30):
     return False
 
 
-def a_l_etape(nom):
+def a_l_etape(nom, lire=suivi):
     def en_cours():
         # Entre deux lectures, le relevé terminé peut céder la place au début du suivant.
-        s = suivi()
+        s = lire()
         return s.get("etape") == nom and s["etat"] == "en_cours"
     return en_cours
 
@@ -172,10 +171,10 @@ def lecture_coherente():
     # Deux publications successives, aucune n’est à l’étape attendue en cours.
     publications = iter(({"id": "avant", "etape": "verification", "etat": "reussie"},
                          {"id": "apres", "etape": None, "etat": "en_cours"}))
-    with patch.dict(globals(), suivi=lambda: next(publications)):
-        verifier(not a_l_etape("verification")(), "étape et état appartiennent au même relevé")
-    with patch.dict(globals(), suivi=lambda: {"id": "apres", "etape": "verification", "etat": "en_cours"}):
-        verifier(a_l_etape("verification")(), "la vraie étape en cours est reconnue")
+    verifier(not a_l_etape("verification", lambda: next(publications))(),
+             "étape et état appartiennent au même relevé")
+    courant = {"id": "apres", "etape": "verification", "etat": "en_cours"}
+    verifier(a_l_etape("verification", lambda: courant)(), "la vraie étape en cours est reconnue")
 
 
 def lancer(*args, **env):
