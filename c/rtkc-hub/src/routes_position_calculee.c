@@ -545,16 +545,18 @@ void mh_h_c_seul_bases_positions_calculees(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "contrôle impossible", 0);
 		goto done;
 	}
+	const char *vl[2] = {mp, seuils(&c->app->cfg).mouvement_eprouve ? "true" : "false"};
+	static const unsigned tl[2] = {MH_OID_TEXT, MH_OID_TEXT};
 	mh_json_reply(c, mh_qt(db,
 			       "SELECT json_build_object('mountpoint', $1::text, 'items', COALESCE((SELECT json_agg(x.j ORDER BY x.at DESC, x.id DESC)"
 			       " FROM (SELECT json_build_object('received_at_utc', " PC_UTC("received_at") ", 'kind', kind,"
 			       " 'observed_day', data->>'observed_day', 'duration_h', data->'duration_h', 'verdict', data->>'verdict',"
 			       " 'reasons', data->'reasons', 'pride', data->'pride'->>'status', 'from_broadcast', data->'from_broadcast',"
 			       " 'series', data->'series', 'check', check_state, 'reason', check_reason,"
-			       " 'neighbours_used', neighbours_used, 'horizontal_m', horizontal_m, 'up_m', up_m) AS j,"
+			       " 'neighbours_used', neighbours_used, 'horizontal_m', horizontal_m, 'up_m', up_m, 'movement_proven', $2::boolean) AS j,"
 			       " received_at AS at, id FROM station_computed_positions WHERE mountpoint = $1"
 			       " ORDER BY received_at DESC, id DESC LIMIT 20) x), '[]'::json))",
-			       1, v, nullptr, T_TX));
+			       2, vl, nullptr, tl));
 done:
 	mh_user_free(&u);
 out:
