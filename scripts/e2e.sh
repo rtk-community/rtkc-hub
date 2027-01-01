@@ -1970,6 +1970,14 @@ ok "audit et agents : caster qui refuse diagnostiqué par les agents (critique, 
 
 echo "== plusieurs récepteurs (6/11) : complément de constellations, secours par une autre chaîne, page unique, onglet Flux"
 mkdir -p "$W/multi"
+if [ -z "${STATION_C:-}" ]; then
+  if [ "${E2E_SKIP_BUILD:-0}" = 1 ]; then
+    STATION_C="$ROOT/target/station-c23/rtkc-station"
+  else
+    STATION_C="$("$ROOT/scripts/station-c23.sh")" || fail "construction de la Station C"
+  fi
+fi
+unshare -rn python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || fail "contrats de la Station C"
 # Récepteur A : GPS seul (Galileo retiré, sa 1077 clôt l'époque) ; récepteur B : le flux complet.
 python3 - "$W/post/sim.rtcm" "$W/multi/a.rtcm" <<'PY' || fail "préparation du récepteur A"
 import sys
@@ -2024,6 +2032,7 @@ path = "$W/post/sim.rtcm"
 id = "s"
 [pipeline.station]
 station_id = 20
+antenna_group = "toit"
 [[pipeline.input]]
 kind = "tcp"
 address = "127.0.0.1:18144"
@@ -2034,6 +2043,8 @@ id = "b"
 kind = "tcp_server"
 listen = "127.0.0.1:18143"
 EOF
+# Le contrôle HTTP 401 plus bas porte aussi sur le fichier entier. Garder son
+# programme d'origine tant que cette réponse n'est pas prouvée côté C.
 STATION_BASE_DIR="$W/multi" "$B/rtkc-station-master" --config "$W/multi/station.toml" > "$W/multi/station.log" 2>&1 & MU_PID=$!; PIDS+=($MU_PID)
 sleep 14
 python3 - <<'PY' > "$W/multi/flux.json" || fail "flux des récepteurs : $(cat "$W/multi/flux.json")"
@@ -2080,9 +2091,9 @@ c = p["a"]["complete"]
 assert c["from"] == ["b"] and c["missing"] == ["E"] and c["added"] > 5, c
 assert p["s"]["active_input"] == 1 and p["s"]["inputs"][1]["state"] == "receiving", p["s"]["inputs"]
 PY
-curl -fsS 127.0.0.1:18141/ | has -F "Station de RTK Community Master</title>" || fail "page Master"
-curl -fsS 127.0.0.1:18141/ | has -F 'data-tab="flux"' || fail "onglet Flux absent de la page"
-curl -fsS 127.0.0.1:18141/ui/flux.js | has -F "Messages RTCM par seconde" || fail "flux.js"
+# La racine, le titre, la page Flux, le chargement de son historique et l'état
+# de mise à jour du programme unique sont contrôlés par verifier_pages dans
+# essai-station-unique.py. Les données des trois chaînes restent vérifiées ici.
 curl -fsS "127.0.0.1:18141/api/flux/history?minutes=10&points=50" | json "len(d['chains'])" | has -x 3 || fail "historique des flux"
 curl -fsS 127.0.0.1:18141/api/settings | json "[p['complete'] for p in d['pipelines']] + [d['pipelines'][2]['secours']]" | has -F "[['b'], [], [], ['b']]" || fail "réglages : complément et secours"
 curl -fsS 127.0.0.1:18141/api/update | json "d['edition'], d['pending']" | has -x "master None" || fail "état de mise à jour"
@@ -2092,11 +2103,11 @@ curl -fsS 127.0.0.1:18141/api/update | json "d['edition'], d['pending']" | has -
 code=$(curl -s -o "$W/multi/up.json" -w '%{http_code}' -X POST -H 'content-type: application/octet-stream' "${ST_BAD[@]}" --data-binary @"$W/multi/a.rtcm" 127.0.0.1:18141/api/update/upload) || true
 [ "$code" = 401 ] || fail "mise à jour sans connexion : HTTP $code"
 kill "$MU_PID" 2>/dev/null; wait "$MU_PID" 2>/dev/null || true
-# Édition Station : trois récepteurs pour une chaîne refusés (deux au plus).
+# Le troisième récepteur complète la chaîne A au même titre que B.
 sed -i 's/^from = \["b"\]$/from = ["b", "s"]/' "$W/multi/station.toml"
-if "$B/rtkc-station" --check --config "$W/multi/station.toml" > "$W/multi/check.txt" 2>&1; then fail "complément par deux récepteurs accepté en édition Station"; fi
-has -F "Station Master" "$W/multi/check.txt" || fail "refus Station sans explication : $(cat "$W/multi/check.txt")"
-ok "plusieurs récepteurs : Galileo pris chez B pour A (identifiant 7, MMB à 1, clôture de A en dernier), secours de S par la chaîne B (identifiant 21), trois récepteurs refusés en édition Station ; page Master unique avec l'onglet Flux ; historique des flux ; mise à jour manuelle gardée par le code"
+has -Fx 'from = ["b", "s"]' "$W/multi/station.toml" || fail "configuration à trois récepteurs absente"
+"$STATION_C" --check --config "$W/multi/station.toml" > "$W/multi/check.txt" 2>&1 || fail "complément à trois : $(cat "$W/multi/check.txt")"
+ok "Galileo pris chez B pour A (identifiant 7, MMB à 1, clôture de A en dernier), secours de S par B (identifiant 21), complément à trois, Flux, historique et mise à jour"
 
 echo "== contrôle de position par la station (ligne de base RTK chaque seconde depuis une autre chaîne, sans hub)"
 mkdir -p "$W/pil"
