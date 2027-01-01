@@ -1,7 +1,7 @@
 /*
  * Points de montage virtuels du caster (NEAR, NEAR4, VBS) : relevé de GET /adm/api/v1/virtual
- * (contrat du caster C, docs/contrats/admin-api.md § 6), PROPRE AU HUB C (décision du
- * 02/12/2026 : aucune fonction nouvelle en Rust ; le hub Rust n'a ni ce relevé ni la route).
+ * (contrat du caster C, docs/contrats/admin-api.md § 6), PROPRE AU HUB C (aucune fonction nouvelle en
+ * Rust ; le hub Rust n'a ni ce relevé ni la route).
  *
  * mh-poller relève l'adresse à chaque collecte des sessions (5 s) et garde le dernier relevé
  * dans la table `settings` (clé MH_VIRT_KEY) : les deux programmes du hub C ne se parlent que

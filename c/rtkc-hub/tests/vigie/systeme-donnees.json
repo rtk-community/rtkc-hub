@@ -368,13 +368,13 @@
    "selecteur": "main > div.g > section.p.c8 > div.reg > span:first-child",
    "critere": "C1",
    "raison": "interrupteurs de « Données gardées » : la maquette les dessine comme une image (role=img) ; pour un administrateur, la page en fait de vrais interrupteurs (role=switch, aria-checked, tabindex=0, sans autre changement d’attribut ni de style) qui changent le réglage du hub (PUT /api/v1/bases-settings, /api/v1/collectes/{nom}) ; pour un compte sans droit, la page garde role=img comme la maquette",
-   "decision": "quatrième amendement, décision du propriétaire du 16/12/2026"
+   "decision": "écart voulu"
   },
   {
    "selecteur": "main > div.g > section.p.c12:nth-child(3)",
    "critere": "C1",
    "raison": "panneau « Valeur refusée · exemple d’erreur » absent : c’est un exemple de la maquette ; dans la page, une durée refusée s’affiche dans le champ « Durée » du panneau « Données gardées » (champ en erreur, aide « … jours au plus », PUT /api/v1/conservation refusé)",
-   "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+   "decision": "maquette incohérente (panneau d’exemple), écart voulu"
   }
  ]
 }

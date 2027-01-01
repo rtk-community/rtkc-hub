@@ -90,8 +90,7 @@ Les deux altitudes sont rapportées **au géoïde**, pas à l'ellipsoïde :
 
 - les tuiles sont au-dessus du géoïde **EGM96** ;
 - l'altitude GGA (champ 9 de la phrase NMEA 0183) est, par la norme, une altitude **au-dessus du
-  niveau moyen de la mer**, c'est-à-dire du géoïde **du récepteur** (EGM96 sur un u-blox F9P, voir
-  `docs/rover/audit-sw-maps.md`). Le hub ne la convertit donc pas : il n'y a pas d'ondulation du
+  niveau moyen de la mer**, c'est-à-dire du géoïde **du récepteur** (EGM96 sur un u-blox F9P). Le hub ne la convertit donc pas : il n'y a pas d'ondulation du
   géoïde à retrancher. Le hub ne reçoit pas l'écart géoïde-ellipsoïde (champ 11 de la GGA) : l'API du
   caster ne transmet que l'altitude.
 

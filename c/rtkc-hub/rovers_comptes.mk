@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Comptes des rovers gérés depuis le back-office (décision du propriétaire du 15/12/2026), PROPRES
+# Comptes des rovers gérés depuis le back-office, PROPRES
 # AU HUB C. Inclus par le Makefile après bases_vigie.mk : essais unitaires (make check, make
 # valgrind), cible de fuzz (make fuzz), essai de bout en bout hub C + caster C23 + PostgreSQL
 # (make essai-comptes-rovers). Les sources du serveur sont dans HUB_SRC, CLI_SRC et POLLER_SRC

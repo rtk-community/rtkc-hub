@@ -8,7 +8,7 @@
 //!   POST /api/v1/users/{id}/totp/reset (admin, confirmation) retire la double authentification d'un compte
 //!
 //! Connexion : `{"username", "password", "totp"}` ; sans `totp` pour un compte qui l'a activée,
-//! `401 totp_required`. Décision du propriétaire (11/11/2026, choix A) : plus aucun code demandé
+//! `401 totp_required`. Plus aucun code demandé
 //! geste par geste ; la connexion (mot de passe, et code à la connexion pour un compte qui l'a
 //! activée) suffit jusqu'à la déconnexion. Avec `HUB_MFA=required`, un compte sans double
 //! authentification reçoit encore `403 mfa_enrolment_required` sur les actions sensibles.
@@ -130,8 +130,8 @@ pub async fn enabled(st: &AppState, id: i64) -> ApiResult<bool> {
     )
 }
 
-/// Garde des actions très sensibles. Plus de code redemandé à chaque geste (décision du
-/// propriétaire, 11/11/2026) : la session ouverte à la connexion suffit. Reste la règle du hub
+/// Garde des actions très sensibles. Plus de code redemandé à chaque geste :
+/// la session ouverte à la connexion suffit. Reste la règle du hub
 /// `HUB_MFA=required` : un compte sans double authentification ne fait pas ces actions. Mode
 /// développement (`HUB_AUTH=off`) : sans objet.
 pub async fn step_up(st: &AppState, u: &AuthUser, _h: &HeaderMap) -> ApiResult<()> {

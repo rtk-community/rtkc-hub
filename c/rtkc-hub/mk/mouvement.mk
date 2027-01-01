@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Mouvement des bases (décision D7 du propriétaire du 16/12/2026), PROPRE AU HUB C : vitesse de
+# Mouvement des bases, PROPRE AU HUB C : vitesse de
 # chaque base tirée de base_ppp, comparée à ses voisines, ou à la plaque ITRF2014-PMM faute de
 # voisines. Protocole gelé : docs/hub-c/mouvement-bases-protocole.md.
 MV_PUR = src/mouvement.c ../../c_port/src/gc_geo.c
@@ -20,7 +20,7 @@ $(B)/fuzz_mouvement: fuzz/fuzz_mouvement.c $(MV_PUR) src/mouvement.h $(HUB_HDR) 
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(MV_PUR) -lm -o $@
 
-# Positions journalières des bases (base_position_daily ; décision du propriétaire du 16/12/2026) :
+# Positions journalières des bases (base_position_daily) :
 # hub C seul sur une base jetable ; 200 jours semés, résumés par mh-hubctl purge avant la purge du
 # détail à 30 jours ; mouvement identique et toujours mesuré ; réglage de 120 à 3 650 jours, droits,
 # journal, purge à la durée réglée.

@@ -717,7 +717,7 @@ async function phaseCaster(a, session, lecture) {
   const liensAutres = await f.panneau('Autres données').getByRole('link').evaluateAll((as) => as.map((x) => x.getAttribute('href')));
   ok(liensAutres.includes('signal.html') && liensAutres.includes('positions.html#ppp-bases') && !liensAutres.some((h) => /^\/#\//.test(h || '')),
     'autres : liens vers les pages Vigie (signal, PPP), aucun vers l\'ancienne interface (' + liensAutres.join(' ') + ')');
-  // Base jamais validée (AUD4, « à valider ») : la pause ne contourne pas la validation (audit du 16/12).
+  // Base jamais validée (AUD4, « à valider ») : la pause ne contourne pas la validation.
   const etatsProposes = async () => f.p.locator('[data-lang]:not([hidden]) #rg-etat option').evaluateAll((os) => os.map((o) => o.value));
   await f.ouvrir('/vigie/base.html#AUD4/acces', 'Réglages de la base');
   eq(await etatsProposes(), ['validation', 'active', 'quarantine', 'archived'], 'validation-etats : à valider, « Dégradée » non proposée');

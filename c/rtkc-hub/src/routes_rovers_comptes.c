@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Comptes des rovers gérés depuis le back-office (décision du propriétaire du 15/12/2026), PROPRES
+ * Comptes des rovers gérés depuis le back-office, PROPRES
  * AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le hub Rust répond 404).
  *
  *   GET    /api/v1/rover-accounts        équipe : comptes (sans empreinte), bases réservées,
@@ -1056,7 +1056,7 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* ---- Totaux d'usage par jour (propres au hub C, décision du propriétaire du 15/12/2026) ----
+/* ---- Totaux d'usage par jour (propres au hub C) ----
  *   GET /api/v1/rover-access/usage-daily   équipe : {enabled, days, min_days, max_days, default_days,
  *                                          rows, oldest}
  *   PUT /api/v1/rover-access/usage-daily   administrateur : {enabled, days?} ; éteint par défaut

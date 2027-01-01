@@ -8,7 +8,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Table des sources d'un caster : choix du point de montage (comme dans GNSS Master). */
+/** Table des sources d'un caster : choix du point de montage. */
 object Sourcetable {
     data class Entry(
         val mountpoint: String,

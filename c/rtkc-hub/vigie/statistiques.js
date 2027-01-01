@@ -15,15 +15,14 @@
 //       d'alerte, « Prévenu par » de la page « Alertes » ; PUT par l'administrateur, propre au hub C),
 //       GET /api/v1/me (rôle).
 // Sous les panneaux de base, les fonctions ajoutées à la page Statistiques
-// (écart voulu, décision du propriétaire du 16/12/2026) : trafic par heure, points de
+// (écart voulu) : trafic par heure, points de
 // montage les plus servis, sessions et répartition des rovers (GET /api/v1/rovers/stats, lu en deux
 // temps : ?part=summary puis ?part=heatmap, propres au hub C, la carte de chaleur coûtant presque tout :
 // histogrammes de distance et d'heure, grille de densité en mailles de 0,1° vues par au moins
 // 3 sessions, déjà agrégée par le hub ; bases en repère d'après GET /api/v1/rovers/map, dont les
 // rovers ne sont jamais lus), ligne VBS (GET /api/v1/vbs/stats).
 // États sans donnée comme stats-etats-vides.html. Périodes : jamais plus que la durée gardée
-// (182 jours au plus, « 6 mois » : décision du propriétaire du 16/12/2026, « 182 jours oui max
-// réglable »), au lieu des « 12 mois ».
+// (182 jours au plus, « 6 mois »), au lieu des « 12 mois ».
 /* global Vigie, VA, Systeme */
 (function () {
   "use strict";
@@ -444,7 +443,7 @@
   }
   function octetsTexte(v, lg) { var o = volume(v, lg); return o[0] + (o[1] ? " " + o[1] : ""); }
   // Volet « Voir les données » : son contenu n'est écrit qu'à son ouverture (Vigie.volet), pas à
-  // l'ouverture de la page (plainte du propriétaire du 21/12/2026 : ouverture trop longue).
+  // l'ouverture de la page (ouverture trop longue).
   function details(resume, corps) {
     return Vigie.volet('<summary style="cursor:pointer;font-size:13.5px;color:var(--ink2)">' + resume + "</summary>", '<div style="margin-top:8px">' + corps + "</div>", "margin-top:12px");
   }

@@ -1,5 +1,5 @@
 /*
- * Norme du hub en C (décision du propriétaire, 20/11/2026, seconde décision) : C23 seul,
+ * Norme du hub en C : C23 seul,
  * -std=c23 avec gcc 14 et clang 18, sans compatibilité C17.
  *
  * Sous-ensemble commun aux deux compilateurs (docs/hub-c/regles-c.md § 0) : nullptr,
