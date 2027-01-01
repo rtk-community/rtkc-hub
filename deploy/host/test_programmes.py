@@ -62,6 +62,27 @@ class ProgrammesTest(unittest.TestCase):
             regles = [l for l in env.read_text().splitlines() if l.startswith("HUB_FIREWALL_EXPECTED=")]
             self.assertEqual(regles, [f"HUB_FIREWALL_EXPECTED={1 - hors_hub}"])
 
+    def test_pare_feu_a_la_mise_a_jour(self):
+        # Exécuter uniquement le passage de update.sh, racine remplacée par un dossier temporaire.
+        texte = (DEPOT / "deploy/update.sh").read_text()
+        debut, fin = texte.find("# --- Pare-feu attendu ? ---"), texte.find("# --- fin du pare-feu attendu ---")
+        self.assertTrue(0 <= debut < fin, "passage du pare-feu absent de update.sh")
+        machine = self.hub / "machine"
+        extrait = texte[debut:fin].replace("/usr/local/sbin", f"{machine}/sbin").replace("/etc/systemd/system", f"{machine}/unites")
+        shutil.copytree(DEPOT / "deploy/host", self.hub / "deploy/host", dirs_exist_ok=True)
+        env = self.hub / ".env"
+        for pose, avant, attendu in (("sbin/rtkc-pare-feu", "", ["1"]), ("unites/rtkc-pare-feu.service", "", ["1"]),
+                                     (None, "", []), ("sbin/rtkc-pare-feu", "HUB_FIREWALL_EXPECTED=0\n", ["0"])):
+            shutil.rmtree(machine, ignore_errors=True)
+            (machine / "sbin").mkdir(parents=True)
+            (machine / "unites").mkdir()
+            if pose:
+                (machine / pose).touch()
+            env.write_text("AUTRE=1\n" + avant)
+            subprocess.run(["bash", "-euo", "pipefail", "-c", extrait], cwd=self.hub, check=True)
+            lu = [l.split("=", 1)[1] for l in env.read_text().splitlines() if l.startswith("HUB_FIREWALL_EXPECTED=")]
+            self.assertEqual(lu, attendu, f"{pose} {avant!r}")
+
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.addCleanup(self.t.cleanup)

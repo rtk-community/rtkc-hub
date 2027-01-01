@@ -41,6 +41,7 @@
       accepte: "Le serveur a accepté le message. Vérifiez votre boîte de réception et les indésirables.",
       refus: "Le serveur de courriel a refusé les identifiants. Vérifiez SMTP_URL dans .env.",
       rate: "Envoi non confirmé. Vérifiez votre adresse et les réglages de courriel du hub.",
+      cadence: "Un seul essai par minute. Attendez puis recommencez.",
       canaux: "Canaux de notification", courriel: "Courriel", telegram: "Telegram", webhook: "Webhook", nonRegle: "non réglé",
       francais: "Les messages des alertes restent en français, quelle que soit la langue de la page.",
       acquitter: "Acquitter", serveur: "serveur du hub", parPanne: "Voir par panne, le plus urgent d’abord",
@@ -90,6 +91,7 @@
       accepte: "The server accepted the message. Check your inbox and spam folder.",
       refus: "The mail server rejected the credentials. Check SMTP_URL in .env.",
       rate: "Delivery not confirmed. Check your address and the hub’s email settings.",
+      cadence: "One test per minute. Wait, then try again.",
       canaux: "Notification channels", courriel: "Email", telegram: "Telegram", webhook: "Webhook", nonRegle: "not set",
       francais: "Alert messages stay in French, whatever the page language.",
       acquitter: "Acknowledge", serveur: "hub server", parPanne: "View by failure, most urgent first",
@@ -423,7 +425,7 @@
           outils.api("/api/v1/alert-deliveries/test-email", { methode: "POST", corps: {} }).then(function (rep) {
             resultat.textContent = rep && rep.ok === true ? t.accepte : t.rate;
           }, function (e) {
-            resultat.textContent = e && e.code === "smtp_auth" ? t.refus : t.rate;
+            resultat.textContent = e && e.code === "smtp_auth" ? t.refus : e && e.code === "rate_limited" ? t.cadence : t.rate;
           }).finally(function () { essai.disabled = false; });
         });
       }

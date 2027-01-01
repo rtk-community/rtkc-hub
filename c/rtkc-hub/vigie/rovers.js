@@ -396,11 +396,16 @@
   }
 
   function premier(lg, c) {
-    var lignes = reglages(lg, c), html = "";
-    if (lignes.length) {
+    var local = !!(c && c.local_only), lignes = local ? [] : reglages(lg, c), html = "";
+    if (local) {
+      html = "<p>" + L(lg, "Le caster n’est joignable que depuis cette machine (CASTER_BIND). Un rover ne peut pas s’y connecter.",
+        "The caster can be reached only from this machine (CASTER_BIND). A rover cannot connect to it.") + "</p>";
+    } else if (lignes.length) {
       html = '<dl>' + lignes.map(function (p) { return "<dt>" + p[0] + "</dt><dd>" + esc(p[1]) + "</dd>"; }).join("") + "</dl>";
     }
-    if (!lignes.length || (c.mount && typeof c.account !== "boolean")) {
+    if (local) {
+      // Rien à copier ni à saisir.
+    } else if (!lignes.length || (c.mount && typeof c.account !== "boolean")) {
       html += "<p>" + L(lg, "Réglages NTRIP indisponibles. Vérifiez la configuration du serveur.", "NTRIP settings unavailable. Check the server configuration.") + "</p>";
     } else if (!c.mount) {
       html += "<p>" + L(lg, "Aucun point de montage disponible. Activez NEAR ou ajoutez une base.", "No mountpoint available. Enable NEAR or add a base.") + "</p>";
@@ -415,8 +420,8 @@
       }
       html += "</p>";
       if (!c.account) {
-        html += "<p>" + L(lg, "Par défaut, toute personne qui atteint le caster peut se connecter. À la maison, le port NTRIP (2101 par défaut) reste fermé à Internet tant que vous ne l’ouvrez pas.",
-          "By default anyone who can reach the caster can connect. At home, the NTRIP port (2101 by default) stays closed to the Internet until you open it.") + "</p>";
+        html += "<p>" + L(lg, "Par défaut, toute personne qui atteint le caster peut se connecter. Réservez l’accès avant d’ouvrir le port NTRIP (2101 par défaut) à Internet.",
+          "By default anyone who can reach the caster can connect. Restrict access before opening the NTRIP port (2101 by default) to the Internet.") + "</p>";
       }
     }
     html += '<a href="rovers-comptes.html">' + L(lg, "Comptes NTRIP", "NTRIP accounts") + "</a> · " +

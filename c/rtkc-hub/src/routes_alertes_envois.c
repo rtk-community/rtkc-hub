@@ -14,6 +14,8 @@
  * les autres réglages) ; le journal du programme ne porte que les durées. Réduire la durée efface ce
  * qui dépasse à la purge suivante (mh-poller, chaque heure).
  */
+#include <time.h>
+#include <pthread.h>
 #include <inttypes.h>
 #include <stdio.h>
 
@@ -59,6 +61,39 @@ static mh_db *entree(mh_ctx *c, bool admin, int64_t *id)
 	return db;
 }
 
+/* Un courriel d'essai par administrateur et par minute. Tenu en mémoire : une relance du hub remet à zéro. */
+enum { ESSAI_ECART_S = 60, ESSAI_COMPTES = 32 };
+
+static long essai_attente(int64_t id)
+{
+	static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+	static struct {
+		int64_t id;
+		time_t a;
+	} vus[ESSAI_COMPTES];
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	long attente = 0;
+	size_t libre = 0;
+	pthread_mutex_lock(&mu);
+	for (size_t k = 0; k < ESSAI_COMPTES; k++) {
+		if (vus[k].id == id && vus[k].a) {
+			libre = k;
+			if (t.tv_sec - vus[k].a < ESSAI_ECART_S)
+				attente = (long)(ESSAI_ECART_S - (t.tv_sec - vus[k].a));
+			break;
+		}
+		if (vus[k].a < vus[libre].a)
+			libre = k;
+	}
+	if (!attente) {
+		vus[libre].id = id;
+		vus[libre].a = t.tv_sec ? t.tv_sec : 1;
+	}
+	pthread_mutex_unlock(&mu);
+	return attente;
+}
+
 /* Le destinataire ne vient jamais du navigateur. La connexion à la base est rendue
  * avant de contacter le serveur de courriel. */
 void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c)
@@ -91,6 +126,15 @@ void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c)
 		mh_resp_json(c, 400, json_pack("{s:s}", "code", "email_unset"));
 	} else {
 		mh_mail_refus refus;
+		long attente = essai_attente(id);
+		if (attente) {
+			char apres[32];
+			snprintf(apres, sizeof apres, "%ld", attente);
+			mh_resp_header(&c->resp, "retry-after", apres);
+			mh_resp_json(c, 429, json_pack("{s:s, s:I}", "code", "rate_limited", "retry_after_s", (json_int_t)attente));
+			PQclear(r);
+			return;
+		}
 		int rc = mh_mail_alerte(cfg, PQgetvalue(r, 0, 0), "Hub de RTK Community · Essai des alertes",
 					"Vous avez demandé cet essai depuis la page Alertes du hub. "
 					"Ce courriel confirme que le message vous est parvenu.", &refus);

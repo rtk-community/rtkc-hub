@@ -92,6 +92,12 @@ def jouer(url, racine, hub, distribution, serveur):
                  'refus du serveur de courriel expliqué sans afficher le dialogue')
         serveur.options['auth_refus'] = False
         st, rep = requete(h.port, 'POST', CHEMIN, {}, jeton=adm)
+        verifier(st == 429 and rep.get('code') == 'rate_limited' and 0 < rep.get('retry_after_s', 0) <= 60 and
+                 len(lettres()) == avant, f'un seul essai par minute ({st} {rep})')
+        arreter(h)  # la limite est tenue en mémoire
+        h = lancer()
+        adm = login(h.port, 'admin', ADMIN, None)[1]['token']
+        st, rep = requete(h.port, 'POST', CHEMIN, {}, jeton=adm)
         verifier(st == 200 and rep == {'ok': True} and len(lettres()) == avant + 1 and
                  lettres()[-1][0] == [f'<{BOITE}>'], 'message d’essai reçu par le compte connecté')
         requete(h.port, 'POST', '/api/v1/auth/forgot', {'login': 'admin'})

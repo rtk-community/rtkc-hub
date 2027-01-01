@@ -335,6 +335,17 @@ if ! grep -q '^HUB_LAN_ADDR=.' .env; then
     echo "!! adresse locale introuvable : régler HUB_LAN_ADDR dans .env, sinon l'administration n'est joignable que depuis la machine" >&2
   fi
 fi
+# --- Pare-feu attendu ? ---
+# Installation d'avant cette variable : « attendu » seulement si l'outil du pare-feu ou son unité est déjà
+# posé (ancien nom compris). Sinon rien n'est écrit : état inconnu, sans alerte.
+if ! grep -q '^HUB_FIREWALL_EXPECTED=' .env; then
+  . deploy/host/unites.sh
+  if [ -e /usr/local/sbin/rtkc-pare-feu ] || [ -e /etc/systemd/system/rtkc-pare-feu.service ] ||
+     [ -e "/etc/systemd/system/$(rtkc_ancien_nom rtkc-pare-feu.service)" ]; then
+    echo HUB_FIREWALL_EXPECTED=1 >> .env
+  fi
+fi
+# --- fin du pare-feu attendu ---
 if grep -q '^WG_ENABLE=1' .env && ! grep -q '^HUB_TLS_PUBLISH_TUNNEL=.' .env; then
   WG_NET="$(grep -E '^WG_SUBNET=' .env | tail -1 | cut -d= -f2-)"
   echo "HUB_TLS_PUBLISH_TUNNEL=${WG_NET:-10.88.0}.1" >> .env

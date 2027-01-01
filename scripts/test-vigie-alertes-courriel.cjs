@@ -3,7 +3,7 @@
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
 
-verifier('alertes-courriel','alertes.html',['sans-canal','courriel','refus','operateur','ancien'],(api,etat)=>{
+verifier('alertes-courriel','alertes.html',['sans-canal','courriel','refus','cadence','operateur','ancien'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='operateur'?'operator':'admin';
   api['/api/v1/alerts']=[];
   api['/api/v1/alert-deliveries']=[];
@@ -17,23 +17,23 @@ verifier('alertes-courriel','alertes.html',['sans-canal','courriel','refus','ope
   assert.match(await main.locator('#al-veille').innerText(),lg==='fr'?/base de données/:/database/);
   if(etat==='sans-canal')assert.match(texte,/Personne ne sera prévenu|No one will be notified/);
   else assert.doesNotMatch(texte,/Personne ne sera prévenu|No one will be notified/);
-  if(!['courriel','refus'].includes(etat)) {
+  if(!['courriel','refus','cadence'].includes(etat)) {
     assert.equal(await bouton.count(),0);
     return;
   }
   assert.equal(await bouton.count(),1);
   const chemin=new URL('/api/v1/alert-deliveries/test-email',page.url()).href;
-  const refus=etat==='refus',envois=[];
+  const refus=etat==='refus',cadence=etat==='cadence',envois=[];
   const simuler=async r=>{
     const q=r.request();
     envois.push([q.method(),q.postDataJSON()]);
-    await r.fulfill(refus?{status:502,json:{code:'smtp_auth'}}:{json:{ok:true}});
+    await r.fulfill(cadence?{status:429,json:{code:'rate_limited',retry_after_s:42}}:refus?{status:502,json:{code:'smtp_auth'}}:{json:{ok:true}});
   };
   await page.route(chemin,simuler);
   try {
     await bouton.click();
     const message=main.locator('#al-resultat-essai');
-    await message.filter({hasText:refus?/identifiant|credentials/:/accepté|accepted/}).waitFor({timeout:3000});
+    await message.filter({hasText:cadence?/par minute|per minute/:refus?/identifiant|credentials/:/accepté|accepted/}).waitFor({timeout:3000});
     assert.deepEqual(envois,[['POST',{}]]);
     assert.equal(await bouton.isEnabled(),true);
     await photo('-reponse');

@@ -4,13 +4,14 @@ const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
 
 verifier('premier-rover', 'rovers.html',
-  ['maison', 'reserve', 'base', 'sans-base', 'inconnu', 'lecture-seule', 'erreur'],
+  ['maison', 'reserve', 'base', 'sans-base', 'inconnu', 'lecture-seule', 'boucle', 'erreur'],
   (api, etat) => {
     const guide = {host:'hub.example.org', port:2210, tls:false, mount:'NEAR', account:false};
     if (etat === 'reserve') Object.assign(guide, {host:'ntrip.example.org', port:443, tls:true, account:true});
     if (etat === 'base') Object.assign(guide, {mount:'BOCAGE01', account:true});
     if (etat === 'sans-base') Object.assign(guide, {mount:null, account:null});
     if (etat === 'lecture-seule') guide.host = 'sous-domaine-de-demonstration-particulierement-long.example.org';
+    if (etat === 'boucle') Object.assign(guide, {host:null, port:2101, local_only:true});
     api['/api/v1/me'].role = 'admin';
     api['/api/v1/rovers/browse'] = {grand:false, total:0};
     if (etat !== 'inconnu') api['/api/v1/rovers/browse'].connection = guide;
@@ -29,6 +30,13 @@ verifier('premier-rover', 'rovers.html',
     assert.match(texte, /Comptes NTRIP|NTRIP accounts/);
     assert.equal(await panneau.locator('a[href="rovers-comptes.html"]').count(), 1);
     assert.ok(await panneau.evaluate(e => e.scrollWidth <= e.clientWidth + 1));
+    assert.doesNotMatch(texte, /reste fermé|stays closed/, 'rien d’affirmé sur Internet');
+    if (etat === 'boucle') {
+      assert.equal(await bouton.count(), 0, 'aucune adresse inutilisable à copier');
+      assert.match(texte, /que depuis cette machine|only from this machine/);
+      assert.doesNotMatch(texte, /Adresse|Address|GGA|Aucun identifiant|No credentials/);
+      return;
+    }
     if (etat === 'inconnu' || etat === 'sans-base') {
       assert.equal(await bouton.count(), 0);
       assert.doesNotMatch(texte, /Aucun identifiant|No credentials|GGA/);

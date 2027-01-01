@@ -84,7 +84,9 @@ def jouer(url, racine, binaire):
         fermer(h)
     h, jeton = ouvrir(CASTER_BIND='127.0.0.1', HUB_LAN_ADDR='192.0.2.77', CASTER_PORT_PUBLIC='2101')
     try:
-        correspond(None, 2101, False)
+        lu = lecture().get('connection')
+        verifier(lu == {'host': None, 'port': 2101, 'tls': False, 'mount': 'NEAR', 'account': False, 'local_only': True},
+                 f'caster publié sur la boucle locale seulement : {lu}')
     finally:
         fermer(h)
 

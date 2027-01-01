@@ -588,6 +588,10 @@ static json_t *connexion_rover(mh_ctx *c)
 	const char *port = getenv("CASTER_PORT_PUBLIC"), *liaison = getenv("CASTER_BIND");
 	bool frontal = nom && *nom && frontal_public();
 	bool publie = (hote && *hote) || frontal;
+	/* Caster publié sur la boucle locale, sans accès public : aucun rover d'une autre machine ne l'atteint. */
+	bool local_seul = !publie && liaison &&
+			  (!strncmp(liaison, "127.", 4) || !strcmp(liaison, "::1") || !strcmp(liaison, "[::1]") ||
+			   !strcmp(liaison, "localhost"));
 	if (!hote || !*hote) {
 		if (frontal)
 			hote = nom;
@@ -596,7 +600,7 @@ static json_t *connexion_rover(mh_ctx *c)
 		else
 			hote = getenv("HUB_LAN_ADDR");
 	}
-	if (hote && (!*hote || !strncmp(hote, "127.", 4) || !strcmp(hote, "::1") || !strcmp(hote, "localhost") ||
+	if (hote && (local_seul || !*hote || !strncmp(hote, "127.", 4) || !strcmp(hote, "::1") || !strcmp(hote, "localhost") ||
 		     !strcmp(hote, "0.0.0.0") || !strcmp(hote, "::") || strpbrk(hote, " \t\r\n/@?#")))
 		hote = nullptr;
 	unsigned long numero = cfg->caster_port;
@@ -637,6 +641,10 @@ static json_t *connexion_rover(mh_ctx *c)
 		doc = json_pack("{s:s?,s:i,s:b,s:s?,s:o}", "host", hote, "port", (int)numero, "tls", tls,
 				"mount", vide ? nullptr : PQgetvalue(r, 0, 0), "account",
 				vide ? json_null() : json_boolean(mh_db_bool(r, 0, 1)));
+		if (doc && local_seul && json_object_set_new(doc, "local_only", json_true()) != 0) {
+			json_decref(doc);
+			doc = nullptr;
+		}
 	}
 	PQclear(r);
 fin:
