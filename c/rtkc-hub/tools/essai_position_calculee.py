@@ -10,12 +10,14 @@ en reculant la date de réception.
 Lancé par « make essai-position-calculee » sous tools/base_jetable.sh.
 """
 import argparse
+import http.server
 import json
 import os
 import subprocess
 import sys
 import time
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -89,6 +91,100 @@ def tour_equitable(h, q, poller, racine, n=60):
         journal.close()
     texte = (racine / 'poller.log').read_text(errors='replace')
     verifier('runtime error:' not in texte and 'AddressSanitizer' not in texte, 'mh-poller : aucun rapport')
+
+
+def alerte_et_surveillance(h, q, poller, racine, admin):
+    """L'alerte ouverte par un calcul de la Station reste ouverte quand la surveillance passe sans rien voir ;
+    la surveillance la reprend si elle juge elle-même la base déplacée ; le propriétaire la reçoit une fois,
+    et seulement si « notify_owner » est allumé."""
+    recus = []
+
+    class Crochet(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            recus.append(json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0))).get('text', ''))
+            self.send_response(200)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    serveur = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Crochet)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    q("INSERT INTO users (username, password_hash, role, webhook_url) VALUES"
+      f" ('proprio.position', 'x', 'owner', 'http://127.0.0.1:{serveur.server_address[1]}/proprietaire')")
+    q("UPDATE watch_config SET enabled = true, notify_owner = true WHERE id = 1")
+    jetons = {}
+    for mp in ('OWNA', 'OWNB'):
+        q("INSERT INTO bases (mountpoint, origin, state, ref_x, ref_y, ref_z, ref_frame, last_seen_at, owner_id) VALUES"
+          f" ('{mp}', 'local', 'active', {ICI[0]}, {ICI[1]}, {ICI[2]}, 'ITRF2020', now(),"
+          " (SELECT id FROM users WHERE username = 'proprio.position'))")
+        for v, p in VOISINES.items():
+            q(f"INSERT INTO base_rtk_links (mountpoint, reference, baseline_km, status) VALUES ('{mp}', '{v}', 4.2, 'ok')")
+            for _ in range(3):
+                q("INSERT INTO base_rtk (mountpoint, reference, fixed, sigma_u, x, y, z, ref_x, ref_y, ref_z, at) VALUES"
+                  f" ('{mp}', '{v}', true, 0.005, {ICI[0]}, {ICI[1]}, {ICI[2]}, {p[0]}, {p[1]}, {p[2]},"
+                  " now() + interval '20 minutes')")
+        st, js = requete(h.port, 'POST', f'/api/v1/bases/{mp}/station-tokens',
+                         {'scopes': ['status:read', 'reference:declare']}, jeton=admin)
+        jetons[mp] = (js or {}).get('token', '')
+
+    def envoyer(mp, calcul, ecart):
+        st, js = requete(h.port, 'POST', URL, corps(mp, calcul, ecef_m=[ICI[0] + ecart, ICI[1], ICI[2]]),
+                         jeton=jetons[mp], entetes={'Idempotency-Key': str(uuid.uuid4())})
+        verifier(st == 201, f'envoi accepté ({mp}, {calcul}, {st})')
+        q(f"UPDATE station_computed_positions SET received_at = now() - interval '11 minutes'"
+          f" WHERE mountpoint = '{mp}' AND computation_id = '{calcul}'")
+
+    ouverte = lambda mp: q(  # noqa: E731
+        f"SELECT COALESCE(data->>'origine', 'surveillance') FROM alerts WHERE key = 'watch:moved:{mp}' AND resolved_at IS NULL")
+
+    def attendre(cond, delai=200):
+        fin = time.time() + delai
+        while time.time() < fin and not cond():
+            q("UPDATE bases SET last_seen_at = now() WHERE mountpoint IN ('OWNA', 'OWNB')")
+            time.sleep(2)
+        return cond()
+
+    def passage(mp):
+        """Attend un passage de la surveillance fait après maintenant sur cette base."""
+        depuis = q('SELECT now()')
+        return attendre(lambda: q(f"SELECT count(*) FROM base_watch WHERE mountpoint = '{mp}' AND updated_at > '{depuis}'") == '1')
+
+    envoyer('OWNA', 'faux', 0.10)
+    journal = (racine / 'poller-surveillance.log').open('wb')
+    p = subprocess.Popen([str(poller)], env=dict(h.env_hubctl, ALERT_WEBHOOK_PRIVE='1'), cwd=racine,
+                         stdout=journal, stderr=subprocess.STDOUT)
+    try:
+        verifier(attendre(lambda: ouverte('OWNA') == 'station'), 'écart du calcul : alerte ouverte pour la Station')
+        verifier(passage('OWNA'), 'la surveillance est passée')
+        verdict = q("SELECT verdict FROM base_watch WHERE mountpoint = 'OWNA'")
+        verifier(verdict not in ('moved', 'uncertain') and ouverte('OWNA') == 'station',
+                 f'surveillance sans déplacement vu ({verdict}) : alerte de la Station toujours ouverte')
+        verifier(attendre(lambda: any('OWNA' in t for t in recus), 60), 'propriétaire prévenu (notify_owner allumé)')
+        time.sleep(25)
+        verifier(sum('OWNA' in t for t in recus) == 1, f'prévenu une seule fois ({len(recus)})')
+        q('UPDATE watch_config SET notify_owner = false WHERE id = 1')
+        envoyer('OWNB', 'faux', 0.10)
+        verifier(attendre(lambda: ouverte('OWNB') == 'station'), 'seconde base : alerte ouverte')
+        time.sleep(25)
+        verifier(not any('OWNB' in t for t in recus), 'notify_owner éteint : rien au propriétaire')
+        envoyer('OWNB', 'juste', 0.0)
+        requete(h.port, 'GET', URL, jeton=jetons['OWNB'])
+        verifier(ouverte('OWNB') == '', 'position en accord : alerte de la Station fermée')
+        q("INSERT INTO base_network (mountpoint, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs,"
+          f" component_size, identifiable) VALUES ('OWNA', 'moved', 0.2, 0, 0, {ICI[0] + 0.2}, {ICI[1]}, {ICI[2]},"
+          " 0.1, 3, 50, 4, true)")
+        verifier(attendre(lambda: ouverte('OWNA') == 'surveillance'), 'la surveillance reprend l\'alerte')
+        envoyer('OWNA', 'juste', 0.0)
+        requete(h.port, 'GET', URL, jeton=jetons['OWNA'])
+        verifier(q("SELECT check_state FROM station_computed_positions WHERE mountpoint = 'OWNA' AND computation_id = 'juste'")
+                 != 'pending' and ouverte('OWNA') == 'surveillance', 'reprise : la Station ne la ferme plus')
+    finally:
+        p.terminate()
+        p.wait(timeout=30)
+        journal.close()
+        serveur.shutdown()
 
 
 def jouer(binaire, base_url, racine, eprouve, poller):
@@ -257,6 +353,8 @@ def jouer(binaire, base_url, racine, eprouve, poller):
                                 f'http://127.0.0.1:{h.port}', ADMIN, 'MMAT'], cwd=socle.DEPOT, timeout=300)
             verifier(r.returncode == 0, 'carte de Vigie dans Chromium')
             tour_equitable(h, q, poller, racine)
+        if eprouve:
+            alerte_et_surveillance(h, q, poller, racine, admin)
         # Effacé avec la base.
         q("DELETE FROM bases WHERE mountpoint = 'SEUL'")
         verifier(q("SELECT count(*) FROM station_computed_positions WHERE mountpoint = 'SEUL'") == '0',

@@ -132,6 +132,30 @@ static void resolve_k(mh_db *db, const char *key)
 		(void)mh_alert_resolve(db, key);
 }
 
+/* Propre au hub C : « déplacement » ouvert par un calcul de la Station (position_calculee_db.c). La surveillance
+ * ne le ferme pas quand elle ne voit rien ; si elle juge elle-même la base déplacée, elle le reprend (message et
+ * données à elle) et le ferme ensuite comme les siens. */
+static bool de_la_station(mh_db *db, const char *key)
+{
+	const char *v[1] = {key};
+	PGresult *r = mh_q(db,
+			   "SELECT 1 FROM alerts WHERE key = $1 AND data->>'origine' = 'station' AND resolved_at IS NULL", 1, v,
+			   nullptr);
+	bool oui = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	return oui;
+}
+
+static void reprendre(mh_db *db, const char *key, const char *msg, const char *data)
+{
+	const char *v[3] = {key, msg, data};
+	PGresult *r = mh_q(db,
+			   "UPDATE alerts SET message = $2, data = $3::jsonb WHERE key = $1 AND data->>'origine' = 'station'"
+			   " AND resolved_at IS NULL",
+			   3, v, nullptr);
+	PQclear(r);
+}
+
 /* alerts::demote */
 static void demote(mh_db *db, const char *key, const char *level, const char *msg)
 {
@@ -400,10 +424,12 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 				level = "critical";
 			else
 				level = "warning";
+			if (v == MH_V_MOVED && key && summary)
+				reprendre(db, key, summary, owner);
 			raise_k(db, key, level, mp, summary, owner);
 			if (common && key)
 				demote(db, key, level, summary);
-		} else {
+		} else if (v != MH_V_MOVED || !key || !de_la_station(db, key)) {
 			resolve_k(db, key);
 		}
 		free(key);

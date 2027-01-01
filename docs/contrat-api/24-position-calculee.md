@@ -115,6 +115,13 @@ envoyée. Rien reçu : `{"check": null}`.
    des deux bases n'est pas connu (hauteur ou centre de phase L1 manquant). La position envoyée est à
    l'ARP : une base dont le point de référence n'est pas l'ARP est `not_checkable`, `frame_unsupported`.
 
+## Dans le hub (hors contrat : rien à recopier dans la Station)
+
+L'alerte ouverte par ce contrôle est l'alerte de déplacement ordinaire (`watch:moved`, source
+`surveillance`) : si « prévenir le propriétaire » est allumé dans la surveillance, il la reçoit comme les
+autres, une fois ; éteint, rien ne lui part. La surveillance du réseau ne la ferme pas quand elle ne voit
+rien ; si elle juge elle-même la base déplacée, elle la reprend et la gère comme les siennes.
+
 ## Côté Station
 
 - Rien n'est envoyé sans appairage.
