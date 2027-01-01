@@ -105,6 +105,8 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       await ouvrirPage(lg);
       const option = main.locator('#sauv-mesures');
       assert.equal(await option.count(), 1);
+      assert.match(await main.locator('#sauv-effet').innerText(), fr ? /résumés horaires/ : /hourly summaries/);
+      assert.match(await main.innerText(), fr ? /rapports quotidiens/ : /daily reports/);
       assert.equal(await option.isChecked(), false);
       assert.match(await lignes.first().innerText(), fr ? /Sans mesures détaillées/ : /Without detailed measurements/);
       assert.match(await lignes.last().innerText(), fr ? /Avec mesures détaillées/ : /With detailed measurements/);
@@ -125,6 +127,7 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       await valider.click();
       const confirmation = page.getByRole('dialog');
       assert.match(await confirmation.innerText(), absence);
+      assert.match(await confirmation.innerText(), fr ? /résumés horaires/ : /hourly summaries/);
       await confirmation.locator('.pied button').first().click();
       await confirmation.waitFor({state:'detached'});
       assert.deepEqual(envois, []);
