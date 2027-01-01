@@ -279,6 +279,10 @@ function hubNeuf(cas, role) {
       eq(await liens.first().innerText(), langue === 'fr' ? 'Vérifier le service caster' : 'Check the caster service', 'geste explicite');
       eq(await liens.last().getAttribute('href'), 'caster.html', 'les réglages restent accessibles');
       eq(await s.dossier(1).locator('.af-liens a[href="serveur.html#services"]').count(), 0, 'un fichier refusé ne signale pas un service arrêté');
+      eq(await s.dossier(1).locator('.etq').first().textContent(), langue === 'fr' ? 'Fichiers du caster' : 'Caster files',
+        langue + ' : un fichier refusé garde la rubrique des fichiers');
+      eq(await s.dossier(0).locator('.etq').first().textContent(), langue === 'fr' ? 'Rovers touchés' : 'Rovers affected',
+        langue + ' : le service arrêté garde sa rubrique');
       for (const [i, mots] of [[3, ['ajouter des comptes', 'adding more accounts']], [2, ['lot précédent', 'previous files']]]) {
         const d = s.dossier(i);
         eq(await d.locator('.etq').first().textContent(), langue === 'fr' ? 'Fichiers du caster' : 'Caster files',

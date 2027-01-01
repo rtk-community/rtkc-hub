@@ -125,8 +125,8 @@ def main():
     pas_vu = set(re.findall(r'pas_vu\(p, "(\w+)"', route))
     verifier(len(pas_vu) >= 9, 'codes « pas pu voir » lus dans la route', str(pas_vu))
     colonnes = [l.split('\t') for l in table.splitlines()]
-    # « risque » réunit des faits sans rapport : la page en nomme trois à part (classeDe).
-    classes = codes_c('interne_regles.c', 'mh_interne_classe_str') | {'securite', 'demarrage', 'autre'}
+    # « risque » réunit des faits sans rapport : la page distingue les fichiers, la sécurité, le démarrage et le reste.
+    classes = codes_c('interne_regles.c', 'mh_interne_classe_str') | {'securite', 'demarrage', 'autre', 'fichiers'}
     attendus = {'pasVu': pas_vu, 'classes': classes, 'classeX': classes, 'familles': familles_c,
                 'niveaux': codes_c('interne_regles.c', 'mh_interne_niveau_str'),
                 'devant': codes_c('interne_dossiers.c', 'mh_interne_devant_str') | {'masque'}}
