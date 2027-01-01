@@ -2,7 +2,7 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','sans-agent','lecture','demande','mise-a-jour','inconnu','illisible','partition'],(api,etat)=>{
+verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','sans-agent','lecture','demande','mise-a-jour','inconnu','illisible','partition','pare-feu','provisoire','conserve','externe','perime'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='lecture'?'viewer':'admin';
   const instant=Date.parse('2026-12-23T10:30:00Z');
   const date = s=>new Date(instant-1000*s).toISOString();
@@ -45,7 +45,8 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   api['/api/v1/host/history']={bucket_s:240,points:Array.from({length:etat==='neuf'?8:360},(_,i)=>({
     at:date((359-i)*240),cpu_pct:i%31===0?null:i%40,mem_used_pct:50+i%10,temp_c:47,disk_used_pct:21}))};
   api['/api/v1/overview']={sessions_open:etat==='grand'?{source:2000,client:10000}:null};
-  if (['normal','probleme','grand','neuf','ancien','mise-a-jour','illisible','partition'].includes(etat)) {
+  if (['normal','probleme','grand','neuf','ancien','mise-a-jour','illisible','partition',
+       'pare-feu','provisoire','conserve','externe','perime'].includes(etat)) {
     const grand=etat==='grand', neuf=etat==='neuf', panne=etat==='probleme';
     if (!neuf) api['/api/v1/host'].state.last_action={
       action:'prune',ok:true,finished_at:date(9*86400),output:'Total reclaimed space: 3.1GB'
@@ -83,6 +84,8 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     api['/api/v1/ssr']={config:{ginan_enabled:grand}};
     api['/api/v1/overview']={bases:{active:grand?2431:neuf?0:42},sessions_open:{source:grand?2419:neuf?0:41,client:grand?2474:neuf?0:118}};
   }
+  const etats={'pare-feu':'absent',provisoire:'temporary',conserve:'enabled',externe:'unmanaged',perime:'enabled'};
+  if(etats[etat]) api['/api/v1/host'].state.updates={at:date(etat==='perime'?7200:40),firewall:etats[etat]};
   return {instant,preparer:async main=>{
     if(etat==='probleme') {
       const disque=main.locator('[data-m="disk"]');
@@ -104,6 +107,16 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     await fiche.locator('summary').click();
   }
   const texte=await main.innerText();
+  const attentes={'pare-feu':/non chargé|not loaded/,provisoire:/à confirmer|awaiting confirmation/,
+    conserve:/chargé et confirmé|loaded and confirmed/,externe:/hors du hub|not managed by the hub/,perime:/inconnu|unknown/};
+  if(attentes[etat]) {
+    const ligne=main.locator('.aut > div').filter({hasText:/Pare-feu|Firewall/});
+    assert.match(await ligne.innerText(),attentes[etat]);
+    assert.doesNotMatch(texte,/^\s*\.(?:\s|$)/m,'point isolé après une commande');
+    if(etat==='pare-feu')assert.match(texte,/sudo rtkc-pare-feu appliquer/);
+    if(etat==='provisoire')assert.match(texte,/sudo rtkc-pare-feu confirmer/);
+    if(etat==='externe'||etat==='perime')assert.doesNotMatch(texte,/sudo rtkc-pare-feu/);
+  }
   if(etat==='normal'||etat==='grand') {
     const grand=etat==='grand';
     const commande=grand?main.locator('#entretien .ent button').nth(1):main.locator('[data-sortie]');

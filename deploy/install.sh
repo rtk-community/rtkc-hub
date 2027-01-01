@@ -246,6 +246,9 @@ if [[ ! "$fuseau" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || ! -f "/usr/share/zo
   die "HUB_TIMEZONE invalide dans .env (exemple : Europe/Paris)"
 fi
 envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
+# Le relevé de la machine distingue un refus explicite d'une activation encore à faire.
+# Cette indication ne charge ni ne désactive de règle.
+envset HUB_FIREWALL_EXPECTED "$((1 - NO_FW))"
 # Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
 . deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
 # De même pour le moteur du VBS (HUB_VBS=off ou on).
