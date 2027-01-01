@@ -180,7 +180,7 @@ struct dump {
 	z_stream z;
 	uint64_t longueur, bases, comptes;
 	bool complet, vu_bases, vu_comptes, longue;
-	bool qc, ciel, doublon_mesures;
+	bool qc, ciel, doublon_mesures, partitions;
 	enum { HORS_COPY, AUTRE, BASES, COMPTES } table;
 	unsigned fin;
 	size_t n;
@@ -226,10 +226,14 @@ static bool ligne(struct dump *d)
 			d->vu_comptes = true;
 			d->table = COMPTES;
 		} else {
-			if (commence(s, "COPY public.stream_qc (")) {
+			/* Avec des partitions, pg_dump nomme les tables physiques.
+			 * Le catalogue local contrôle ensuite chaque jour du calendrier. */
+			if (commence(s, "COPY public.stream_qc_part_") || commence(s, "COPY public.stream_sky_part_"))
+				d->partitions = true;
+			if (commence(s, "COPY public.stream_qc (") || commence(s, "COPY public.stream_qc_part_avant (")) {
 				d->doublon_mesures |= d->qc;
 				d->qc = true;
-			} else if (commence(s, "COPY public.stream_sky (")) {
+			} else if (commence(s, "COPY public.stream_sky (") || commence(s, "COPY public.stream_sky_part_avant (")) {
 				d->doublon_mesures |= d->ciel;
 				d->ciel = true;
 			}
@@ -332,7 +336,7 @@ static int fichier(FILE *f, json_t *sommes, const char *nom, uint64_t reste, str
 		info->bases = d.bases;
 		info->comptes = d.comptes;
 		info->octets_sql = d.longueur;
-		if (d.qc == d.ciel && !d.doublon_mesures)
+		if (d.qc == d.ciel && !d.doublon_mesures && (!d.partitions || d.qc))
 			info->mesures = d.qc ? MESURES_PRESENTES : MESURES_ABSENTES;
 	}
 	r = SAUVEGARDE_ERREUR;

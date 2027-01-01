@@ -357,7 +357,8 @@ def fabriquer(archive, source, detail=False):
             exiger(h.hexdigest() == empreinte, 'incomplete')
     else:
         with base.open('xb') as f:
-            options = [] if detail else ['--exclude-table-data=public.' + nom for nom in DETAIL]
+            options = [] if detail else ['--exclude-table-data=public.' + nom + suffixe
+                                         for suffixe in ('', '_part_*') for nom in DETAIL]
             tuyau([DUMP + options + ['-Z', '6']], f)
     exiger(base.stat().st_size < 8192 * MIO, 'large')
     chiffres = tuyau([['gzip', '-dc', base], IMAGE + ['/usr/local/bin/mh-sauvegarde-sql', '--inventaire']])
@@ -439,13 +440,18 @@ def assembler(base, version, detail=None):
     modele = commande(sql + [CATALOGUE])
     vide = b''
     if detail is False:
-        # Deux COPY vides, déduits exclusivement du schéma de la version locale.
+        # Un COPY vide par table physique, déduit exclusivement du schéma local.
         # Le filtre exige toujours chaque table exactement une fois. Une table
         # de mesures inattendue dans le fichier ferait donc refuser le doublon.
         for nom in DETAIL:
-            entetes = [l for l in modele.splitlines() if l.startswith(b'COPY public.' + nom.encode() + b' (')]
-            exiger(len(entetes) == 1, 'incomplete')
-            vide += entetes[0] + b'\n\\.\n'
+            prefixe = b'COPY public.' + nom.encode()
+            entetes = {l.split(b' (', 1)[0]: l for l in modele.splitlines()
+                       if re.match(prefixe + rb'(?:_part_(?:avant|reste|[0-9]{8}))? \(', l)}
+            exiger(set(entetes) == {prefixe} or
+                   (prefixe not in entetes and prefixe + b'_part_avant' in entetes
+                    and prefixe + b'_part_reste' in entetes), 'incomplete')
+            for entete in entetes.values():
+                vide += entete + b'\n\\.\n'
     catalogue.write_bytes(modele + b'\n' + vide)
     donnees = TRAVAIL / 'donnees.gz'
     with donnees.open('xb') as f:

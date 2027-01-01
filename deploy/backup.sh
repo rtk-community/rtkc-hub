@@ -39,7 +39,8 @@ copier() {
   # 6 h au plus : une copie bloquée (verrou, réseau) ne retient pas les suivantes.
   cible=$1
   case "${HUB_BACKUP_DETAIL:-0}" in
-    0) set -- --exclude-table-data=public.stream_qc --exclude-table-data=public.stream_sky ;;
+    0) set -- --exclude-table-data=public.stream_qc --exclude-table-data=public.stream_sky \
+         '--exclude-table-data=public.stream_qc_part_*' '--exclude-table-data=public.stream_sky_part_*' ;;
     1) set -- ;;
     *) echo "HUB_BACKUP_DETAIL doit valoir 0 ou 1" >&2; return 1 ;;
   esac

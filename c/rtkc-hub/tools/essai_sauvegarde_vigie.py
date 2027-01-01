@@ -272,11 +272,16 @@ def comparer(pg, copie, detail, instance, debut, fin):
     avant, series = donnees(source)
     tables, compteurs = donnees(apres)
     for nom in (b'public.stream_qc', b'public.stream_sky'):
+        physiques = [k for k in tables if k == nom or k.startswith(nom + b'_part_')]
+        exiger(physiques and ((nom in physiques and len(physiques) == 1) or
+               (nom + b'_part_avant' in physiques and nom + b'_part_reste' in physiques)),
+               'Schéma des mesures incomplet')
         if detail:
-            exiger(len(avant[nom][1]) == 1, 'Mesure détaillée manquante')
+            exiger(sum(len(avant[k][1]) for k in physiques) == 1, 'Mesure détaillée manquante')
         else:
-            exiger(nom not in avant and not tables[nom][1], 'Détail inattendu')
-            del tables[nom]
+            for k in physiques:
+                exiger(k not in avant and not tables[k][1], 'Détail inattendu')
+                del tables[k]
     exiger(set(avant) == set(tables), 'Liste des tables différente après restauration')
     for nom in avant:
         if nom == b'public.hub_instance':

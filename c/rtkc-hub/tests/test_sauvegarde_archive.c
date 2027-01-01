@@ -283,6 +283,15 @@ static void contenu_mesures(void)
 	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
 	fabriquer(&a, BASES USERS CIEL QC CIEL FIN, nullptr);
 	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+#define JOUR "COPY public.stream_sky_part_20261222 (id) FROM stdin;\n22\n\\.\n"
+	fabriquer(&a, BASES USERS JOUR FIN, nullptr);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_INCOMPLETE);
+	fabriquer(&a, BASES USERS "COPY public.stream_qc_part_avant (id) FROM stdin;\n\\.\n"
+		  "COPY public.stream_sky_part_avant (id) FROM stdin;\n\\.\n" JOUR FIN, nullptr);
+	remplacer(&a, FORMAT, SANS, SAUVEGARDE_INCOMPLETE);
+	remplacer(&a, FORMAT, AVEC, SAUVEGARDE_OK);
+#undef JOUR
 #undef CIEL
 #undef QC
 #undef FORMAT
