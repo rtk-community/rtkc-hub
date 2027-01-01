@@ -1,0 +1,659 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "RTK Community Hub · Accès des logiciels",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/api-keys": {
+      "get": {
+        "summary": "Lister les références sans les clés",
+        "security": [
+          {
+            "Administration": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Cle"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer une clé et la lire une fois",
+        "security": [
+          {
+            "Administration": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Za-z]{16}$"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "status:read",
+                        "rovers:manage"
+                      ]
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "De 1 à 64 octets UTF-8."
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "status:read",
+                      "rovers:manage"
+                    ]
+                  },
+                  "days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  }
+                },
+                "required": [
+                  "name",
+                  "scope",
+                  "days"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/api-keys/revoke": {
+      "post": {
+        "summary": "Retirer immédiatement une clé",
+        "security": [
+          {
+            "Administration": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Za-z]{16}$"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/status": {
+      "get": {
+        "summary": "Compter les bases locales actives et celles vues depuis moins de deux minutes",
+        "security": [
+          {
+            "Etat": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "bases": {
+                      "type": "integer"
+                    },
+                    "online": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        }
+      }
+    },
+    "/api/v1/rover-accounts": {
+      "get": {
+        "summary": "Lister les comptes de rovers",
+        "security": [
+          {
+            "Gestion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Compte"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Créer un compte avec all_mounts ou mounts",
+        "security": [
+          {
+            "Gestion": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "max_sessions": {
+                    "type": "integer"
+                  },
+                  "all_mounts": {
+                    "type": "boolean"
+                  },
+                  "mounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "username"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rover-accounts/{id}": {
+      "patch": {
+        "summary": "Modifier ou suspendre un compte",
+        "security": [
+          {
+            "Gestion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "max_sessions": {
+                    "type": "integer"
+                  },
+                  "all_mounts": {
+                    "type": "boolean"
+                  },
+                  "mounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "suspended": {
+                    "type": "boolean"
+                  },
+                  "generate_password": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Retirer un compte",
+        "security": [
+          {
+            "Gestion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réussite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    },
+                    "caster_reloaded": {
+                      "type": "boolean"
+                    },
+                    "caster_error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requête invalide"
+          },
+          "401": {
+            "description": "Accès absent ou expiré"
+          },
+          "403": {
+            "description": "Droit insuffisant"
+          },
+          "404": {
+            "description": "Référence absente"
+          },
+          "409": {
+            "description": "Conflit de données"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Cle": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{16}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "status:read",
+              "rovers:manage"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "expires_at",
+          "active"
+        ]
+      },
+      "Compte": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "max_sessions": {
+            "type": "integer"
+          },
+          "all_mounts": {
+            "type": "boolean"
+          },
+          "mounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ]
+      },
+      "Confirmation": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Compte"
+          },
+          "caster_reloaded": {
+            "type": "boolean"
+          },
+          "caster_error": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "Seulement si généré par le Hub."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "Administration": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Jeton de connexion d’un administrateur humain."
+      },
+      "Etat": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Clé de portée status:read."
+      },
+      "Gestion": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Clé de portée rovers:manage."
+      }
+    }
+  }
+}

@@ -397,7 +397,8 @@
       bilan = S.bilanPage(x.nComptes(actifs) + (lg === "en" ? " enabled" : actifs > 1 ? " actifs" : " actif") +
         (invites ? x.nInvitations(invites) + " " + x.etatsInv.pending : ""), invites ? "warn" : "");
     }
-    return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.inviter, { plein: true, icone: "plus", act: "inviter" }) : "") +
+    return S.enTete(x.titre, x.desc, admin(d) ? S.rangee(S.bouton(lg === "en" ? "API keys" : "Clés d’API", { act: "cles", attrs: " data-cles-api" }) +
+      S.bouton(x.inviter, { plein: true, icone: "plus", act: "inviter" })) : "") +
       bilan + '<nav class="sections-comptes" aria-label="' + x.parties + '" style="display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)">' + ongletsDe(d).map(lien).join("") + "</nav>" +
       '<div class="g">' + vue(cur, d, lg, x) + "</div>";
   }
@@ -455,7 +456,69 @@
       S.dialogue(esc(titre), lignes.map(function (l) { return S.cle(esc(l[0]), esc(l[1])); }).join("") + "<p>" + esc(txt) + "</p>", [[x.fermer, { plein: true }, null]]);
     };
     var choixRoles = ROLES.map(function (r) { return [r, x.roleL[r]]; });
+    function cles(b, message) {
+      var en = lg === "en", url = "/api/v1/api-keys", titre = en ? "API keys" : "Clés d’API";
+      var etat = en ? "Read network status" : "Lire l’état du réseau";
+      var gestion = en ? "Manage rover accounts" : "Gérer les comptes des rovers";
+      var indisponible = en ? "Could not read the keys." : "Lecture des clés impossible.";
+      b.disabled = true;
+      return api(url).then(function (dossier) {
+        b.disabled = false;
+        if (!b.isConnected) { return; }
+        var items = dossier.keys, contenu = message ? '<p role="status">' + esc(message) + '</p>' : "";
+        contenu += "<p>" + (en ? "Give one software tool a single permission. Each call is recorded." :
+          "Donnez un seul droit à un logiciel. Chaque appel autorisé est inscrit au journal.") + "</p>";
+        contenu += !items.length ? "<p>" + (en ? "No keys." : "Aucune clé.") + "</p>" :
+          items.map(function (item, i) {
+            var lib = item.scope === "status:read" ? etat : gestion;
+            return '<div class="cle-ligne"><strong>' + esc(item.name) + '</strong> · ' + esc(lib) + '<br>' +
+              (item.active ? (en ? "Valid until " : "Valable jusqu’au ") : (en ? "Inactive · " : "Inactive · ")) +
+              esc(S.dateHeure(item.expires_at,lg)) + '<br>' + S.bouton(en ? "Revoke" : "Retirer", {
+                horsPage:true, attrs:' data-retrait="' + i + '"' }) + '</div>';
+          }).join("");
+        contenu += '<div class="fg">' +
+          S.champ("cle-nom", en ? "Software name" : "Nom du logiciel", "", {attrs:' maxlength="64" autocomplete="off"'}) +
+          S.champ("cle-scope", en ? "Permission" : "Droit", "status:read", {choix:[["status:read",etat],["rovers:manage",gestion]],valeurs:true}) +
+          S.champ("cle-jours", en ? "Days until expiry (1 to 365)" : "Durée en jours (1 à 365)", "30",
+            {attrs:' type="number" min="1" max="365" step="1"'}) + "</div>";
+        var w = S.dialogue(titre, contenu, [[x.fermer,null,null],
+          [en ? "Create a key" : "Créer une clé",{plein:true},function (v) {
+            var nom = lire(v,"cle-nom").trim(), jours = Number(lire(v,"cle-jours"));
+            if (!nom || new TextEncoder().encode(nom).length>64) {
+              return Promise.reject(new Error(en ? "Enter a name of up to 64 bytes." : "Saisissez un nom de 64 octets au plus."));
+            }
+            if (!Number.isInteger(jours) || jours<1 || jours>365) {
+              return Promise.reject(new Error(en ? "Choose 1 to 365 whole days." : "Choisissez de 1 à 365 jours entiers."));
+            }
+            return api(url,{methode:"POST",corps:{name:nom,scope:lire(v,"cle-scope"),days:jours}}).then(function (r) {
+              var txt = en ? "Copy this key now. You will not be able to display it again." :
+                "Copiez cette clé maintenant. Elle ne sera plus affichée.";
+              S.dialogue(esc(nom),'<p>'+txt+'</p><label for="cle-unique">'+(en?"Key":"Clé")+'</label>' +
+                '<textarea class="cle-unique" id="cle-unique" rows="4" readonly autocomplete="off" spellcheck="false">'+esc(r.key)+'</textarea>' +
+                '<p>'+(en ? "Valid until " : "Valable jusqu’au ")+esc(S.dateHeure(r.expires_at,lg))+'</p>',[[x.fermer,{plein:true},null]],b);
+              return false;
+            });
+          }]], b);
+        if (!w) { return; }
+        w.querySelectorAll("[data-retrait]").forEach(function (bt) {
+          var item = items[Number(bt.dataset.retrait)];
+          bt.onclick = function () {
+            S.confirmer((en ? "Revoke this key?" : "Retirer cette clé ?"),
+              esc(item.name) + (en ? " will lose access on its next call." : " perdra son accès au prochain appel."),
+              en ? "Revoke" : "Retirer",{danger:true},function () {
+                return api(url+"/revoke",{methode:"POST",corps:{id:item.id}}).then(function () {
+                  return cles(b,en ? "Key revoked." : "Clé retirée.").then(function () { return false; });
+                });
+              },b);
+          };
+        });
+      },function () {
+        b.disabled = false;
+        S.dialogue(titre,"<p>"+indisponible+"</p>",[[x.fermer,null,null]],b);
+      });
+    }
     var actions = {
+      cles: function (b) { cles(b); },
       reessayer: function () { outils.rafraichir(); },
       inviter: function (b) {
         S.dialogue(x.inviter, '<div class="fg" style="margin-top:14px">' + S.champ("cpt-id", x.identifiant, "", { attrs: ' autocomplete="off"' }) +

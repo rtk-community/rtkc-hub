@@ -142,6 +142,33 @@ Moteur GNSS ([moteur.md](moteur.md)) :
 Hors `/api/v1` : `GET /health` (sonde ; `status` vaut `degraded` si la base de données ne répond pas ou,
 hub C seul, si `poller` vaut `false` : tâches de fond arrêtées ou bloquées), `GET /metrics` (Prometheus), `GET /` (interface web).
 
+## Accès d’un logiciel
+
+Dans **Comptes et droits → Clés d’API**, un administrateur crée une clé par logiciel.
+Aucune clé à l’installation. Choisissez un nom, un droit et une durée de 1 à 365 jours.
+Copiez la clé à sa création. Le logiciel la transmet par HTTPS dans l’en-tête
+`Authorization: Bearer`. Conservez-la dans le coffre du logiciel et en dehors des
+URL, journaux et fichiers partagés.
+
+| Droit | Appels |
+|---|---|
+| `status:read` | `GET /api/v1/integrations/status` donne l’heure, le nombre de bases locales actives et, parmi elles, celles vues depuis moins de deux minutes. |
+| `rovers:manage` | `GET` et `POST /api/v1/rover-accounts`, `PATCH` et `DELETE /api/v1/rover-accounts/{id}`. |
+
+Les droits sont séparés. Une demande de compte, la gestion des administrateurs
+et les mises à jour restent hors de ces droits. Pour un compte de rover, vérifiez
+aussi `caster_reloaded` dans la réponse. Si le rechargement est en attente,
+l’écriture est déjà faite. Vérifiez la liste avant de réessayer.
+
+Choisissez **Retirer**, puis confirmez. Le retrait prend effet à l’appel suivant.
+L’expiration, la désactivation du compte émetteur, la perte de son rôle ou le
+changement de génération de ses sessions invalident aussi la clé.
+Le journal associe chaque appel autorisé à la référence de la clé et à
+l’administrateur émetteur. Il indique l’opération demandée. La réponse HTTP
+indique son résultat. La base conserve une empreinte, sans la clé en clair.
+
+[Contrat OpenAPI des huit opérations](contrat-api-gestion/openapi.json).
+
 ## Règles du relais transformateur
 
 ```json

@@ -653,3 +653,6 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 @media(max-width:600px){
   .app .mj-livraison li{grid-template-columns:1fr;gap:4px}
 }
+.pages-hub .cle-ligne{border-top:1px solid var(--line);padding-block:12px;overflow-wrap:anywhere}
+.pages-hub .cle-ligne button{margin-top:5px}
+.pages-hub .cle-unique{display:block;width:100%;margin-top:6px;padding:12px;font:15px/1.5 monospace;overflow-wrap:anywhere;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:8px}

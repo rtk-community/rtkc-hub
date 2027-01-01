@@ -43,6 +43,7 @@
 #include "routes_publiques.h"
 #include "routes.h"
 #include "routes_near.h"
+#include "routes_cles_api.h"
 #include "rovers_comptes.h"
 #include "rovers_comptes_db.h"
 
@@ -169,11 +170,20 @@ static json_t *compte(mh_db *db, const char *id)
 	return j;
 }
 
+/* Seules les opérations de gestion ci-dessous acceptent une clé.
+ * Le journal nominatif, les contacts et les réglages gardent leur accès habituel. */
+static mh_db *gestion(mh_ctx *c, bool admin, int64_t *acteur, const char *operation)
+{
+	if (!mh_cle_presente(c))
+		return entree(c, admin, acteur);
+	return mh_cle_verifier(c, "rovers:manage", operation, acteur);
+}
+
 /* GET /api/v1/rover-accounts */
 void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 {
 	int64_t acteur;
-	mh_db *db = entree(c, false, &acteur);
+	mh_db *db = gestion(c, false, &acteur, "rovers.list");
 	if (!db)
 		return;
 	enum { Q, ETAT, LIMITE, DEBUT, NQ };
@@ -263,7 +273,7 @@ void mh_h_c_seul_rover_accounts_get(mh_ctx *c)
 void mh_h_c_seul_rover_accounts_create(mh_ctx *c)
 {
 	int64_t acteur;
-	mh_db *db = entree(c, true, &acteur);
+	mh_db *db = gestion(c, true, &acteur, "rovers.create");
 	if (!db)
 		return;
 	enum { NOM, MDP, SESS, TOUS, DROITS, FIN, NF };
@@ -276,6 +286,18 @@ void mh_h_c_seul_rover_accounts_create(mh_ctx *c)
 	char genere[MH_RC_MDP_GENERE + 1] = "", emp[MH_RC_EMPREINTE_MAX] = "", ses[16] = "1", fin[32];
 	mh_buf arr;
 	mh_buf_init(&arr, 0);
+	/* Une demande publique doit être traitée par une personne. */
+	if (mh_cle_presente(c)) {
+		json_t *corps = nullptr;
+		if (mh_body_value(c, &corps) != 0)
+			goto out;
+		bool demande = json_object_get(corps, "request_id") != nullptr;
+		json_decref(corps);
+		if (demande) {
+			mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+			goto out;
+		}
+	}
 	if (mh_body_deny(c, "RoverAccountCreate", f, NF) != 0)
 		goto out;
 	if (!mh_rc_nom_ok(f[NOM].s, f[NOM].len)) {
@@ -358,7 +380,7 @@ void mh_h_c_seul_rover_accounts_update(mh_ctx *c)
 	int64_t acteur, idn;
 	if (mh_path_id(c, "id", &idn) != 0)
 		return;
-	mh_db *db = entree(c, true, &acteur);
+	mh_db *db = gestion(c, true, &acteur, "rovers.update");
 	if (!db)
 		return;
 	enum { MDP, GEN, SESS, TOUS, DROITS, FIN, SUSP, NF };
@@ -481,7 +503,7 @@ void mh_h_c_seul_rover_accounts_delete(mh_ctx *c)
 	int64_t acteur, idn;
 	if (mh_path_id(c, "id", &idn) != 0)
 		return;
-	mh_db *db = entree(c, true, &acteur);
+	mh_db *db = gestion(c, true, &acteur, "rovers.delete");
 	if (!db)
 		return;
 	char id[32], cible[64];

@@ -227,6 +227,10 @@ void mh_h_c_seul_near_settings_preview(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_near_preview(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_near_state(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_roles(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_cles_liste(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_cles_creer(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_cles_retirer(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_cles_etat(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_access_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_connections(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_create(mh_ctx *c) __attribute__((weak));
@@ -920,6 +924,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/vbs/zones/settings", mh_h_c_seul_vbs_zones_reglage_lire, 0, "c_seul::vbs_zones_reglage_lire"},
 	{"PUT", "/api/v1/vbs/zones/settings", mh_h_c_seul_vbs_zones_reglage_regler, 0, "c_seul::vbs_zones_reglage_regler"},
 	{"GET", "/api/v1/roles", mh_h_c_seul_roles, 0, "c_seul::roles"},
+	{"GET", "/api/v1/api-keys", mh_h_c_seul_cles_liste, 0, "c_seul::cles_liste"},
+	{"POST", "/api/v1/api-keys", mh_h_c_seul_cles_creer, 0, "c_seul::cles_creer"},
+	{"POST", "/api/v1/api-keys/revoke", mh_h_c_seul_cles_retirer, 0, "c_seul::cles_retirer"},
+	{"GET", "/api/v1/integrations/status", mh_h_c_seul_cles_etat, 0, "c_seul::cles_etat"},
 	{"POST", "/api/v1/users/{id}/remind", mh_h_c_seul_users_remind, 0, "c_seul::users_remind"},
 	{"GET", "/api/v1/legal", mh_h_c_seul_legal_list, 0, "c_seul::legal_list"},
 	{"PUT", "/api/v1/legal/fields", mh_h_c_seul_legal_fields, 0, "c_seul::legal_fields"},
