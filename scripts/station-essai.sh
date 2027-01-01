@@ -24,7 +24,7 @@ echo "== construction"
 CASTER_BIN="$("$ROOT/scripts/caster-c23.sh")"  # caster C23 de la copie épinglée caster/
 (cd "$ROOT" && cargo build -q -p rtkc-station --bin rtkc-station)
 if [ -z "${STATION_C:-}" ]; then STATION_C="$("$ROOT/scripts/station-c23.sh")"; fi
-unshare -rn python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || exit 1
+python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || exit 1
 # Bases simulées (world, source) : simulateur du hub C, mh-gnss-sim (sortie du Rust du hub, étape 6) ;
 # STATION_ESSAI_SIM : un autre gnss-sim.
 SIM="${STATION_ESSAI_SIM:-$ROOT/c/rtkc-hub/build/mh-gnss-sim}"
