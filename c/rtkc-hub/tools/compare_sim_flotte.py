@@ -81,6 +81,15 @@ def txt(b):
     return b.decode('utf-8', 'surrogateescape')
 
 
+def sans_reseau():
+    """Préfixe d'une commande lancée sans aucun réseau : `unshare -n` sous root ; sinon `sudo -n`
+    (comme tools/sans_sortie.py), puis retour au compte d'origine avant de lancer le programme."""
+    if os.geteuid() == 0:
+        return ['unshare', '-n']
+    return ['sudo', '-n', '--preserve-env', 'unshare', '-n', 'setpriv', f'--reuid={os.getuid()}',
+            f'--regid={os.getgid()}', '--init-groups', '--']
+
+
 class Banc:
     def __init__(self, racine, c, horloge, vg, gel=None):
         self.racine, self.c, self.horloge, self.vg, self.gel = racine, c, horloge, vg, gel
@@ -110,7 +119,7 @@ class Banc:
         nom = nom or str(cote)
         sortie = open(Path(dossier) / f'{nom}.out', 'wb+')
         erreur = open(Path(dossier) / f'{nom}.err', 'wb+')
-        p = subprocess.Popen((['unshare', '-n'] if isole else []) + self.prog(cote) + args, stdin=subprocess.DEVNULL, stdout=sortie, stderr=erreur,
+        p = subprocess.Popen((sans_reseau() if isole else []) + self.prog(cote) + args, stdin=subprocess.DEVNULL, stdout=sortie, stderr=erreur,
                              env=self.env(horloge), cwd=dossier)
         p.fichiers = (sortie, erreur)
         return p

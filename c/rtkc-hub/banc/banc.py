@@ -2084,6 +2084,9 @@ def ecarts_c_du_scenario(rg, nom):
 #     celle du Rust doit être celle qui est déclarée (ancien comportement), celle du C aussi (nouveau).
 #   - « contrat » : la réponse complète du C doit être celle du Rust après une transformation
 #     vérifiée et limitée à la requête nommée (voir ecart_c_contrat).
+#   - « corps_depot » : chemin d'un fichier du dépôt, corrigé depuis le gel : le corps du C doit être
+#     ce fichier, octet pour octet, et celui du Rust en différer (sinon déclaration à retirer). Le
+#     reste de la réponse (statut, en-têtes) est comparé comme une autre.
 #   - « sql_avant » et « sql_apres » (ensemble, en plus de l'un des précédents) : requêtes SQL posées
 #     dans la base du hub C seulement, juste avant et juste après la requête nommée, quand le C exige
 #     un état que le scénario figé ne donne pas ; la seconde remet l'état du scénario, et toute la
@@ -2135,8 +2138,11 @@ def ecart_c_requetes_controle(scen, rg):
             if noms.count(n) != 1:
                 out.append(f'ecarts_c.json, requetes : « {n} » trouvée {noms.count(n)} fois dans le scénario '
                            f'{scen.get("nom")} (une fois attendue)')
-        if not any(k in e for k in ('chemin_c', 'remplacements', 'c', 'contrat')):
-            out.append(f'ecarts_c.json, requetes : entrée sans chemin_c, remplacements, c ni contrat ({e["requetes"]})')
+        if not any(k in e for k in ('chemin_c', 'remplacements', 'c', 'contrat', 'corps_depot')):
+            out.append('ecarts_c.json, requetes : entrée sans chemin_c, remplacements, c, contrat ni corps_depot '
+                       f'({e["requetes"]})')
+        if 'corps_depot' in e and any(k in e for k in ('c', 'rust', 'remplacements', 'contrat')):
+            out.append(f'ecarts_c.json, requetes : « corps_depot » ne se mêle pas à d\'autres attentes ({e["requetes"]})')
         if 'contrat' in e and any(k in e for k in ('c', 'rust', 'remplacements', 'chemin_c')):
             out.append('ecarts_c.json : contrat incompatible avec une autre transformation')
         if ('sql_avant' in e) != ('sql_apres' in e):
@@ -2282,6 +2288,19 @@ def ecart_c_remplacer(e, a):
         a['corps'] = corps
         if isinstance(a.get('texte'), str):
             a['texte'] = a['texte'].replace(r['rust'], r['c'])
+    return a, out
+
+
+def ecart_c_corps_depot(e, a, racine=ICI.parent.parent.parent):
+    """Réponse du Rust `a` avec pour corps le fichier du dépôt nommé par `corps_depot` (copie) ;
+    rend (copie, écarts)."""
+    fichier = (racine / e['corps_depot']).read_bytes().decode('utf-8')
+    out = []
+    if a.get('corps') == fichier:
+        out.append(f'écart voulu (ecarts_c.json) : le Rust sert déjà « {e["corps_depot"]} » '
+                   '(déclaration à retirer)')
+    a = {k: v for k, v in a.items() if k != 'texte'}
+    a['corps'] = fichier
     return a, out
 
 
@@ -5413,6 +5432,8 @@ def un_scenario(st, args, n, f, rg):
                     a, pre_e = ecart_c_contrat(voulu_c, req, a)
                 elif voulu_c.get('remplacements'):
                     a, pre_e = ecart_c_remplacer(voulu_c, a)
+                elif 'corps_depot' in voulu_c:
+                    a, pre_e = ecart_c_corps_depot(voulu_c, a)
             if J.mode == 'rejouer':
                 cp = rg.get('copie_publique')
                 for rubrique, ajuster_a in (

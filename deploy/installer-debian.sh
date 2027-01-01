@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Installe le hub sur une machine neuve sous Debian 13, à partir de la dernière version PUBLIÉE et signée.
+# Installe le hub sur une machine neuve sous Debian 13 ou Ubuntu 24.04, à partir de la dernière version PUBLIÉE et signée.
 #
 #   sudo bash installer-debian.sh [--sans-question] [options de deploy/install.sh]
 #
@@ -10,7 +10,7 @@
 #   Le reste (--vps, --sans-pare-feu…) est transmis tel quel à deploy/install.sh, décrit dans son en-tête.
 #
 # Dans l'ordre :
-#   1. contrôles, sans rien changer : Debian 13, arm64 ou amd64, mémoire, place, réseau, version publiée,
+#   1. contrôles, sans rien changer : Debian 13 ou Ubuntu 24.04, arm64 ou amd64, mémoire, place, réseau, version publiée,
 #      hub déjà installé, autres services de la machine ;
 #   2. mise à niveau du système, après accord (les paquets qui seraient retirés sont montrés) ;
 #   3. version publiée : signature et empreinte vérifiées avant d'utiliser quoi que ce soit qui en vient ;
@@ -55,7 +55,10 @@ deja_installe() {
 controler_machine() {
   local id version mem place chemin unite
   id=$(sed -n 's/^ID=//p' "$OS_RELEASE" | tr -d '"') version=$(sed -n 's/^VERSION_ID=//p' "$OS_RELEASE" | tr -d '"')
-  [ "$id $version" = "debian 13" ] || die "ce script est fait pour Debian 13 (ici : ${id:-?} ${version:-?})"
+  case "$id $version" in
+    "debian 13"|"ubuntu 24.04") ;;
+    *) die "ce script est fait pour Debian 13 ou Ubuntu 24.04 (ici : ${id:-?} ${version:-?})" ;;
+  esac
   case "$(dpkg --print-architecture)" in
     arm64|amd64) ;;
     *) die "processeur non pris en charge : $(dpkg --print-architecture) (il faut arm64 ou amd64, système 64 bits)" ;;

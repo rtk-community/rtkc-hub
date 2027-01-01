@@ -119,7 +119,10 @@ FICHIERS = ['/rover-app.js', '/rover-links.js', '/rover-sw.js', '/rover.webmanif
 # Écart voulu : fichiers corrigés depuis le gel du Rust. Le hub C doit servir, octet pour octet, celui du
 # dépôt ; et ce fichier doit bien différer du figé, sinon la déclaration est à retirer.
 #  - /rover-app.js : une hauteur inconnue n'est plus prise pour zéro.
-FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js'}
+#  - /rover-links.js et /charte.css : commentaires seulement.
+FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js',
+                     '/rover-links.js': ICI.parent.parent.parent / 'crates/hub/static/rover-links.js',
+                     '/charte.css': ICI.parent.parent.parent / 'crates/charte/charte.css'}
 # Réponses qui ne sont pas des fichiers : seuls le code et les en-têtes sont comparés ici (leurs
 # corps le sont par le banc d'équivalence, scénario par scénario).
 AUTRES = [('GET', '/health'), ('GET', '/api/v1/bases'), ('GET', '/api/v1/inconnue'), ('GET', '/inconnu'),

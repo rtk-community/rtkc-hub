@@ -62,7 +62,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from compare_gnss_sim import agent_du_releve, rtcm_du_releve  # noqa: E402
+from compare_gnss_sim import METIERS_C, agent_du_releve, rtcm_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
 
 DEPART_MS = 1793440800000  # 31/10/2026 10:00:00 UTC (début d'heure : t0 du monde simulé)
@@ -381,6 +381,27 @@ def lignes_err(b, vg, ports=()):
 
 
 # ---- cas ----------------------------------------------------------------------------------------
+
+def aide_sans_metiers_c(lignes):
+    """Ligne d'aide du C sans ses métiers propres (compare_gnss_sim.METIERS_C) ; leur absence est un écart."""
+    ajout = METIERS_C.decode()
+    sortie = []
+    for x in lignes:
+        if x.startswith('usage : gnss-sim flotte'):
+            x = x.replace(ajout, 'avion|metier:', 1) if ajout in x else x + ' [métiers propres au C absents de l\'aide]'
+        sortie.append(x)
+    return sortie
+
+
+# Nom introuvable : la raison vient du système (glibc), selon que la machine joint ou non un serveur de
+# noms. Ces deux textes, à cette place, sont la même réponse ; toute autre raison reste un écart.
+NOM_INTROUVABLE = re.compile(r'(: failed to lookup address information: )'
+                             r'(?:Name or service not known|Temporary failure in name resolution)$')
+
+
+def sans_raison_du_systeme(lignes):
+    return [NOM_INTROUVABLE.sub(r'\1<nom introuvable>', x) if isinstance(x, str) else x for x in lignes]
+
 
 def reponse_source(mode):
     return {
@@ -961,6 +982,11 @@ def un_cas(banc, i, cas, base):
         # les deux côtés sous la forme du gel (C : en entier ; Rust : préfixe fixe, voir plus haut)
         res[1] = depuis_gel(vers_gel(au_nom_du_releve(res[1]), False))
         res[0] = depuis_gel(banc.gel.rust(cle_de('cas', i, sans_ensembles(cas)), lambda: vers_gel(res[0], True)))
+    if isinstance(res[1].get('messages'), list):
+        res[1]['messages'] = aide_sans_metiers_c(res[1]['messages'])
+    for r in res[:2]:
+        if isinstance(r.get('messages'), list):
+            r['messages'] = sans_raison_du_systeme(r['messages'])
     diffs = comparer(res[0], res[1])
     # cumul de ce qui a été comparé
     st = {}
