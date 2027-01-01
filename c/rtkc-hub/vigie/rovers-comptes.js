@@ -267,8 +267,8 @@
       var contenuFile = VR.videInconnu(L(lg, "Demandes indisponibles.", "Requests unavailable."), lg);
       if (file && Array.isArray(file.pending)) {
         contenuFile = caseC("rc-recevoir", L(lg, "Accepter les demandes depuis la page Rover", "Accept requests from the Rover page"), file.enabled) +
-          note(L(lg, "Le formulaire public ne donne aucun accès. Vérifiez le contact puis choisissez les bases autorisées. Les demandes sont retirées sous 30 jours.",
-            "The public form grants no access. Check the contact and choose the permitted bases. Requests are removed within 30 days.")) +
+          note(L(lg, "Activez aussi Rover dans Pages publiques. Le formulaire ne donne aucun accès. Vérifiez le contact puis choisissez les bases autorisées. Les demandes sont retirées sous 30 jours.",
+            "Also enable Rover in Public pages. The form grants no access. Check the contact and choose the permitted bases. Requests are removed within 30 days.")) +
           rangee(VR.btn(L(lg, "Enregistrer les demandes", "Save request settings"), "check", false, ' data-rc="recevoir"'));
         if (!file.pending.length) { contenuFile += note(L(lg, "Aucune demande en attente.", "No pending requests.")); }
         file.pending.forEach(function (r) {

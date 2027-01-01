@@ -1251,6 +1251,10 @@ void mh_h_c_seul_rover_requests_reject(mh_ctx *c)
 
 void mh_h_c_seul_rover_requests_submit(mh_ctx *c)
 {
+	if (!mh_publiques_rover_allumee(c->app, nullptr)) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		return;
+	}
 	char ip[64], cle[96];
 	mh_client_ip_text(c, ip);
 	snprintf(cle, sizeof cle, "rover-demande:%s", ip);

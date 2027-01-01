@@ -90,7 +90,10 @@ servies »).
 ### Recevoir une demande depuis la page Rover
 
 Dans **Comptes NTRIP → Demandes de compte**, activez la réception puis enregistrez.
-Elle est fermée au départ et indépendante de **Mon compte**. Sur la page Rover,
+Elle est fermée au départ et indépendante de **Mon compte**. L’application
+Rover doit aussi être ouverte dans **Pages publiques**. Si vous éteignez
+l’application, la réception est interrompue tant qu’elle reste fermée.
+Sur la page Rover,
 un visiteur choisit un identifiant, donne son courriel et accepte son utilisation.
 Il ne peut pas se donner de droits.
 

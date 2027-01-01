@@ -346,13 +346,17 @@ function ok(cond, quoi) {
     const listeDemandes = async () => (await api(p,'GET',demandes)).j;
     const anonyme = await contexte(390);
     const visiteur = await page(anonyme);
-    await visiteur.goto(HUB+'/rover?lang=fr');
+    eq((await visiteur.goto(HUB+'/rover?lang=fr')).status(),404,'demande : application Rover éteinte au départ');
     eq(await visiteur.locator('#rv-demande').count(),0,'demande : formulaire éteint au départ');
     eq((await api(visiteur,'POST',depot,usager)).s,404,'demande : dépôt fermé au départ');
     eq((await listeDemandes()).enabled,false,'demande : indépendante du libre-service');
     await main(p).locator('#rc-recevoir').check();
     await cliquerPuis(p,main(p).locator('[data-rc="recevoir"]'),'PUT',/^\/api\/v1\/rover-access\/requests$/);
     eq((await listeDemandes()).enabled,true,'demande : réception ouverte après confirmation');
+    const ouvrirRover = (on) => api(p,'PUT','/api/v1/public-pages/settings',{'pages_publiques.rover':on});
+    eq((await api(visiteur,'POST',depot,usager)).s,404,'demande : application Rover encore éteinte');
+    eq((await listeDemandes()).pending.length,0,'demande : aucun dossier sans la page publique');
+    eq((await ouvrirRover(true)).s,200,'demande : application Rover activée séparément');
     eq((await api(visiteur,'POST',depot,{...usager,consent:false})).s,400,'demande : accord nécessaire');
     const tailles = [['fr',390],['en',390],['en',1440],['fr',1440]];
     for (const [lang,width] of tailles) {
@@ -409,6 +413,7 @@ function ok(cond, quoi) {
     eq(sql("SELECT count(*) FROM rover_accounts WHERE username='essai.refus'"),'0','demande : aucun compte après refus');
     eq((await api(p,'PUT',demandes,{enabled:false})).s,200,'demande : fermeture de la réception');
     eq((await api(p,'POST',depot,autre)).s,404,'demande : fermeture immédiate');
+    eq((await ouvrirRover(false)).s,200,'demande : application à nouveau fermée');
 
     // Saisie non effacée par la relecture périodique (30 s) : champs tapés puis quittés, cases.
     await aller(p, 'rovers-comptes.html');
