@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Météo GNSS, fonction 2 (décision du propriétaire du 14/12/2026) : contrôle croisé des délais
+# Météo GNSS, fonction 2 : contrôle croisé des délais
 # troposphériques d'une base avec une station EPN, PROPRE AU HUB C, éteint par défaut, sans verdict.
 # Dépend de mk/meteo_tro.mk (lecture SINEX-TRO) et de mk/meteo_http.mk (client GET borné).
 EPN_PUR = src/tro_epn.c src/tro.c

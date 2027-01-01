@@ -167,7 +167,7 @@ static void nav(mh_buf *b, const char *md, size_t n)
 	}
 }
 
-/* Écarts voulus avec help.rs (décision du 17/12/2026, recette de l'interface Vigie), appliqués à la
+/* Écarts voulus avec help.rs (recette de l'interface Vigie), appliqués à la
  * page rendue : le nom du produit (MH_NOM_HUB_DEFAUT) à la place de l'ancien nom, « Retour au
  * back-office » vers l'accueil de l'interface Vigie (l'adresse « / » n'est plus l'ancienne
  * interface), et rel="noopener noreferrer" sur les liens vers un autre site. Les noms techniques

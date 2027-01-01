@@ -332,7 +332,7 @@ paths = [
     '''(^|/)scripts/test-hub-vigie-alertes-sortie\.cjs$''',
 ]
 
-# Nom d'un réglage du caster (branche codex/hub-signal-l2-um980), pris pour une clé parce qu'il suit le mot
+# Nom d'un réglage du caster, pris pour une clé parce qu'il suit le mot
 # « key ». Ce n'est pas un secret. Valeur ET fichier exigés (« AND »).
 [[allowlists]]
 description = "nom du réglage gps_l2_correction du caster"
@@ -347,7 +347,7 @@ paths = [
     '''(^|/)c/rtkc-hub/tests/vigie/caster\.json$''',
 ]
 
-# Option de l'éditeur de liens (branche codex/hub-versions-officielles) : le nom d'une fonction remplacée dans
+# Option de l'éditeur de liens : le nom d'une fonction remplacée dans
 # un essai, pris pour une clé parce qu'il suit « publication_key ». Valeur ET fichier exigés (« AND »).
 [[allowlists]]
 description = "option --wrap de l'essai des versions officielles"

@@ -726,19 +726,19 @@
    "selecteur": "main .g > section:nth-of-type(2) nav > *",
    "critere": "C1",
    "raison": "fil de la zone : la maquette montre la France choisie (Monde › Europe › France) tout en listant des rovers en Belgique, en mer et sans position ; la page s'ouvre sur « Monde », seule zone qui contient toutes les lignes de GET /api/v1/rovers, et le fil ne montre que le niveau choisi",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   },
   {
    "selecteur": "main .g > section:nth-of-type(3) > div:first-child > span:nth-child(3)",
    "critere": "C2",
    "raison": "en-tête du tableau « Rovers » : la maquette écrit « 11 sur 412 » pour 11 lignes et rien à afficher ensuite ; la page compte les sessions de GET /api/v1/rovers (« 11 sur 11 ») ; la marge automatique (margin-left:auto) de ce texte, plus court, change",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   },
   {
    "selecteur": "main .g > section:nth-of-type(4) > div:first-child > span:nth-child(3)",
    "critere": "C2",
    "raison": "en-tête du nuage « Vitesse et hauteur » : la maquette écrit « 412 rovers » pour 11 rovers ; la page compte les rovers de GET /api/v1/rovers (« 11 rovers ») ; la marge automatique de ce texte, plus court, change",
-   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+   "decision": "écart voulu (docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
   }
  ]
 }
