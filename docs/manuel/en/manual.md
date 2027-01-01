@@ -164,7 +164,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
 | `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
 | `PPP_SSR_SAT_PCV` | `1`: the live PPP of the bases also applies the phase centre variation of the satellite antennas (experimental, default `0`); surveys always apply it when the antenna table provides it |
-| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
+| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM`, `ALERT_WATCH_EMAIL`, `HUB_PUBLIC_URL` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
 | `HUB_SOURCE_URL` | address of the source code of the version being served, to change if you modify the hub (see [§ 24](#acknowledgements)); `https` only, default: the project's public repository |
@@ -697,7 +697,7 @@ Probes, coverage and per-position decision are displayed there.
   `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
   `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
-  `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
+  `.env` (`ALERT_WEBHOOK_URL`, Telegram or `ALERT_WATCH_EMAIL` with email configured); the Alerts page says whether this watch is on. For the machine
   itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
   Many bases silent at the same time (caster stopped, network down): one message sums them
   up and one says "resolved"; the details stay on the Alerts page. A base that goes silent afterwards, or is
@@ -726,13 +726,18 @@ Probes, coverage and per-position decision are displayed there.
     could not see. "I have seen" does the same as "Acknowledge", for the alerts the button announces. A case
     already seen stays on the page as long as the failure lasts, and is "to look at" again when an alert
     gets worse or opens.
-  - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
-    `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
-    `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
-    administrators, for security alerts and when the hub's background tasks stop (`hub:poller`,
-    restarted by the hub itself). The end of an alert is sent too, except by e-mail to the
-    administrators: it then shows in the tab. With none of these
-    settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
+  - **Sending alerts**. For network alerts above the information level, the hub uses
+    the configured webhook (`ALERT_WEBHOOK_URL`), Telegram (`TELEGRAM_BOT_TOKEN` and
+    `TELEGRAM_CHAT_ID`) and email (`SMTP_URL` and `SMTP_FROM`). Each active administrator with
+    an email address receives alerts and recovery notices. Base owners keep their own notifications.
+    If no channel is configured, check the Alerts page.
+    An administrator can select **Send a test email** on that page.
+    Check your inbox and spam folder. For outages of the hub or its database, also enter
+    a single address in `ALERT_WATCH_EMAIL` and test the host watch.
+    Set `HUB_PUBLIC_URL` to the HTTPS address that opens Vigie for password reset links.
+    The public API name may lead to another page. If unset, the hub tries to reconstruct
+    the address from the request.
+    An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
     Write `SMTP_URL` as `smtp://account:password@server:587?tls=required`, or

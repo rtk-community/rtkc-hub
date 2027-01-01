@@ -58,6 +58,7 @@ void mh_h_branding_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_seuils(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_escalade_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
@@ -862,6 +863,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_lire, 0, "c_seul::ppp_adoption_reglage_lire"},
 	{"PUT", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_regler, 0, "c_seul::ppp_adoption_reglage_regler"},
 	{"GET", "/api/v1/alert-deliveries", mh_h_c_seul_alertes_envois, 0, "c_seul::alertes_envois"},
+	{"POST", "/api/v1/alert-deliveries/test-email", mh_h_c_seul_alertes_essai_courriel, 0, "c_seul::alertes_essai_courriel"},
 	{"GET", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_lire, 0, "c_seul::alertes_envois_reglage_lire"},
 	{"PUT", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_regler, 0, "c_seul::alertes_envois_reglage_regler"},
 	/* Page Vigie « Alertes › Seuils et escalade » : seuils d'alerte réglés par l'environnement (lecture)

@@ -22,6 +22,8 @@
 #include "conservation_db.h"
 #include "db.h"
 #include "log.h"
+#include "notify.h"
+#include "mail.h"
 #include "outils_routes.h"
 #include "routes.h"
 #include "sql_rust.h"
@@ -55,6 +57,49 @@ static mh_db *entree(mh_ctx *c, bool admin, int64_t *id)
 		return nullptr;
 	}
 	return db;
+}
+
+/* Le destinataire ne vient jamais du navigateur. La connexion à la base est rendue
+ * avant de contacter le serveur de courriel. */
+void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c)
+{
+	int64_t id;
+	mh_db *db = entree(c, true, &id);
+	if (!db)
+		return;
+	json_t *corps = nullptr;
+	if (mh_body_value(c, &corps) != 0) {
+		mh_db_release(c->app->db, db);
+		return;
+	}
+	bool vide = json_is_object(corps) && !json_object_size(corps);
+	json_decref(corps);
+	const mh_config *cfg = &c->app->cfg;
+	if (!vide || !cfg->smtp_url || !cfg->smtp_from) {
+		mh_db_release(c->app->db, db);
+		mh_resp_json(c, 400, json_pack("{s:s}", "code", !vide ? "empty_object_expected" : "smtp_unset"));
+		return;
+	}
+	char texte[32];
+	mh_i64s(id, texte);
+	const char *v[1] = {texte};
+	PGresult *r = mh_q(db, "SELECT email FROM users WHERE id=$1 AND " MH_DEST_ADMIN, 1, v, nullptr);
+	mh_db_release(c->app->db, db);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+	} else if (!PQntuples(r)) {
+		mh_resp_json(c, 400, json_pack("{s:s}", "code", "email_unset"));
+	} else {
+		bool refus;
+		int rc = mh_mail_alerte(cfg, PQgetvalue(r, 0, 0), "Hub de RTK Community · Essai des alertes",
+					"Vous avez demandé cet essai depuis la page Alertes du hub. "
+					"Ce courriel confirme que le message vous est parvenu.", &refus);
+		if (rc == 0)
+			mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+		else
+			mh_resp_json(c, 502, json_pack("{s:s}", "code", refus ? "smtp_auth" : "smtp_failed"));
+	}
+	PQclear(r);
 }
 
 /* GET /api/v1/alert-deliveries */

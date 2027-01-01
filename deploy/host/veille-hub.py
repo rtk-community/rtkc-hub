@@ -6,7 +6,7 @@
 Le hub envoie ses alertes depuis sa base de données : base ou hub arrêtés, il ne peut plus prévenir
 personne. Ce programme tourne hors des conteneurs. Il demande GET /health au back-office sur la boucle
 locale et, après trois échecs de suite (deux à trois minutes), envoie UN message par le canal d'alerte
-déjà réglé dans .env (ALERT_WEBHOOK_URL, TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID), puis un seul
+déjà réglé dans .env (webhook, Telegram ou ALERT_WATCH_EMAIL avec le courriel configuré), puis un seul
 « résolu » au retour. Aucun canal réglé : rien n'est sondé, et Vigie › Alertes le dit.
 
   - Pendant les quinze premières minutes, même sans canal, un conteneur que Docker n'a pas
@@ -29,12 +29,16 @@ import json
 import os
 import re
 import runpy
+import smtplib
+import ssl
 import stat
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+from email.message import EmailMessage
+from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
 ECHECS = 3          # sondes ratées de suite avant de prévenir
@@ -102,6 +106,8 @@ def canaux(env):
         noms.append('webhook')
     if env.get('TELEGRAM_BOT_TOKEN') and env.get('TELEGRAM_CHAT_ID'):
         noms.append('telegram')
+    if env.get('SMTP_URL') and env.get('SMTP_FROM') and env.get('ALERT_WATCH_EMAIL'):
+        noms.append('email')
     return noms
 
 
@@ -197,6 +203,45 @@ def poster(url, corps):
         return 200 <= r.status < 300
 
 
+def courriel(env, texte):
+    """La veille doit pouvoir écrire quand la base du hub est arrêtée."""
+    url = urlsplit(env['SMTP_URL'])
+    if url.scheme not in ('smtp', 'smtps') or not url.hostname or url.path not in ('', '/') or url.fragment:
+        return False
+    options = parse_qs(url.query, keep_blank_values=True, strict_parsing=True)
+    tls = options.get('tls', ['required'])
+    if options.keys() - {'tls'} or tls not in (['none'], ['required'], ['opportunistic']):
+        return False
+    lettre = EmailMessage()
+    lettre['From'] = env['SMTP_FROM']
+    lettre['To'] = env['ALERT_WATCH_EMAIL']
+    for champ in ('From', 'To'):
+        adresse = lettre[champ]
+        if adresse.defects or len(adresse.addresses) != 1 or not adresse.addresses[0].domain:
+            return False
+    lettre['Subject'] = 'Hub de RTK Community · Veille du serveur'
+    lettre.set_content(texte)
+    local = url.hostname in ('127.0.0.1', '::1')
+    if url.scheme == 'smtps':
+        serveur = smtplib.SMTP_SSL(url.hostname, url.port or 465, timeout=DELAI_ENVOI_S,
+                                   context=ssl.create_default_context())
+    else:
+        if tls == ['none'] and not local:
+            return False
+        serveur = smtplib.SMTP(url.hostname, url.port or 25, timeout=DELAI_ENVOI_S)
+    try:
+        # En dehors de la boucle locale, exiger un transport chiffré même si le relais
+        # n'annonce pas STARTTLS. Ne pas réessayer en clair.
+        if url.scheme == 'smtp' and (not local or options.get('tls') == ['required']):
+            serveur.starttls(context=ssl.create_default_context())
+        if url.username is not None:
+            serveur.login(unquote(url.username), unquote(url.password or ''))
+        return not serveur.send_message(lettre)
+    finally:
+        # Un échec du QUIT après acceptation ne doit pas faire renvoyer le même message.
+        serveur.close()
+
+
 def envoyer(env, canal, message, resolu):
     """Même forme que les alertes du hub (c/rtkc-hub/src/notify.c) ; `resolu` None : message d'essai.
     Vrai si le canal l'a accepté."""
@@ -207,6 +252,8 @@ def envoyer(env, canal, message, resolu):
             ok = poster(env['ALERT_WEBHOOK_URL'],
                         {'text': texte, 'level': 'info' if resolu is None else 'critical', 'source': 'veille',
                          'mountpoint': None, 'resolved': resolu is not False, 'message': message})
+        elif canal == 'email':
+            ok = courriel(env, texte)
         else:
             ok = poster(f"{API_TELEGRAM}/bot{env['TELEGRAM_BOT_TOKEN']}/sendMessage",
                         {'chat_id': env['TELEGRAM_CHAT_ID'], 'text': texte})
@@ -365,7 +412,7 @@ def essai(env, noms, chemin, secours):
     """Envoie un message d'essai et garde le résultat : le tour suivant le publie pour Vigie, et un canal
     qui marche de nouveau reçoit tout de suite ce qui lui est dû."""
     if not noms:
-        print('Aucun canal réglé dans .env (ALERT_WEBHOOK_URL, ou TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID).')
+        print('Aucun canal réglé dans .env. Configurez un webhook, Telegram ou ALERT_WATCH_EMAIL avec SMTP_URL et SMTP_FROM.')
         return 1
     resultats = {c: envoyer(env, c, "message d'essai de la veille, rien n'est en panne", None) for c in noms}
     for c, ok in resultats.items():

@@ -17,7 +17,13 @@ $(B)/test-journal-reprise-san: tests/test_journal_reprise.c $(TEST_POLLER_SRC) $
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_journal_reprise.c $(TEST_POLLER_SRC) $(HUB_LIBS) -o $@
 
 .PHONY: essai-alertes-canaux essai-journal-reprise essai-alertes-silence
-check: essai-alertes-canaux essai-journal-reprise
+check: essai-alertes-canaux essai-journal-reprise essai-alertes-courriel
+.PHONY: essai-alertes-courriel vigie-alertes-courriel-check
+check: vigie-alertes-courriel-check
+vigie-alertes-courriel-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-alertes-courriel.cjs vigie $(B)/gen/vigie
+essai-alertes-courriel: $(B)/mh-backoffice-san $(B)/test-alertes-canaux-san
+	tools/base_jetable.sh env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(PYTHON) -I tools/essai_alertes_courriel.py --c $(B)/mh-backoffice-san --distribution $(B)/test-alertes-canaux-san
 essai-alertes-canaux: $(B)/test-alertes-canaux-san
 	tools/base_jetable.sh env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-alertes-canaux-san
 essai-journal-reprise: $(B)/test-journal-reprise-san

@@ -150,6 +150,37 @@ class Machine(unittest.TestCase):
         self.assertTrue(self.srv.recus[1]['resolved'])
         self.assertIn('✅', self.srv.recus[1]['text'])
 
+    def test_base_arretee_courriel_seul(self):
+        import email
+        import email.policy
+        sys.path.insert(0, str(HERE.parents[1] / 'c/rtkc-hub/banc'))
+        try:
+            from banc import FauxSmtp
+        finally:
+            sys.path.pop(0)
+        serveur = FauxSmtp()
+        self.addCleanup(serveur.arreter)
+        self.regler(self.port, canal=False)
+        with (self.d / '.env').open('a') as f:
+            f.write(f'SMTP_URL=smtp://127.0.0.1:{serveur.port}\nSMTP_FROM=Hub <hub@reseau.invalid>\n')
+        self.srv.sante = SANS_BASE
+        self.tour(4)
+        self.assertEqual(len(serveur.messages), 0, 'aucune boîte de veille déclarée')
+        with (self.d / '.env').open('a') as f:
+            f.write('ALERT_WATCH_EMAIL=veille@reseau.invalid\n')
+        self.tour(5)
+        self.assertEqual(len(serveur.messages), 1)
+        self.srv.sante = BON
+        self.tour(4)
+        self.assertEqual(len(serveur.messages), 2)
+        corps = []
+        for m in serveur.messages:
+            self.assertEqual(m['a'], ['<veille@reseau.invalid>'])
+            corps.append(email.message_from_bytes(m['data'], policy=email.policy.default).get_content())
+        self.assertIn('la base de données ne répond plus', corps[0])
+        self.assertIn('résolu', corps[1])
+        self.assertEqual(self.srv.recus, [])
+
     def test_base_arretee(self):
         self.srv.sante = SANS_BASE
         self.tour(5)

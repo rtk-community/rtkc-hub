@@ -321,7 +321,8 @@ static void tables(void)
 		 " ok boolean NOT NULL, at timestamptz NOT NULL DEFAULT now())");
 	commande("CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL,"
 		 " updated_at timestamptz NOT NULL DEFAULT now())");
-	commande("CREATE TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text)");
+	commande("CREATE TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text,"
+		 " role text NOT NULL DEFAULT 'owner', disabled bool NOT NULL DEFAULT false, kind text NOT NULL DEFAULT 'human')");
 	commande("CREATE TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint, origin text NOT NULL DEFAULT 'local',"
 		 " state text NOT NULL DEFAULT 'active', qc_enabled boolean NOT NULL DEFAULT false)");
 	commande("CREATE TABLE watch_config (id int PRIMARY KEY, notify_owner boolean)");
@@ -1476,10 +1477,30 @@ static void refusees_par_la_base(const char *url)
 	cfg.telegram_token = telegram_jeton;
 }
 
+/* Une distribution sans attendre la boucle de fond. Cet essai ne parle qu’au
+ * faux SMTP local de tools/essai_alertes_courriel.py. */
+static int courriel(const char *port)
+{
+	const char *url = getenv("MH_PUB_DB_URL");
+	int p = atoi(port);
+	assert(url && p > 0 && p <= 65535);
+	char smtp[64];
+	snprintf(smtp, sizeof smtp, "smtp://127.0.0.1:%d", p);
+	cfg.smtp_url = smtp;
+	cfg.smtp_from = "hub@reseau.invalid";
+	db = mh_db_connect_single(url);
+	assert(db);
+	int rc = tour();
+	mh_db_close_single(db);
+	return rc != 0;
+}
+
 int main(int argc, char **argv)
 {
 	signal(SIGPIPE, SIG_IGN);
 	setenv("ALERT_WEBHOOK_PRIVE", "1", 1);
+	if (argc == 3 && !strcmp(argv[1], "--courriel"))
+		return courriel(argv[2]);
 	if (argc == 6 && !strcmp(argv[1], "--programme"))
 		return autre_programme(argv[2], argv[3], atoi(argv[4]), !strcmp(argv[5], "fin"));
 	mh_log_off();

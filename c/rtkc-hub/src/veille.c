@@ -22,7 +22,7 @@ static json_t *vide(const char *etat)
 
 json_t *mh_veille_vue(const json_t *r, int64_t now)
 {
-	static const char *const CANAUX[] = {"webhook", "telegram"};
+	static const char *const CANAUX[] = {"webhook", "telegram", "email"};
 	const json_t *v = json_object_get(r, "v"), *at = json_object_get(r, "at"), *c = json_object_get(r, "canaux");
 	const json_t *ok = json_object_get(r, "envoi_ok"), *quand = json_object_get(r, "envoi_at");
 	if (!json_is_integer(v) || json_integer_value(v) != 1 || !json_is_integer(at) || !json_is_array(c))
