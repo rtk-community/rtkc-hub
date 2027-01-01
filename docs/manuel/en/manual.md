@@ -233,7 +233,7 @@ password.
 Configuration and telemetry of Decipede units by the hub are not offered yet: the **Bases › Decipede** page is not in
 the menu. A hub that already has a Decipede network token keeps this page and everything it does.
 
-### Linking a new base: pairing (11/11)
+### Linking a new base: pairing
 
 The base's creator presses **“Connect the station to the hub”** in their Station. On the hub, the
 request arrives **right away**, without reloading: a badge with the number of requests on
@@ -602,7 +602,7 @@ ephemerides only, or another SSR stream).
   in. If Ginan starts from the combined orbits, it stays at 0: the hub then refuses to mix it
   (409), its orbits would come back as an echo:
   `GINAN0` then serves rovers directly. More generally, any SSR source with weight 0 is an
-  observer (7/11). The GNSS processing page marks it “observer” and judges its offsets to the combination
+  observer. The GNSS processing page marks it “observer” and judges its offsets to the combination
   (“small offsets” under 5 cm radial, 10 cm along, cross and clock; “large offsets” otherwise);
   the **Mix** button gives it weight 1, after confirmation. Decide over several days of small
   offsets: the hub logs each source's offsets once a minute (table `ssr_source_daily`, UTC days)
@@ -907,7 +907,7 @@ without changing anything else.
 - taking over from RTKBase (`install.sh --replace-rtkbase`) with automatic return on failure;
 - with a RTKC Hub: position check, stream advice and its "Apply" button, "Apply the
   correction", updates from the hub;
-- **local outputs** for on-site rovers, like RTKBase: local NTRIP caster (v1 and v2, optional
+- **local outputs** for on-site rovers: local NTRIP caster (v1 and v2, optional
   password), TCP server, serial port (UHF radio);
 - the whole page: the six tabs, including Settings and System (machine, receiver maintenance:
   configuration, firmware, position), and the exchanges with the hub;
@@ -1038,7 +1038,7 @@ station: the interface shows one tab per receiver.
 
 **GLONASS biases (1230)**: the station never fabricates this message on its own (a wrong one
 degrades GLONASS RTK for rovers of another brand). For a receiver that aligns its observations but
-does not output 1230 (or a TCP stream that lost it, like RTKBase's 5019),
+does not output 1230 (or a TCP stream that lost it),
 `glonass_biases = "aligned"` in `[pipeline.station]` injects it along with 1005 and 1033, as long
 as the receiver does not emit one itself. The hub flags its absence in the stream findings.
 
@@ -1060,7 +1060,7 @@ nothing to `station.toml` by itself and gives it no role: you add it and choose 
 no alert and no red light, and resumes by itself as soon as it comes back.
 The old `[station] auto_receivers` setting is accepted but has no effect: there is no automatic adding any more.
 
-**USB devices** (7/11): **System › Receivers**, “USB devices”, shows everything plugged in without any other
+**USB devices**: **System › Receivers**, “USB devices”, shows everything plugged in without any other
 tool — for each stable name in `/dev/serial/by-id`: the brand or adapter (FTDI, CP210x…), the
 **physical USB port** (`1-1.3`: bus 1, port 1 then port 3 of the hub; it does not change as long as
 the cable stays in the same socket), the terminal (`ttyUSB1`, `ttyACM0`), the USB ids and the
@@ -1098,7 +1098,7 @@ Also in Settings:
   Geodnet and Centipède do not expect the same; `drop_types`, `keep_types`).
 - **Sent alerts**: to **ntfy** (free phone app; topic URL, optional token), a **webhook** (POST
   JSON `{station, event, key, level, message, at_utc}`: home automation, n8n, Zabbix…),
-  **Telegram** (chat ID and bot token) and/or **email** (6/11). For email:
+  **Telegram** (chat ID and bot token) and/or **email**. For email:
   - up to three recipients;
   - your provider's SMTP server, `smtps://…:465` or `smtp://…:587` (STARTTLS required), with an
     app password;
@@ -1216,7 +1216,7 @@ goes through by itself.
   `station.toml` and have no effect any more; `[api] user` means "reading protected". The file
   `secrets/action-code` is no longer used (it can be deleted).
 
-**Operating system** (7/11): number of pending updates (apt simulation, no privilege, package list
+**Operating system**: number of pending updates (apt simulation, no privilege, package list
 shown), **Refresh the list** (`apt-get update`) and **Update the system** (`apt-get update` then
 `upgrade --with-new-pkgs`: no package removed, local configuration files kept, no questions). An
 animated progress bar follows apt's real progress (download, then installation, with the current
@@ -1277,7 +1277,7 @@ Position offset: when the receiver sends its own fixed position (1005/1006) and 
 than 0.30 m from the declared position (which the station rewrites into the stream), an alert
 says so: receiver reprogrammed, coordinate mistyped or antenna moved.
 
-**Health published by the receiver** (6/11): when the receiver sends it on the port the station
+**Health published by the receiver**: when the receiver sends it on the port the station
 reads, the Status tab shows the antenna as the receiver sees it and the receiver temperature, and
 monitoring raises alerts.
 - Septentrio: SBF block `ReceiverStatus`. The Station's RTCM profile sends it every 10 s on the
@@ -1360,7 +1360,7 @@ The agents **advise**: nothing is done in their place. A diagnosis is raised aft
 resolved after a minute and a half without it; raises and resolutions go out through the sent
 alerts. API: `GET /api/agents`.
 
-### Detailed diagnostics: receiver, network, computer, logs (11/11)
+### Detailed diagnostics: receiver, network, computer, logs
 
 Below the agents' diagnoses, the **Diagnostics** tab holds a **detailed check-up** in four panes,
 refreshed every 30 s on the station itself. Each line gives its severity (icon and label: good,
@@ -1388,7 +1388,7 @@ line, not redone.
   recording folder, hence under the configuration folder) and a pointer to **System › Disks**;
   USB devices (over-current, enumeration errors, UAS), kernel log summary, boots and **abrupt
   shutdowns**.
-- **Logs**, as in RTKBase: the **station** log (since its start), the **service** journal
+- **Logs**: the **station** log (since its start), the **service** journal
   (`journalctl -u rtkc-station`, across restarts) and the **kernel** (relevant lines only, or
   all); level and text filters, 100 to 5,000 lines, live follow, download.
 
@@ -1405,7 +1405,7 @@ service's `SupplementaryGroups=`. API: `GET /api/diagnostics`,
 `GET /api/diagnostics/logs?source=station|service|kernel&level=&q=&n=&all=1`,
 `GET /api/diagnostics/logs.txt`, `GET /api/diagnostics/report.txt`.
 
-### Streams tab: charts and quality (6/11)
+### Streams tab: charts and quality
 
 **Receiver comparison** (10 Nov): as soon as the station has several receivers, the Streams tab
 opens with a side-by-side block — stream and output state, satellites per constellation, mean C/N0,
@@ -1429,7 +1429,7 @@ The **Streams** tab shows, chain by chain:
 
 The page is the same for every Station.
 
-### Several receivers: models, backup, completion (6/11)
+### Several receivers: models, backup, completion
 
 **Configured but unplugged receiver** (11 Nov): it no longer takes a tab or a column. The Status
 tab sums it up in one line ("1 configured receiver is not plugged in: um980 (since …)") with a link
@@ -1462,7 +1462,7 @@ is chosen by hand; nothing is assigned automatically. Each chain has its own but
 An **experimental mountpoint** reads the same receiver, to try completion without touching the usual
 casters.
 
-### Antenna and hub link from the page (6/11)
+### Antenna and hub link from the page
 
 - **Antenna** (button of each chain): IGS type and radome, serial number, ARP height, antenna
   group, L1 phase centre (north, east, up in mm, from ANTEX). Each caster chooses its
@@ -1475,7 +1475,7 @@ casters.
   stays linked: the page shows its state, its options (telemetry, receiver updates: “Hub link”
   button) and lets you unlink it.
 
-### Installing an update from the page (6/11)
+### Installing an update from the page
 
 **System › Updates › Install an update**: **off until the publishing key is written** in
 `station.toml` (`[station] update_signing_key = "ed25519:…"`, copied through a trusted channel);
@@ -1505,16 +1505,16 @@ The script:
   service unit together (they go as a pair) and changes nothing if the previous program rejects
   the current configuration; `--config` then also restores the previous `station.toml`.
 
-### Receiver web interface (6/11)
+### Receiver web interface
 
 **System › Receivers › Receiver web interface** opens (signed in) a station relay (port 8091) to the
 receiver's configuration page. Over USB, the mosaic-X5 is at 192.168.3.1; on the network, it is
 at its own address. The relay only serves the address that asked for it and closes after 30 min. What is changed in
 that page applies directly to the receiver.
 
-### Antenna position check by the station (6/11)
+### Antenna position check by the station
 
-Like Leica's Site Monitor or Trimble Pivot's rapid motion engine, without a hub. A reference is
+The station does it itself, without a hub. A reference is
 needed first: a neighbouring base received over NTRIP (**System › Receivers › Add a neighbouring
 base**: a chain without outputs), or a second receiver on another antenna of the site. Then, in
 **Settings › (receiver) › Position and antenna**, use the **Position check** button and choose the
@@ -1642,7 +1642,7 @@ to the hub" button: a "tracked by the hub" line points here.
 
 ### Several casters and presented antenna
 
-Like RTKBase, a chain can feed several casters (no limit), each with its own
+A chain can feed several casters (no limit), each with its own
 message filter and the antenna it should see:
 
 ```toml
@@ -1908,8 +1908,7 @@ base measurements, [below](#base-recording)), personal data (R10), quotas (R11).
 Details: `docs/contrat-api-rover/`.
 
 **Rover web app** (`/rover`, installable on the home screen): choice of base (recommended,
-`NEAR`, virtual base or a named base), corrections through the WebSocket gateway, and receiver link
-as in GNSS Master:
+`NEAR`, virtual base or a named base), corrections through the WebSocket gateway, and receiver link:
 
 - **USB** through an OTG cable on Android (Chrome, Edge): u-blox F9P native USB and CDC adapters
   (CH343, CH9102), Silicon Labs CP210x, WCH CH340/CH341, FTDI; Prolific PL2303 adapters are not

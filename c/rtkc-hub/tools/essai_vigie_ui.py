@@ -472,7 +472,7 @@ def groupe_rovers(base_url):
 
 
 def groupe_demo(binaire, base_url, racine):
-    """Mode démonstration (décision du propriétaire du 21/12/2026) : seul groupe où il est allumé
+    """Mode démonstration : seul groupe où il est allumé
     (MH_MODE_DEMO=1 ; les autres l'éteignent, socle.Hub). Hub neuf, sans base ni caster public :
     bandeau, objets fictifs marqués, tri des rovers, rien de fictif dans les fichiers du caster,
     « Éteindre » journalisé, disparition à la première vraie base (scripts/test-hub-vigie-demo.cjs).

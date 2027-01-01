@@ -96,8 +96,8 @@ pub async fn release_create(
             ));
         }
         // Jamais pendant un changement de clé (la version serait signée par l'ancienne), et un seul
-        // envoi de la même version à la fois : le contrôle d'existence est sous le verrou (audit du
-        // 8/11 : le second envoi écrasait le binaire du premier avant d'échouer à l'enregistrement).
+        // envoi de la même version à la fois : le contrôle d'existence est sous le verrou (le second
+        // envoi écrasait le binaire du premier avant d'échouer à l'enregistrement).
         let _rotation = ROTATION.lock().await;
         let exists = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM update_releases WHERE version = $1 AND edition = $2 AND arch = $3)",
@@ -684,7 +684,7 @@ pub async fn public_key(st: &AppState) -> Option<String> {
     .flatten();
     drop(guard);
     if let (Some(v), Ok(mut g)) = (&k, PUBLIC_KEY.write()) {
-        // Jamais par-dessus une clé posée entre-temps (audit du 8/11 : course avec rotate_key).
+        // Jamais par-dessus une clé posée entre-temps (course avec rotate_key).
         if g.is_none() {
             *g = Some(v.clone());
         }

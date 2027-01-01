@@ -100,7 +100,7 @@ typedef struct {
 
 /* Nom du hub réglé par l'administrateur (réglage « hub:name », Système › Serveur, titre affiché),
  * revérifié comme à la lecture de GET /api/v1/branding/name ; sans réglage valable : le nom par
- * défaut (MH_NOM_HUB_DEFAUT). Décision du 17/12/2026 (recette de l'interface) : les textes légaux
+ * défaut (MH_NOM_HUB_DEFAUT). Les textes légaux
  * portent ce nom, plus celui de HUB_TOTP_ISSUER. 0, ou -1 si la base refuse. */
 static int nom_hub_lu(mh_db *db, char *out, size_t n)
 {

@@ -47,7 +47,7 @@ réglé) ou à la main. Le hub C et le script lisent ce fichier avec les mêmes 
 | `facteur_sauvegardes` | 2 | une copie logique avant la montée, une copie avant la mise à jour du hub | 1 à 20 |
 | `reserve_mo` | 9000 | images Docker, journaux et marge (8,8 Go dans la note) | 0 à 1048576 |
 | `seuil_disque_pct` | 90 | seuil de l'alerte « disque » du hub | 50 à 99 |
-| `conservation_jours` | 182 | 6 mois (jamais 183, décision du 08/12/2026) ; purge à borne stricte (périmé une seconde après, jamais avant) | 1 à 182 |
+| `conservation_jours` | 182 | 6 mois (jamais 183) ; purge à borne stricte (périmé une seconde après, jamais avant) | 1 à 182 |
 | `lignes_max_empreinte` | 0 | 0 = aucune limite : toutes les tables contrôlées ligne par ligne | 0 ou un nombre de lignes |
 | `tables_prevues` | `_sqlx_migrations` | seule table qui change pendant la bascule | 32 noms au plus |
 

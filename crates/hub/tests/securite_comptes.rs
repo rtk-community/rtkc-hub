@@ -555,7 +555,7 @@ impl Banc {
     }
 }
 
-/// Session du navigateur jusqu'à « Se déconnecter » (décision du propriétaire, 12/11/2026) :
+/// Session du navigateur jusqu'à « Se déconnecter » :
 /// cookie HttpOnly, SameSite=Strict, un an, renouvelé à l'usage ; toujours valable après des
 /// semaines d'activité (au-delà des 12 h du jeton des scripts), plus après un an sans activité.
 #[tokio::test]

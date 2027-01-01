@@ -820,7 +820,7 @@ void mh_h_c_seul_rovers_export_csv(mh_ctx *c)
 		goto out;
 	}
 	/* Nouvelle sortie de données liées à une personne : derrière le réglage, éteint par défaut
-	 * (règle du propriétaire : toute nouveauté est éteinte par défaut). Absent ou illisible = éteint. */
+	 * (toute nouveauté est éteinte par défaut). Absent ou illisible = éteint. */
 	if (m != 1) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr,
 			     "export des sessions des rovers éteint : à allumer dans Système › Serveur › Conservation"

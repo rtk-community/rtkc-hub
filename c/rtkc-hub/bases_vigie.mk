@@ -70,7 +70,7 @@ $(B)/fuzz_bases_region: fuzz/fuzz_bases_region.c src/bases_region.c $(HUB_HDR) |
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< src/bases_region.c -ljansson -lm -o $@
 
-# Nom du hub affiché en tête des pages Vigie (décision du propriétaire du 15/12/2026).
+# Nom du hub affiché en tête des pages Vigie.
 $(B)/test-nom-hub-san: tests/test_nom_hub.c src/nom_hub.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_nom_hub.c src/nom_hub.c -o $@
 $(B)/test-nom-hub-vg: tests/test_nom_hub.c src/nom_hub.c $(HUB_HDR) | $(B)
@@ -79,7 +79,7 @@ $(B)/fuzz_nom_hub: fuzz/fuzz_nom_hub.c src/nom_hub.c $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< src/nom_hub.c -o $@
 
-# « Proposer au propriétaire » une mise à jour de la Station (décision D7 du 16/12/2026).
+# « Proposer au propriétaire » une mise à jour de la Station.
 $(B)/test-bases-offres-san: tests/test_bases_offres.c src/bases_offres.c src/buf.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_bases_offres.c src/bases_offres.c src/buf.c -o $@
 $(B)/test-bases-offres-vg: tests/test_bases_offres.c src/bases_offres.c src/buf.c $(HUB_HDR) | $(B)

@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Durées de conservation de la base du hub C, PROPRE AU HUB C (audit de conservation, écarts G1,
- * G2 et G10 ; décisions D1 et D3 du propriétaire du 08/12/2026).
+ * G2 et G10).
  *
  * Plafond dur : 182 jours (jamais 183), pour tout ce que purge mh_db_purge. Le réglage du
  * back-office (table `settings`, clé « conservation:jours », {"jours": N}) ne peut que le baisser :
@@ -11,12 +11,12 @@
  *   séries (RETENTION_DAYS = R) et sessions des clients : min(R, plafond)
  *   sessions des sources, alertes résolues, signalements fermés : min(4 × R, plafond)
  *   tables à identifiant : plafond
- *   alertes non résolues : max(plafond, 30) (plancher : décision du propriétaire du 10/12/2026)
+ *   alertes non résolues : max(plafond, 30) (plancher)
  *
  * R inférieur à 1 : séries refusées (0), comme avant ; les tables à identifiant sont purgées
  * quand même. R supérieur à 182 : ramené au plafond, avec un avertissement.
  *
- * Seule exception au plafond (décision du propriétaire du 16/12/2026, « Oui 120 jours minimum ») :
+ * Seule exception au plafond :
  * les positions journalières des bases (table base_position_daily, une médiane par base et par jour
  * UTC, pour mesurer leur mouvement), réglage à part « conservation:positions_bases »
  * ({"jours": N}) de 120 à 3 650 jours, 1 095 par défaut (3 ans). 120 jours : durée minimale du
@@ -25,8 +25,8 @@
  * plus ancien et le plus récent, juste ce que demande le protocole). Le détail de base_ppp reste
  * une série (RETENTION_DAYS, 30 jours par défaut).
  *
- * Durée gardée des statistiques (décision du propriétaire du 16/12/2026 : « 182 jours oui max
- * réglable ») : l'administrateur règle R lui-même dans le back-office (clé
+ * Durée gardée des statistiques :
+ * l'administrateur règle R lui-même dans le back-office (clé
  * « conservation:series_jours », {"jours": N}, N de 7 à 182). La valeur en base remplace
  * RETENTION_DAYS, qui reste le défaut ; absente ou illisible, RETENTION_DAYS s'applique. 7 jours au
  * moins : la plus courte période de plusieurs jours des statistiques (pics de chaque jour,

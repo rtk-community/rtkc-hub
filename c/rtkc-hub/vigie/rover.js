@@ -644,7 +644,7 @@
       w.includes("long_baseline") ? t("Base éloignée : précision RTK réduite.", "Distant base: reduced RTK precision.") : "";
   }
 
-  // --- Récepteur : liaison choisie comme dans GNSS Master (USB, Bluetooth classique, BLE)
+  // --- Récepteur : liaison choisie (USB, Bluetooth classique, BLE)
   function setupLinkKinds() {
     const pf = L.platform(navigator, window.isSecureContext);
     const sel = $("rv-type");
@@ -1040,7 +1040,7 @@
     S.retryTimer = setTimeout(openWs, s * 1000);
   }
 
-  // --- Tout reconnecter, tout arrêter (comme « Reconnect All » et « Shutdown » de GNSS Master)
+  // --- Tout reconnecter, tout arrêter
   async function reconnectAll() {
     const tour = ++S.wsTour;
     log(t("tout reconnecter", "reconnect all"));

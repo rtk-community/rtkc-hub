@@ -337,7 +337,7 @@ def masque(rep):
                 if k in v:
                     v[k] = 'disque' if v[k] is not None else None
     up = r.get('data', {}).get('uptime_s')
-    # Champs propres au hub C (décision du propriétaire du 16/12) : absents de l'oracle Rust.
+    # Champs propres au hub C : absents de l'oracle Rust.
     for d in st.get('disks', []) if isinstance(st, dict) else []:
         d.pop('transport', None)
     r.get('data', {}).pop('clock', None)

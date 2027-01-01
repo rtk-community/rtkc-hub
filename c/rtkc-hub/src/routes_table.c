@@ -825,7 +825,7 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/rover/ppk", mh_h_rover_ppk_create, MH_LIMIT_ROVER_PPK, "rover_ppk::create"},
 	{"POST", "/api/v1/updates/releases/upload", mh_h_updates_release_create, MH_LIMIT_RELEASE, "updates::release_create"},
 	{"POST", "/api/v1/receivers/firmwares/upload", mh_h_receivers_firmware_upload, MH_LIMIT_FIRMWARE, "receivers::firmware_upload"},
-	/* Routes propres au hub C (différence voulue, décision du 02/12/2026 : aucune fonction nouvelle
+	/* Routes propres au hub C (différence voulue, aucune fonction nouvelle
 	 * en Rust), absentes du hub Rust : à ajouter ici, à la main. */
 	{"GET", "/vendor/echarts/{*name}", mh_h_c_seul_vendor_echarts, 0, "c_seul::vendor_echarts"},
 	{"GET", "/geo/{*name}", mh_h_c_seul_geo, 0, "c_seul::geo"},
@@ -851,7 +851,7 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/security/csp-reports", mh_h_c_seul_securite_csp_rapport, 0, "c_seul::securite_csp_rapport"},
 	{"GET", "/api/v1/conservation", mh_h_c_seul_conservation_lire, 0, "c_seul::conservation_lire"},
 	{"PUT", "/api/v1/conservation", mh_h_c_seul_conservation_regler, 0, "c_seul::conservation_regler"},
-	/* Positions journalières des bases (mouvement), décision du propriétaire du 16/12/2026. */
+	/* Positions journalières des bases (mouvement). */
 	{"GET", "/api/v1/conservation/base-positions", mh_h_c_seul_conservation_positions_lire, 0, "c_seul::conservation_positions_lire"},
 	{"PUT", "/api/v1/conservation/base-positions", mh_h_c_seul_conservation_positions_regler, 0, "c_seul::conservation_positions_regler"},
 	/* Durée gardée des statistiques, réglée par l'administrateur (7 à 182 jours ; remplace
@@ -940,7 +940,7 @@ const mh_route mh_routes[] = {
 	/* src/routes_secours_caster.c : état du décideur de bascule du caster, en lecture seule. */
 	{"GET", "/api/v1/bascule/caster", mh_h_c_seul_secours_caster, 0, "c_seul::secours_caster"},
 	/* src/routes_systeme_c.c : invitations de comptes, dernière venue (sessions, arrondie au jour),
-	 * coupure mesurée de la dernière mise à jour du hub (décision du propriétaire du 16/12). */
+	 * coupure mesurée de la dernière mise à jour du hub. */
 	{"GET", "/api/v1/account-invitations", mh_h_c_seul_invitations_lire, 0, "c_seul::invitations_lire"},
 	{"POST", "/api/v1/account-invitations", mh_h_c_seul_invitations_creer, 0, "c_seul::invitations_creer"},
 	{"POST", "/api/v1/account-invitations/accept", mh_h_c_seul_invitations_accepter, 0, "c_seul::invitations_accepter"},
@@ -1102,7 +1102,7 @@ const mh_route mh_routes[] = {
 	/* Nom du hub affiché en tête des pages Vigie (src/routes_nom_hub.c, réglage « hub:name »). */
 	{"GET", "/api/v1/branding/name", mh_h_c_seul_nom_hub_lire, 0, "c_seul::nom_hub_lire"},
 	{"PUT", "/api/v1/branding/name", mh_h_c_seul_nom_hub_regler, 0, "c_seul::nom_hub_regler"},
-	/* Données des pages Rovers de Vigie (src/routes_rover_donnees.c, décision du 16/12/2026) :
+	/* Données des pages Rovers de Vigie (src/routes_rover_donnees.c) :
 	 * propriétaire des appareils, description des applications de flotte. */
 	{"GET", "/api/v1/rover/devices/details", mh_h_c_seul_rover_devices_details, 0, "c_seul::rover_devices_details"},
 	{"GET", "/api/v1/rover-apps/details", mh_h_c_seul_rover_apps_details, 0, "c_seul::rover_apps_details"},
@@ -1111,18 +1111,18 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/moderation/bans", mh_h_c_seul_moderation_bannissements, 0, "c_seul::moderation_bannissements"},
 	{"POST", "/api/v1/moderation/bans/{id}/lift", mh_h_c_seul_moderation_bannissement_lever, 0, "c_seul::moderation_bannissement_lever"},
 	/* Interrupteurs des contrôles automatiques des rovers (src/routes_rover_donnees.c, table
-	 * rover_controls, migration 0159 ; décision D7 du 16/12/2026) : tous allumés par défaut. */
+	 * rover_controls, migration 0159) : tous allumés par défaut. */
 	{"GET", "/api/v1/moderation/controls", mh_h_c_seul_moderation_controles, 0, "c_seul::moderation_controles"},
 	{"PUT", "/api/v1/moderation/controls/{code}", mh_h_c_seul_moderation_controle_regler, 0, "c_seul::moderation_controle_regler"},
 	/* Règles automatiques des bases (src/routes_bases_regles.c, tables base_rules et base_rule_actions,
-	 * migration 0164 ; décision D7 du 16/12/2026) : toutes allumées par défaut. */
+	 * migration 0164) : toutes allumées par défaut. */
 	{"GET", "/api/v1/moderation/base-rules/history", mh_h_c_seul_moderation_historique, 0, "c_seul::moderation_historique"},
 	{"PUT", "/api/v1/moderation/moved-action", mh_h_c_seul_moderation_deplacement, 0, "c_seul::moderation_deplacement"},
 	{"POST", "/api/v1/moderation/bases/{mp}/motion-seen", mh_h_c_seul_moderation_mouvement_vu, 0, "c_seul::moderation_mouvement_vu"},
 	{"GET", "/api/v1/moderation/base-rules", mh_h_c_seul_moderation_regles_bases, 0, "c_seul::moderation_regles_bases"},
 	{"PUT", "/api/v1/moderation/base-rules/{code}", mh_h_c_seul_moderation_regle_base_regler, 0, "c_seul::moderation_regle_base_regler"},
 	/* Demande de nouvelle moyenne par la Station (src/routes_demande_moyenne.c, table base_survey_requests,
-	 * migration 0162 ; décision du propriétaire du 17/12/2026) : la Station demande, l'opérateur accepte ou refuse. */
+	 * migration 0162) : la Station demande, l'opérateur accepte ou refuse. */
 	{"POST", "/api/v1/station/survey-request", mh_h_c_seul_station_demande_moyenne, 0, "c_seul::station_demande_moyenne"},
 	{"GET", "/api/v1/station/survey-request", mh_h_c_seul_station_demande_moyenne_lire, 0, "c_seul::station_demande_moyenne_lire"},
 	{"GET", "/api/v1/bases/{mp}/survey-requests", mh_h_c_seul_bases_demandes_moyenne, 0, "c_seul::bases_demandes_moyenne"},

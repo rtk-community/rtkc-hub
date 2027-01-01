@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Durée de coupure d'une mise à jour du hub, PROPRE AU HUB C (décision du propriétaire du 16/12) :
+ * Durée de coupure d'une mise à jour du hub, PROPRE AU HUB C :
  * cœur pur, sans base (route : routes_systeme_c.c).
  *
  * Mesure honnête, sans rien deviner : l'agent de la machine envoie un relevé toutes les
