@@ -14,6 +14,7 @@ verifier('alertes-courriel','alertes.html',['sans-canal','courriel','refus','ope
 },async ({main,page,etat,lg,photo})=>{
   const bouton=main.getByRole('button',{name:lg==='fr'?'Envoyer un courriel d’essai':'Send a test email'});
   const texte=await main.innerText();
+  assert.match(await main.locator('#al-veille').innerText(),lg==='fr'?/base de données/:/database/);
   if(etat==='sans-canal')assert.match(texte,/Personne ne sera prévenu|No one will be notified/);
   else assert.doesNotMatch(texte,/Personne ne sera prévenu|No one will be notified/);
   if(!['courriel','refus'].includes(etat)) {

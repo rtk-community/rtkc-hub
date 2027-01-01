@@ -23,7 +23,7 @@
       titre: "Alertes",
       intro: "Une alerte par problème ; elle se ferme seule quand la condition disparaît. Vous pouvez l’acquitter pour dire qu’elle est prise en main.",
       reglages: "Réglages des notifications", encours: "En cours", acquittees: "Acquittées", resolues: "Résolues, 7 jours",
-      veille: "Si le hub ou sa base s’arrête",
+      veille: "Si le hub ou sa base de données s’arrête",
       veilleOui: function (l) { return "la machine prévient par " + l; }, veilleNon: "personne n’est prévenu",
       veilleX: {
         active: "La machine vérifie le hub chaque minute et prévient après 2 à 3 minutes de panne. Si la machine elle-même s’arrête, seul un veilleur extérieur peut le dire.",
