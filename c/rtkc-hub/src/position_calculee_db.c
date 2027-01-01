@@ -40,22 +40,19 @@ static double reel(const PGresult *r, int l, int c)
 
 /* ------------------------------------------------------------------ alerte */
 
-static void cle_deplacement(const char *mp, char cle[160])
-{
-	snprintf(cle, 160, "watch:moved:%s", mp);
-}
-
 /* Ouvre l'alerte de déplacement, sauf si la surveillance l'a déjà ouverte ou si un changement
  * déclaré la remplace. */
 void mh_pc_signaler(mh_db *db, const char *mp, const char *message)
 {
 	char cle[160], declare[160];
-	cle_deplacement(mp, cle);
+	/* Clé écrite ici : tools/essai_interne_cas.py la lit à l'endroit qui ouvre l'alerte. */
+	snprintf(cle, sizeof cle, "watch:moved:%s", mp);
 	snprintf(declare, sizeof declare, "watch:declared:%s", mp);
 	const char *v[2] = {cle, declare};
 	PGresult *r = mh_qt(db, "SELECT 1 FROM alerts WHERE key IN ($1, $2) AND resolved_at IS NULL", 2, v, nullptr, T_TX);
 	if (mh_db_ok(r) && PQntuples(r) == 0)
-		(void)!mh_alert_raise_mp(db, cle, "warning", "station", mp, message);
+		/* Même famille que la surveillance du réseau ; « data » dit que la Station l'a ouverte. */
+		(void)!mh_alert_raise_data(db, cle, "warning", "surveillance", mp, message, "{\"origine\":\"station\"}");
 	PQclear(r);
 }
 
@@ -63,9 +60,9 @@ void mh_pc_signaler(mh_db *db, const char *mp, const char *message)
 void mh_pc_lever(mh_db *db, const char *mp)
 {
 	char cle[160];
-	cle_deplacement(mp, cle);
+	snprintf(cle, sizeof cle, "watch:moved:%s", mp);
 	const char *v[1] = {cle};
-	PGresult *r = mh_qt(db, "SELECT 1 FROM alerts WHERE key = $1 AND source = 'station' AND resolved_at IS NULL", 1, v,
+	PGresult *r = mh_qt(db, "SELECT 1 FROM alerts WHERE key = $1 AND data->>'origine' = 'station' AND resolved_at IS NULL", 1, v,
 			    nullptr, T_TX);
 	if (mh_db_ok(r) && PQntuples(r) == 1)
 		(void)!mh_alert_resolve(db, cle);
