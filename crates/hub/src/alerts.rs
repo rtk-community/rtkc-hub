@@ -74,7 +74,7 @@ pub async fn raise(
         }
         Ok(_) => {
             // Déjà ouverte à un niveau plus bas (échéance qui approche, fin d'un mode commun) :
-            // elle monte au niveau demandé et repart aux destinataires (audit du 8/11 : une alerte
+            // elle monte au niveau demandé et repart aux destinataires (une alerte
             // abaissée ou levée tôt restait sinon à son premier niveau, jamais envoyée).
             if escalate(pool, key, level, message).await {
                 tracing::warn!(

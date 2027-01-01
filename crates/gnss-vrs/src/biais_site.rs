@@ -15,7 +15,7 @@
 //! témoin (celui d'un rover) en range une partie dans son retard troposphérique, plus ou moins
 //! selon son histoire : appris sur lui, le biais serait faux un jour sur deux.
 //!
-//! Règles (décisions du propriétaire du 18/11) :
+//! Règles :
 //! - le calage se demande station par station (`--temoin-biais-site FICHIER`), jamais d'office ;
 //! - **réappris chaque jour, jamais figé** : chaque jour fermé (au moins
 //!   [`ReglagesSite::min_epoques`] époques mesurées) donne sa carte (moyenne de l'erreur par case

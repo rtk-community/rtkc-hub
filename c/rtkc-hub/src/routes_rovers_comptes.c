@@ -945,7 +945,7 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* ---- Totaux d'usage par jour (propres au hub C, décision du propriétaire du 15/12/2026) ----
+/* ---- Totaux d'usage par jour (propres au hub C) ----
  *   GET /api/v1/rover-access/usage-daily   équipe : {enabled, days, min_days, max_days, default_days,
  *                                          rows, oldest}
  *   PUT /api/v1/rover-access/usage-daily   administrateur : {enabled, days?} ; éteint par défaut

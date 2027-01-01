@@ -154,7 +154,7 @@ static void jours(void)
 	CHECK(mh_csp_jour(1796688000, j) && !strcmp(j, "2026-12-08"));
 	CHECK(!mh_csp_jour(-1, j) && j[0] == 0);
 	CHECK(!mh_csp_jour(INT64_MAX, j));
-	/* Borne stricte : 182 jours avant, au jour près (UTC), jamais 183 (décision D1 du 08/12/2026) ;
+	/* Borne stricte : 182 jours avant, au jour près (UTC), jamais 183 ;
 	 * le 8 décembre 2026 garde depuis le 9 juin. */
 	CHECK(MH_CSP_RELEVE_JOURS == 182);
 	CHECK(mh_csp_jour_limite(1796688000, j) && !strcmp(j, "2026-06-09"));

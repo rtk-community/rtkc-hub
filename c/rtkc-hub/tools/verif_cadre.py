@@ -690,8 +690,8 @@ class Essai:
 
 # ----------------------------------------------------------------------------- références figées
 
-# Sortie du Rust, étape 4 (décision du propriétaire du 16/12/2026 : « fige les résultats du Rust et
-# supprime-le ») : le côté Rust de chaque essai (relevé des échanges, état des bases, vérifications)
+# Sortie du Rust, étape 4 :
+# le côté Rust de chaque essai (relevé des échanges, état des bases, vérifications)
 # est écrit une dernière fois dans tests/reference-rust/<preuve>/ (--figer, avec le hub Rust), puis
 # relu à la place du hub Rust (--reference). Le côté C est alors comparé à la référence exactement
 # comme au hub Rust vivant, après le même passage par JSON.

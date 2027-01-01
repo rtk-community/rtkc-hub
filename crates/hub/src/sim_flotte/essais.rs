@@ -241,7 +241,7 @@ montage = "VBS"
 
 /// Arrêt de sécurité pendant un palier : la ligne du palier donne les rovers connectés au moment
 /// de l'arrêt (la capacité mesurée), pas ceux qui restent pendant la fermeture. Essai de charge
-/// du vrai caster (10/11) : « 500 rovers, 97 connectés » alors que les 500 tenaient.
+/// du vrai caster : « 500 rovers, 97 connectés » alors que les 500 tenaient.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn arret_pendant_un_palier_garde_les_connectes() {
     let c = caster(100).await;

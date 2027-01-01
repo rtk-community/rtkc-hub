@@ -164,7 +164,7 @@ static void rendu(void)
 	char *fr = page(MH_ETAT_FR, b, 6);
 	CHECK(!strncmp(fr, "<!DOCTYPE html>\n<html lang=\"fr\">", 32));
 	CHECK(strstr(fr, "<h1>État des points de montage</h1>"));
-	/* Nom du produit dans le titre (recette du 17/12 : plus de « RTK Community » servi). */
+	/* Nom du produit dans le titre (plus de « RTK Community » servi). */
 	CHECK(strstr(fr, "<title>État des points de montage — RTKC Hub</title>"));
 	CHECK(!strstr(fr, "RTK Community") && !strstr(fr, "RTK Community"));
 	CHECK(strstr(fr, "Mise à jour : 2026-12-15 12:00:00 UTC"));

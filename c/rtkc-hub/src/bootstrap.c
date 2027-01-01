@@ -1,7 +1,7 @@
 /*
  * Premier démarrage (db.rs : bootstrap) : compte « admin », banc par défaut, configuration SSR.
  * Idempotent, comme le Rust ; même SQL, mot pour mot, mêmes valeurs.
- * Écart voulu avec le Rust (audit de conservation, G3, décision D5 du 08/12/2026) : le mot de
+ * Écart voulu avec le Rust (audit de conservation, G3) : le mot de
  * passe généré n'est plus affiché sur la sortie d'erreur (qui EST le journal du conteneur) ; il
  * va dans un fichier privé (premier_mdp.h).
  */

@@ -3,7 +3,7 @@
 // entrée du menu, sous-page qui n'ouvre pas la fiche d'une session, mode ouvert par défaut dit
 // (comme Centipède), écritures réservées à l'administrateur, corps envoyés, mot de passe tiré
 // montré une seule fois, aucun mot de passe ni empreinte affiché, repli « Disponible avec le hub C »
-// sur le hub Rust (404), et aucune notion de paiement (service gratuit, décision du propriétaire).
+// sur le hub Rust (404), et aucune notion de paiement (service gratuit).
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const source = fs.readFileSync(require('./hub-statique.cjs')('index.html'), 'utf8');
 

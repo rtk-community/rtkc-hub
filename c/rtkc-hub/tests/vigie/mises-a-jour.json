@@ -189,7 +189,7 @@
    "selecteur": "main > div.g > section.p.c5 > div:nth-child(4) > button",
    "critere": "C2",
    "raison": "largeur des deux boutons du panneau Hub, qui dépend de leur texte réel : « Mettre à jour le hub » et « Mettre à jour le système » (demandes à l’agent de la machine, POST /api/v1/host/request hub-update et upgrade) au lieu de « Installer cette nuit à 03:30 » et « Notes de version » ; le hub n’a ni installation programmée du hub ni page de notes (les nouveautés sont dans le texte du panneau)",
-   "decision": "décision D6 du propriétaire, 16/12/2026 (textes et fonctions réels du hub) ; installation programmée absente du hub (D7)"
+   "decision": "écart voulu (textes et fonctions réels du hub) ; installation programmée absente du hub (D7)"
   }
  ]
 }

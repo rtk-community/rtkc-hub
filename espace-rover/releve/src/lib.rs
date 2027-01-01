@@ -1,5 +1,4 @@
-//! Relevé de terrain de **Rover de RTK Community** (module « façon SW Maps », libre ; audit et plan :
-//! `docs/rover/audit-sw-maps.md`, `docs/rover/releve.md`).
+//! Relevé de terrain de **Rover de RTK Community** (plan : `docs/rover/releve.md`).
 //!
 //! Tout le calcul est ici, en Rust, essayé sur l'ordinateur ; l'application Android n'en fait que
 //! l'affichage, par le pont JNI (`rover-android`, appel JSON [`api::call`]).

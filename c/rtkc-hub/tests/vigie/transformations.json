@@ -176,7 +176,7 @@
    "selecteur": "main span[role=\"img\"]",
    "critere": "C1",
    "raison": "les trois interrupteurs du panneau d'édition (« Garder les messages MSM7 », « Garder GLONASS », « Espacer les éphémérides ») sont maniables par un opérateur (PATCH /api/v1/transforms/{id}) : ils portent role=\"switch\", aria-checked et tabindex=\"0\" au lieu de role=\"img\" ; même balise span, mêmes classes (aucune), même style que la maquette",
-   "decision": "décision du propriétaire du 16/12/2026 (« oui pour les filtres et les interrupteurs »), quatrième amendement du protocole de comparaison (gel caa026719)"
+   "decision": "écart voulu, quatrième amendement du protocole de comparaison (gel caa026719)"
   }
  ]
 }
