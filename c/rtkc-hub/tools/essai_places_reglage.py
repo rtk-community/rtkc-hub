@@ -98,12 +98,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--c', required=True, type=Path)
     args = parser.parse_args()
-    port = re.fullmatch(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', os.environ['MH_PUB_DB_URL'])
+    port = re.fullmatch(r'postgres://postgres@127\.0\.0\.1:([23]\d{4})/postgres\?gssencmode=disable', os.environ.get('MH_PUB_DB_URL', ''))
     if not port:
         sys.exit('Passer par tools/base_jetable.sh')
     st = dict(pg_port=int(port[1]), port_ferme=p.banc.port_libre(), hub_db_password='sans-objet',
               jwt_secret=secrets.token_urlsafe(48), admin_password=secrets.token_urlsafe(18),
               mapi_password=secrets.token_urlsafe(18))
+    temporaire = Path(os.environ['MH_PUB_DB_DOSSIER']).resolve()
+    if (not re.fullmatch(r'base-jetable\.[a-zA-Z0-9]{6}', temporaire.name)
+            or Path(sql(st, 'postgres', 'SHOW data_directory')).resolve() != temporaire / 'donnees'):
+        sys.exit('La grappe ne correspond pas au dossier de l’essai')
     sql(st, 'postgres', 'CREATE ROLE hub LOGIN')
     sql(st, 'postgres', 'CREATE DATABASE essai OWNER hub')
     with tempfile.TemporaryDirectory(prefix='places-reglage.') as tmp:
