@@ -309,7 +309,8 @@ for cas in muet renvoi base page; do
 done
 
 # L'adresse sondée est celle que Docker publie : HUB_HTTP_BIND passe avant HUB_HTTP_PORT.
-for cas in 127.0.0.1:8080=127.0.0.1:8080 0.0.0.0:8088=127.0.0.1:8088 192.0.2.8:80=192.0.2.8:80; do
+for cas in 127.0.0.1:8080=127.0.0.1:8080 0.0.0.0:8088=127.0.0.1:8088 192.0.2.8:80=192.0.2.8:80 \
+    '"127.0.0.1:8081"=127.0.0.1:8081' '127.0.0.1:8082 # mon port=127.0.0.1:8082' '[::1]:8083=[::1]:8083'; do
   neuve; echo tardif > "$m/reponses"; : > "$t/sondes"
   echo "HUB_HTTP_BIND=${cas%=*}" > "$m/adresse"; echo "${cas#*=}" > "$m/sonde"; jouer --sans-question
   verifier '[ $code = 0 ] && dit "Hub installé"' "administration publiée sur ${cas%=*} : sondée sur ${cas#*=}"
