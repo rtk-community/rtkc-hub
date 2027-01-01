@@ -34,7 +34,7 @@
   // Grand réseau (GET /api/v1/rovers/browse, propre au hub C) : filtres, tri et page envoyés au hub.
   // Sous son seuil, ou sur un hub qui ne connaît pas la route, la page lit tout comme avant.
   function demandeGrand() {
-    var p = ["vue=liste", "zone=" + encodeURIComponent(st.zone.join(",")), "tri=" + st.tri, "limit=100", "offset=" + st.debut];
+    var p = ["vue=liste", "connexion=true", "zone=" + encodeURIComponent(st.zone.join(",")), "tri=" + st.tri, "limit=100", "offset=" + st.debut];
     var a0 = nombre(st.alt[0]), a1 = nombre(st.alt[1]), v0 = nombre(st.vit[0]), v1 = nombre(st.vit[1]);
     if (st.milieu) { p.push("milieu=" + encodeURIComponent(st.milieu)); }
     if (st.type) { p.push("type=" + encodeURIComponent(st.type)); }
@@ -44,21 +44,21 @@
   }
   function charger(api) {
     return lire(api, demandeGrand()).then(function (g) {
-      if (!g || g.erreur || g.grand !== true) { return chargerTout(api); }
+      if (!g || g.erreur || g.grand !== true) { return chargerTout(api, g && !g.erreur ? g.connection : null); }
       return Promise.all([lire(api, "/api/v1/rovers/kinds/rules"), lire(api, "/api/v1/me")]).then(function (r) {
         st.role = r[1] && r[1].role ? r[1].role : "";
         return { grand: g, liste: null, refuse: false, mouv: g.mouvement, regles: r[0] && !r[0].erreur ? r[0] : null };
       });
     });
   }
-  function chargerTout(api) {
+  function chargerTout(api, connexion) {
     return Promise.all([lire(api, "/api/v1/rovers"), lire(api, "/api/v1/rovers/motion"), lire(api, "/api/v1/rovers/kinds/rules"), lire(api, "/api/v1/me")])
       .then(function (r) {
         var liste = Array.isArray(r[0]) ? r[0] : null;
         var pts = (liste || []).filter(function (s) { return typeof s.lat === "number" && typeof s.lon === "number"; }).map(function (s) { return [s.lat, s.lon]; });
         st.role = r[3] && r[3].role ? r[3].role : "";
-        return VR.chargerZones(pts).then(function () {
-          return { liste: liste, refuse: VR.refuse(r[0] && r[0].erreur), mouv: r[1] && !r[1].erreur ? r[1] : null, regles: r[2] && !r[2].erreur ? r[2] : null };
+        return (pts.length ? VR.chargerZones(pts) : Promise.resolve()).then(function () {
+          return { liste: liste, connexion: connexion, refuse: VR.refuse(r[0] && r[0].erreur), mouv: r[1] && !r[1].erreur ? r[1] : null, regles: r[2] && !r[2].erreur ? r[2] : null };
         });
       });
   }
@@ -378,6 +378,52 @@
       legende: VR.typesGrand(g.types).types, mouvOn: !!(mv.enabled || mv.demo), aglOn: !!(mv.agl_enabled || mv.demo) };
   }
 
+  // L’adresse du navigateur peut être celle d’un tunnel d’administration.
+  // Seul le serveur connaît le port publié, le point de montage et ses droits.
+  function reglages(lg, c) {
+    if (!c || !Number.isInteger(c.port) || c.port < 1 || c.port > 65535 || typeof c.tls !== "boolean") { return []; }
+    var lignes = [
+      [L(lg, "Adresse", "Address"), c.host || L(lg, "Adresse locale du serveur indiquée à l’installation", "Server LAN address shown during setup")],
+      ["Port", String(c.port)],
+      [L(lg, "Protocole", "Protocol"), c.tls ? "NTRIP + TLS" : "NTRIP"]
+    ];
+    if (c.mount && typeof c.account === "boolean") {
+      lignes.push([L(lg, "Point de montage", "Mountpoint"), c.mount]);
+      lignes.push([L(lg, "Accès", "Access"), c.account ? L(lg, "Compte NTRIP requis", "NTRIP account required") : L(lg, "Aucun identifiant", "No credentials")]);
+      if (c.mount === "NEAR") { lignes.push([L(lg, "Position", "Position"), L(lg, "Activer l’envoi GGA", "Enable GGA output")]); }
+    }
+    return lignes;
+  }
+
+  function premier(lg, c) {
+    var lignes = reglages(lg, c), html = "";
+    if (lignes.length) {
+      html = '<dl>' + lignes.map(function (p) { return "<dt>" + p[0] + "</dt><dd>" + esc(p[1]) + "</dd>"; }).join("") + "</dl>";
+    }
+    if (!lignes.length || (c.mount && typeof c.account !== "boolean")) {
+      html += "<p>" + L(lg, "Réglages NTRIP indisponibles. Vérifiez la configuration du serveur.", "NTRIP settings unavailable. Check the server configuration.") + "</p>";
+    } else if (!c.mount) {
+      html += "<p>" + L(lg, "Aucun point de montage disponible. Activez NEAR ou ajoutez une base.", "No mountpoint available. Enable NEAR or add a base.") + "</p>";
+    } else {
+      if (c.host) {
+        html += VR.btn(L(lg, "Copier les réglages", "Copy settings"), null, true, ' id="rv-copier"') + ' <span role="status"></span>';
+      }
+      html += "<p>" + L(lg, "Dans le client NTRIP du rover, saisissez ces réglages puis connectez-vous. ",
+        "Enter these settings in the rover’s NTRIP client and connect. ");
+      if (c.mount === "NEAR") {
+        html += L(lg, "NEAR choisit une base proche qui émet. Vous pouvez aussi saisir le nom d’une base.", "NEAR selects a nearby transmitting base. You can also enter a base name.");
+      }
+      html += "</p>";
+      if (!c.account) {
+        html += "<p>" + L(lg, "Par défaut, toute personne qui atteint le caster peut se connecter. À la maison, le port NTRIP (2101 par défaut) reste fermé à Internet tant que vous ne l’ouvrez pas.",
+          "By default anyone who can reach the caster can connect. At home, the NTRIP port (2101 by default) stays closed to the Internet until you open it.") + "</p>";
+      }
+    }
+    html += '<a href="rovers-comptes.html">' + L(lg, "Comptes NTRIP", "NTRIP accounts") + "</a> · " +
+      L(lg, "Réserver l’accès ou gérer les identifiants", "Restrict access or manage credentials");
+    return VR.card("user", L(lg, "Connecter le premier rover", "Connect the first rover"), "", html, "c12", ' id="rv-premier"');
+  }
+
   function contenu(lg, d) {
     var D = VR.bureau(), op = st.role === "admin" || st.role === "operator";
     // Mode démonstration : les rangées fictives sont calculées par le hub même quand ces réglages sont coupés.
@@ -479,7 +525,7 @@
     var plus = VR.zoneSelect(st.sous, lg) + (montres.length ? VR.champ("rv-fiche", L(lg, "Ouvrir la fiche d’un rover (détails, trace, coupure)", "Open a rover’s card (details, track, cut)"),
       VR.choix("rv-fiche", [L(lg, "Choisir un rover…", "Choose a rover…")].concat(montres.map(function (r) { return nomRover(r, lg) + " · " + esc(VR.libelle(r.kind, r.label, lg)); })))) : "");
     var cp = plus ? VR.card("sliders", L(lg, "Aller plus loin", "Go further"), "", '<div class="fg">' + plus + "</div>", "c12") : "";
-    return head + VR.recent(st) + '<div class="g">' + b + f + t + sc + rules + "</div>" + VR.ajouts(cp + fiche(lg, D));
+    return head + VR.recent(st) + '<div class="g">' + b + (d.liste && !d.liste.length ? premier(lg, d.connexion) : "") + f + t + sc + rules + "</div>" + VR.ajouts(cp + fiche(lg, D));
   }
 
   // ---- actions
@@ -537,6 +583,19 @@
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
+    var copier = main.querySelector("#rv-copier");
+    if (copier) {
+      copier.addEventListener("click", function () {
+        var retour = main.querySelector("#rv-premier [role=status]");
+        var texte = reglages(lg, d.connexion).map(function (p) { return p.join(" : "); }).join("\n");
+        retour.textContent = "";
+        Promise.resolve().then(function () { return navigator.clipboard.writeText(texte); }).then(function () {
+          retour.textContent = L(lg, "Réglages copiés", "Settings copied");
+        }, function () {
+          retour.textContent = L(lg, "Copiez les réglages manuellement.", "Copy the settings manually.");
+        });
+      });
+    }
     var selection = selId();
     if (selection !== st.sel) { st.aMontrer = selection; }
     st.sel = selection;

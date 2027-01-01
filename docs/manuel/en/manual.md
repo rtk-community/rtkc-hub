@@ -500,6 +500,15 @@ ITRF2020 and ETRF2000.
 <a id="rovers"></a>
 ## 7. Rovers, sessions and moderation
 
+### Connect the first rover
+
+1. In **Rovers → Connected**, choose **Copy settings** while the list is empty. Enter the caster address and port (2101 by default) in your rover’s NTRIP client. If the address is missing, check the installation summary. Enable TLS when indicated.
+2. Choose **NEAR** and enable **GGA** position reporting to select a nearby base. For a specific base, use its mountpoint name. At least one base must be transmitting.
+3. Leave both credentials blank by default. Anyone who can reach the caster can then connect. At home, port 2101 stays closed to the Internet until you open it. To restrict access or create a required account, go to **Rovers → NTRIP accounts**.
+4. Connect and check that the rover appears under **Connected** and receives corrections.
+
+### Monitor sessions
+
 - **Sessions**: current connections and history (clients, sources, internal subscriptions).
 - **Rovers**: each client session is assessed from its GGA: usage class (static, on foot,
   agricultural machine, vehicle, drone, fixed position), software, fix quality, TTFF, base served and

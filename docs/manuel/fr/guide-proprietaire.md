@@ -69,6 +69,15 @@ Une note qui chute d'un coup, ou beaucoup moins de satellites que d'habitude : a
 
 Un **rover** est l'appareil qui se déplace (canne de levé, tracteur, véhicule). Il se connecte au caster, reçoit une base, et envoie sa position dans une phrase appelée **GGA**.
 
+### Connecter le premier rover
+
+1. Dans **Rovers → Connectés**, quand la liste est vide, choisissez **Copier les réglages**. Dans le client NTRIP du rover, reportez l'adresse du caster et son port (2101 par défaut). Si l'adresse manque, consultez le bilan d'installation. Activez TLS si la fiche l'indique.
+2. Choisissez **NEAR** et activez l'envoi de votre position **GGA** pour recevoir une base proche. Pour utiliser une base précise, entrez son nom de point de montage. Au moins une base doit émettre.
+3. D'origine, laissez le nom d'utilisateur et le mot de passe vides. Toute personne pouvant joindre le caster peut alors se connecter. À la maison, le port 2101 reste fermé à Internet tant que vous ne l'ouvrez pas. Pour restreindre l'accès ou créer un compte si nécessaire, allez dans **Rovers → Comptes NTRIP**.
+4. Connectez le rover puis vérifiez qu'il apparaît dans **Connectés** et reçoit des corrections.
+
+### Suivre les sessions
+
 Page **Sessions** :
 
 - **En cours** ou **Historique** ;
