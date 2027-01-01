@@ -286,6 +286,23 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       const q = await ctx.newPage();
       let lu = await lire(q, 'fr');
       const maintenant = Date.now();
+      const plan = q.locator('[data-couverture]');
+      eq(await plan.count(),1,'plan : rayon réglable sans script');
+      eq(await plan.locator('input:checked').getAttribute('id'),'distance-0','plan : cercles éteints au départ');
+      eq(await plan.locator('ellipse').count(),1,'plan : cercle seulement pour la base active avec accord et position');
+      const cercle = plan.locator('ellipse');
+      ok(!await cercle.isVisible(),'plan : pas de cercle avant le choix');
+      let diametre = 0;
+      for (const km of [10,20,30,50]) {
+        await plan.locator('label[for="distance-'+km+'"]').click();
+        const d = await cercle.evaluate(el=>el.getBoundingClientRect().width);
+        ok(d > 0 && (!diametre || Math.abs(d/diametre-km/10)<0.02),'plan : diamètre proportionnel pour '+km+' km');
+        if (km===10) diametre=d;
+      }
+      eq(await plan.locator('input:checked').count(),1,'plan : un seul rayon à la fois');
+      await plan.locator('label[for="distance-0"]').click();
+      ok(!await cercle.isVisible(),'plan : retour sans cercle');
+
       const enLigne = (b) => (b.last_seen_at && maintenant - Date.parse(b.last_seen_at) < 120000 ? 'en ligne' : 'hors ligne');
       eq(lu.lignes.map((l) => [l[0], l[l.length - 1]]), montrees.map((b) => [b.mountpoint, enLigne(b)]), 'tableau : les stations avec accord, leur état (GET /api/v1/bases)');
       eq(lu.meta, `${bases.length} dans le réseau, dont ${montrees.length} affichées ici`, 'en-tête du tableau : stations comptées et montrées');
@@ -304,7 +321,29 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq(gj.features.map((f) => [f.properties.name, f.properties.online]).sort(), [['PUBA', true], ['PUBB', false]], 'GeoJSON : les stations montrées qui ont une position');
       ok(gj.features.every((f) => { const l = lu.lignes.find((x) => x[0] === f.properties.name); return Math.abs(f.geometry.coordinates[1] - Number(l[1])) < 0.006; }),
         'GeoJSON : mêmes positions arrondies que le tableau');
+      // Réutiliser les deux pages déjà ouvertes pour rester dans le quota de visites par minute.
+      const verifierPlan = async (lang) => {
+        for (const width of [390,1440]) {
+          await q.setViewportSize({width,height:width===390?844:960});
+          await q.emulateMedia({colorScheme:width===390?'dark':'light'});
+          await plan.locator('label[for="distance-30"]').click();
+          await q.evaluate(()=>document.fonts.ready);
+          ok(await plan.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth),
+            'plan : sans débordement à '+width+' px');
+          ok((await plan.innerText()).includes(lang==='fr'?'Aucune précision garantie':'No accuracy guarantee'),
+            'plan : portée indicative en '+lang);
+          ok(await plan.locator('label').evaluateAll(l=>l.length===5&&l.every(x=>x.getBoundingClientRect().height>=44)),
+            'plan : cibles tactiles de 44 px');
+          ok(await q.locator('main .tbl').evaluate(el=>el.scrollWidth<=el.clientWidth+1),
+            'plan : tableau lisible en entier à '+width+' px');
+          if (process.env.CAPTURES_COUVERTURE) {
+            await q.screenshot({path:require('node:path').join(process.env.CAPTURES_COUVERTURE,lang+'-'+width+'.png'),fullPage:true});
+          }
+        }
+      };
+      await verifierPlan('fr');
       lu = await lire(q, 'en');
+      await verifierPlan('en');
       ok(lu.meta === `${bases.length} in the network, ${montrees.length} shown here` && lu.intro.includes('(about 1,000 m)') && lu.lignes[1][3] === 'offline',
         'anglais : textes et séparateur des milliers anglais');
       // Arrondi de 5 km : une décimale, effet immédiat.
@@ -316,6 +355,8 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       r = await api(p, 'PUT', '/api/v1/public-status/consent', { mountpoint: 'PUBA', enabled: false });
       lu = await lire(q, 'fr');
       const gj2 = await (await brut.request.get(HUB + '/couverture.geojson')).json();
+      eq(await plan.locator('ellipse').count(),0,'plan : plus de cercle après retrait de l’accord');
+      ok(!(await q.content()).includes('PUBA'),'plan : aucune donnée de la base retirée dans la page');
       ok(r.s === 200 && !lu.lignes.some((l) => l[0] === 'PUBA') && !gj2.features.some((f) => f.properties.name === 'PUBA') && lu.meta === '4 dans le réseau, dont 2 affichées ici',
         'accord retiré : la station disparaît aussitôt de la page et du GeoJSON');
       // Le propriétaire le redonne.
@@ -325,6 +366,7 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq((await api(pp, 'PUT', '/api/v1/public-status/consent', { mountpoint: 'PUBA', enabled: true })).s, 200, 'accord redonné par le propriétaire');
       lu = await lire(q, 'fr');
       ok(lu.lignes.some((l) => l[0] === 'PUBA'), 'accord redonné : la station revient');
+      eq(await plan.locator('ellipse').count(),1,'plan : retour avec accord');
       await pr.close();
       // Téléphone : rien ne déborde.
       await ctx.close();
