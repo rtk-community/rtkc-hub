@@ -156,6 +156,9 @@ const fr = (v, d) => {
       eq(await main().locator('[data-heures-resumees]').count(), 0, langue + ' : pas de résumé sur les heures récentes');
       const semaine = (await api('GET', '/api/v1/bases/SIG1/sky?hours=168')).j;
       eq(semaine.series.filter((x) => x.summarized).reduce((n, x) => n + x.slips, 0), 60, 'les pertes de l’heure résumée');
+      const ancien = semaine.series.filter((x) => x.summarized);
+      ok(ancien.length > 190 && ancien.some((x) => x.cnr_avg === 36) && ancien.some((x) => x.cnr_avg === 41),
+        'le creux et le niveau habituel restent visibles dans les jours résumés');
       await p.selectOption('#sg-h', '168');
       const indication = main().locator('[data-heures-resumees]');
       await indication.first().waitFor({ timeout: 15000 });
@@ -166,6 +169,20 @@ const fr = (v, d) => {
         await p.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 950 });
         await p.evaluate(() => document.fonts.ready);
         ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'graphiques sans débordement');
+        ok(await indication.evaluateAll((els) => els.every((el) => {
+          const axe = el.previousElementSibling;
+          const labels = [...axe.children].filter((s) => s.clientHeight);
+          const rectangles = labels.map((x) => x.getBoundingClientRect());
+          return rectangles.length >= 3 && rectangles.every((r, i) =>
+            r.height <= 21 && (!i || r.left > rectangles[i - 1].right));
+        })), 'les dates des jours résumés restent lisibles sur une ligne');
+        if (largeur === 390) {
+          ok(await main().locator('.signal-liste a.signal-base').evaluateAll((liens) => liens.every((a) => {
+            const range = document.createRange();
+            range.selectNodeContents(a);
+            return range.getClientRects().length === 1;
+          })), 'les identifiants courts se lisent horizontalement');
+        }
       }
     }
     await heuresResumees('fr');

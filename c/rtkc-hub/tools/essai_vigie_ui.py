@@ -607,14 +607,18 @@ def groupe_signal(base_url):
         st, _ = requete(h.port, 'PUT', '/api/v1/collectes/rtcm', {'enabled': True}, jeton=jeton)
         verifier(st == 200, f'collecte « rtcm » allumée par l\'API ({st})')
         socle.psql(base_url, base, SIGNAL_ESSAI)
-        # Une heure ancienne résumée. La consultation sur 24 heures ne doit rien en montrer.
+        # Série ancienne avec une heure de pertes. La vue sur 24 heures reste inchangée.
         socle.psql(base_url, base, """
             INSERT INTO stream_sky (mountpoint, at, window_s, sats, suite)
             SELECT 'SIG1', max(instant), 3600, '[]',
                    jsonb_build_object('resume_horaire_hub', jsonb_agg(jsonb_build_object(
-                     'at', instant, 'n_sats', 12, 'cnr_avg', 41, 'slips', 1, 'window_s', 60) ORDER BY instant))
-            FROM generate_series(date_trunc('hour',now()) - interval '72 hours',
-                 date_trunc('hour',now()) - interval '71 hours 1 min', interval '1 minute') instant
+                     'at', instant, 'n_sats', 12 + h % 5,
+                     'cnr_avg', CASE WHEN h BETWEEN 68 AND 75 THEN 36 ELSE 41 END,
+                     'slips', CASE WHEN h = 72 THEN 1 ELSE 0 END, 'window_s', 60) ORDER BY instant))
+            FROM generate_series(49, 143) AS heures(h)
+            CROSS JOIN LATERAL generate_series(date_trunc('hour', now()) - h * interval '1 hour',
+                 date_trunc('hour', now()) - h * interval '1 hour' + interval '59 minutes', interval '1 minute') instant
+            GROUP BY h
         """)
         socle.psql(base_url, base, """
             INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts,
