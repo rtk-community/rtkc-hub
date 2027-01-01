@@ -1,20 +1,25 @@
-# R5. Corrections : NTRIP bien utilisé, et passerelle WebSocket
+# R5. Corrections NTRIP et passerelle WebSocket
 
 **Objet.** Les corrections restent du NTRIP standard. Ce document dit comment un rover l'utilise au
 mieux sur ce réseau, et ajoute une passerelle pour les environnements qui n'ont pas de socket TCP
 (navigateurs).
 
-## NTRIP (port 2101 ; 443 en TLS)
+## NTRIP
 
 | Point | Règle |
 | --- | --- |
 | Version | NTRIP v2 conseillé (`Ntrip-Version: Ntrip/2.0`) ; v1 accepté |
 | Point de montage | `NEAR` (base la plus proche, suit le rover), `VBS` (base virtuelle), ou une base nommée |
-| GGA | **obligatoire** pour `NEAR` et `VBS` : à la connexion puis toutes les 10 s (au plus 1 par seconde ; R11) ; position mesurée seulement, jamais une position saisie ou figée |
-| Hauteur de la GGA | hauteur ellipsoïdale reconstituable (altitude + séparation du géoïde) |
+| GGA | Obligatoire pour `NEAR` et `VBS`. Envoyer la position mesurée et récente à la connexion puis environ toutes les 10 s, au plus une fois par seconde (R11). |
+| Champs de position | Respecter l’ordre et la somme de contrôle NMEA. Laisser vides les champs facultatifs que le récepteur ne fournit pas. Renseigner l’âge différentiel et le numéro de référence lorsqu’ils sont observés. |
+| Hauteur de la GGA | Transmettre l’altitude MSL et la séparation du géoïde en mètres dans leurs champs respectifs. La hauteur ellipsoïdale se reconstitue par addition quand les deux valeurs sont connues. Une séparation inconnue reste vide. |
 | User-Agent | `NTRIP <application>/<version>` : sert au classement des sessions (logiciel de drone, agricole…) et au diagnostic |
 | Identifiants | anonyme, ou ceux de l'appareil (R2) |
 | Bascule de base | sous `NEAR`, le caster peut changer de base (hystérésis 500 m) : le rover voit une nouvelle 1005/1006 ; c'est normal et annoncé par événement (R7) |
+
+Le choix du caster et de son port est indépendant de l’adresse HTTPS de l’API du Hub. Les compteurs
+d’émission vus sur l’appareil décrivent son client NTRIP. Consultez [R6](R06-session.md) pour vérifier
+ce que le Hub a effectivement reçu sur une session rattachée.
 
 ## Passerelle WebSocket
 
@@ -43,8 +48,9 @@ Pour les applications web (PWA) et les environnements sans TCP brut :
 
 ## Côté hub
 
-NTRIP en service (2101 ; TLS sur 443 prévu). **Passerelle WebSocket implémentée le 2/11**
-(`crates/hub/src/api/rover_ws.rs`) : tickets à usage unique de 30 s (10 000 en attente au plus),
+Le service NTRIP utilise le port 2101. Le frontal peut servir NTRIP sur TLS sur 443 après
+configuration. La passerelle WebSocket (`c/rtkc-hub/src/routes_rover_ws.c`) utilise des tickets à
+usage unique de 30 s (10 000 en attente au plus),
 200 sessions simultanées au plus, messages de 4 Kio au plus. Pour `NEAR` et `VBS`, la passerelle
 attend la première GGA du rover (10 s) avant de se relier au caster, puis relaie au plus une GGA par
 seconde. Une trame RTCM 3 entière (CRC vérifié) par message binaire. Codes de fermeture : `1008`
