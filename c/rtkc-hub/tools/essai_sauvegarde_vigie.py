@@ -9,6 +9,7 @@ La Station conserve son jeton et son AC. L'administrateur ne transfère que le f
   tools/base_jetable.sh python3 -I tools/essai_sauvegarde_vigie.py --c build/mh-backoffice-san
 """
 import argparse
+from datetime import datetime
 import gzip
 import hashlib
 import http.client
@@ -248,11 +249,27 @@ def donnees(sql):
     return {k: (v[0], sorted(v[1:])) for k, v in tables.items()}, sequences
 
 
-def comparer(pg, copie, detail):
+def comparer(pg, copie, detail, instance, debut, fin):
+    # deploy/restore.sh recrée l’identité pour que les Stations repartent du bon curseur.
+    # Vérifier les deux seules valeurs qui doivent changer, avant de comparer le reste.
+    def identite(donnees):
+        lignes = [l for l in donnees.split(b'\n') if l.startswith(b'COPY public.hub_instance ')]
+        exiger(len(lignes) == 1 and lignes[0] == b'COPY public.hub_instance (id, instance_id, created_at) FROM stdin;',
+               'Schéma de l’identité différent')
+        corps = donnees.split(lignes[0] + b'\n', 1)[1].split(b'\n\\.\n', 1)[0].decode()
+        cle, valeur, date = corps.split('\t')
+        exiger(cle == 't' and '\n' not in date, 'Une seule identité par hub')
+        return valeur, datetime.fromisoformat(date)
+
     exiger(grappe_jetable() == pg, 'Changement de grappe')
     apres = subprocess.run(['pg_dump', '-h', '127.0.0.1', '-p', str(pg), '-U', 'hub', '-d', 'hub',
                             '--no-owner', '--data-only'], capture_output=True, check=True, timeout=60).stdout
-    avant, series = donnees(gzip.decompress(copie))
+    source = gzip.decompress(copie)
+    origine, creation = identite(source)
+    nouvelle, renouvellement = identite(apres)
+    exiger(origine == instance and nouvelle != origine, 'Renouvellement de l’identité')
+    exiger(creation < debut <= renouvellement <= fin, 'Date de renouvellement hors de la restauration')
+    avant, series = donnees(source)
     tables, compteurs = donnees(apres)
     for nom in (b'public.stream_qc', b'public.stream_sky'):
         if detail:
@@ -262,9 +279,14 @@ def comparer(pg, copie, detail):
             del tables[nom]
     exiger(set(avant) == set(tables), 'Liste des tables différente après restauration')
     for nom in avant:
+        if nom == b'public.hub_instance':
+            exiger(avant[nom][0] == tables[nom][0] and len(avant[nom][1]) == len(tables[nom][1]) == 1,
+                   'Schéma ou nombre d’identités modifié')
+            continue
         exiger(avant[nom] == tables[nom], f'Données différentes pour {nom.decode()}')
     exiger(series == compteurs, 'Séquences différentes après restauration')
     print(f'{len(avant)} tables, {len(series)} séquences, mesures détaillées {"incluses" if detail else "exclues"}')
+    return nouvelle
 
 
 def essai(binaire, dossiers, pg, detail):
@@ -478,9 +500,11 @@ def essai(binaire, dossiers, pg, detail):
         restauration = c.demande(admin, 'restore', source=apercu, confirm=True)
     journal(b, 'refus', confidentiel)
     print('6. Restauration par l’hôte et redémarrage avec la configuration restaurée')
+    debut = datetime.fromisoformat(psql(pg, 'SELECT clock_timestamp()'))
     hote.passage(b)
+    fin = datetime.fromisoformat(psql(pg, 'SELECT clock_timestamp()'))
     journal(b, 'neuf', confidentiel)
-    comparer(pg, copie, detail)
+    instance = comparer(pg, copie, detail, meta['hub_instance_id'], debut, fin)
     exiger(any((b / 'backups').glob('hub-avant-restauration-*.sql.gz')), 'Copie de retour absente')
     exiger(psql(pg, "SELECT identifier = chr(27) || chr(127) FROM bases WHERE mountpoint='SAUV1'", 'hub')
            == 't', 'Les caractères ESC et DEL doivent traverser la sauvegarde')
@@ -513,6 +537,7 @@ def essai(binaire, dossiers, pg, detail):
         exiger(retour['update_signing_key'] == meta['update_signing_key'], 'Clé de publication différente')
         exiger(retour['hub_instance_id'] and retour['hub_instance_id'] != meta['hub_instance_id'],
                'Identifiant d’instance inchangé')
+        exiger(retour['hub_instance_id'] == instance, 'Identité différente de celle de la base restaurée')
         c.appel('GET', EVENEMENTS, 'st1.' + 'x' * 12 + '.' + 'y' * 32, codes=(401,), ac=ac)
     journal(b, 'retour', confidentiel)
     print('Sauvegarde et restauration par Vigie réussies, Station reconnue.')
