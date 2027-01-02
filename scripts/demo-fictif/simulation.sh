@@ -14,16 +14,22 @@ banc() {
     done
 }
 rover() {
-    local nom=FICTIF-R$1 resultat
+    local nom=$2 resultat
     export GNSS_SIM_UA="NTRIP FICTIF-ROVER-$1"
     while true; do
-        if resultat=$(gnss-sim rover 127.0.0.1 2101 "$nom" 43.951 4.812 6 "$2") &&
+        if resultat=$(gnss-sim rover 127.0.0.1 2101 "$nom" "$3" 4.812 6 "$4") &&
             [[ $resultat =~ :\ ([0-9]+)\ octets ]]; then
             echo "${BASH_REMATCH[1]}" > "rover$1.tmp"
             mv "rover$1.tmp" "rover$1"
         else
             sleep 2
         fi
+    done
+}
+continue_normale() {
+    while true; do
+        gnss-sim source 127.0.0.1 2101 "$1" "$(<"$1")" "$2" 4.81 87.3 || :
+        sleep 2
     done
 }
 source() {
@@ -35,14 +41,30 @@ source() {
 banc 1 -0.01,0,0 &
 banc 2 0,0.01,0 &
 banc 3 0.01,-0.01,0 &
-rover 1 statique &
-rover 2 pieton &
-rover 3 agricole &
 # Coupure de 25 secondes, dérive par pas d'environ 11 cm et saut de 11 m.
 (while true; do source A 45 43.96; sleep 25; done) &
 (while true; do
     for pas in 0 1 2 3 4 5; do source B 15 "43.97000$pas"; done
 done) &
 (while true; do source C 40 43.98; source C 25 43.9801; done) &
+montages=()
+latitudes=()
+while read -r nom latitude; do
+    montages+=("$nom")
+    latitudes+=("$latitude")
+    if (( ${#montages[@]} > 6 )); then
+        continue_normale "$nom" "$latitude" &
+    fi
+done < sources
+
+# Tour à tour sur chaque base, y compris celles des pannes. Décaler les
+# lectures pour ne pas connecter tous les rovers à la même milliseconde.
+profils=(statique pieton agricole)
+nombre=$(<nombre-rovers)
+for ((i=0; i<nombre; i++)); do
+    j=$((i % ${#montages[@]}))
+    rover "$((i+1))" "${montages[j]}" "${latitudes[j]}" "${profils[i%3]}" &
+    sleep 0.02
+done
 wait -n
 exit 1

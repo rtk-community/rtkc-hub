@@ -25,7 +25,11 @@ def etat():
     connexion = HTTPConnection("127.0.0.1", PORT, timeout=3)
     try:
         connexion.request("GET", "/etat")
-        return json.load(connexion.getresponse())
+        reponse = json.load(connexion.getresponse())
+        exiger(set(reponse) == {"bases", "rovers", "actualisation", "releve"}, "État local inattendu")
+        exiger((reponse["bases"], reponse["rovers"], reponse["actualisation"]) == (6, 3, False),
+               "Retour à six bases et trois rovers")
+        return reponse["releve"]
     finally:
         connexion.close()
 
@@ -88,10 +92,16 @@ def mesures():
 
 
 def main():
+    if sys.argv[1:] and (sys.argv[1] != "--reglages" or len(sys.argv) > 3):
+        sys.exit("Usage : essai.py [--reglages [dossier-des-captures]]")
+    tailles = len(sys.argv) > 1
     desactive = commande("rtkc-fictif-eteint")[:-2]
     exiger(not lire(*desactive, "config", "--services"), "Profil actif sans demande")
     print("Aucun service hors profil demo")
-    app = subprocess.Popen([sys.executable, "-B", str(ICI / "lancer.py")], stdout=subprocess.PIPE, text=True)
+    lancement = [sys.executable, "-B", str(ICI / "lancer.py")]
+    if tailles:
+        lancement.extend(["--bases", "6", "--rovers", "0"])
+    app = subprocess.Popen(lancement, stdout=subprocess.PIPE, text=True)
     sonde = None
     try:
         debut = app.stdout.readline().strip()
@@ -104,6 +114,11 @@ def main():
                 break
             time.sleep(1)
         isolation(cmd, projet)
+        if tailles:
+            subprocess.run(["node", str(ICI / "ecrans.cjs"), "--reglages", *sys.argv[2:]],
+                           check=True, timeout=360)
+            isolation(cmd, projet)
+            etat()
         with (ICI / "verifier_flux.py").open("rb") as code:
             sonde = subprocess.Popen([*cmd, "exec", "-T", "pilote", "python", "-u", "-I", "-"], stdin=code)
         mesures()

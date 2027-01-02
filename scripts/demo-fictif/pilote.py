@@ -12,6 +12,11 @@ from pathlib import Path
 DOSSIER = Path("/fictif")
 BANC = ["FICTIF-R1", "FICTIF-R2", "FICTIF-R3"]
 BASES = BANC + ["FICTIF-A", "FICTIF-B", "FICTIF-C"]
+NOMBRE = int(os.getenv("DEMO_BASES", "6"))
+ROVERS = int(os.getenv("DEMO_ROVERS", "3"))
+if not (6 <= NOMBRE <= 50 and 0 <= ROVERS <= 200):
+    raise ValueError("Taille de démonstration hors limites")
+BASES += [f"FICTIF-{i:02d}" for i in range(7, NOMBRE + 1)]
 
 
 def preparer():
@@ -69,11 +74,15 @@ def peupler(admin):
             time.sleep(1)
     else:
         raise RuntimeError("Démarrage du Hub fictif trop long")
-    for mp, latitude in zip(BASES, [43.95] * 3 + [43.96, 43.97, 43.98], strict=True):
+    latitudes = [43.95] * 3 + [43.96, 43.97, 43.98] + [44 + i / 100 for i in range(NOMBRE - 6)]
+    for mp, latitude in zip(BASES, latitudes, strict=True):
         base = api("bases", jeton, {"mountpoint": mp, "lat": latitude, "lon": 4.81})
         Path(mp).write_text(base["source_credentials"]["password"])
     api("benches", jeton, {"name": "FICTIF", "description": "Trois récepteurs fictifs, une antenne",
                            "mountpoints": BANC})
+    # La simulation lit ces deux fichiers seulement après le signal de disponibilité.
+    Path("sources").write_text("".join(f"{mp} {lat:.2f}\n" for mp, lat in zip(BASES, latitudes, strict=True)))
+    Path("nombre-rovers").write_text(str(ROVERS))
     Path("banc").touch()
     return jeton
 
@@ -113,7 +122,7 @@ def releve(jeton, precedents, derniers):
     ages = {mp: int(instant - derniers[mp]) if mp in derniers else None for mp in BASES}
     # Un rover ne compte que si sa dernière lecture terminée a reçu des octets.
     rovers = []
-    for i in range(1, 4):
+    for i in range(1, ROVERS + 1):
         fichier = Path(f"rover{i}")
         if fichier.exists() and 0 <= time.time() - fichier.stat().st_mtime < 10:
             rovers.append(int(fichier.read_text()))

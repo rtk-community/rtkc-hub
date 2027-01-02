@@ -3,6 +3,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <meta name="session" content="{{session}}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Caster fictif · RTKC Hub</title>
   <link rel="icon" href="data:,">
@@ -20,16 +21,37 @@
   <a id="accueil" href="#caster" aria-current="page">Vue d’ensemble</a>
   <a id="comparaison" href="#banc">Banc fictif</a>
 </div>
+<form id="reglages" method="post" action="/reglages" autocomplete="off">
+  <div class="champ">
+    <label for="bases-fictives">Bases fictives</label>
+    <input id="bases-fictives" type="number" min="6" max="50" step="1" inputmode="numeric" required
+           aria-describedby="limites-bases" disabled>
+    <small id="limites-bases">6 à 50</small>
+  </div>
+  <div class="champ">
+    <label for="rovers-fictifs">Rovers fictifs</label>
+    <input id="rovers-fictifs" type="number" min="0" max="200" step="1" inputmode="numeric" required
+           aria-describedby="limites-rovers" disabled>
+    <small id="limites-rovers">0 à 200</small>
+  </div>
+  <button type="submit" disabled>Appliquer</button>
+  <p>Un changement redémarre le réseau fictif. Les trois bases du banc et les trois bases des pannes restent présentes.</p>
+</form>
 <p role="status" id="alerte">Démarrage du réseau fictif…</p>
+<p role="alert" id="erreur" hidden></p>
 <div id="caster">
   <div class="cards">
-    <div class="card"><small>Bases fictives</small><strong><b id="nombre">—</b> <span>sur 6</span></strong></div>
-    <div class="card"><small>Rovers fictifs</small><strong><b id="rovers">—</b> <span>sur 3</span></strong></div>
+    <div class="card"><small>Bases fictives</small><strong><b id="nombre">—</b> <span id="sur-bases"></span></strong></div>
+    <div class="card"><small>Rovers fictifs</small><strong><b id="rovers">—</b> <span id="sur-rovers"></span></strong></div>
     <div class="card"><small>FICTIF-A</small><strong class="statut" id="panne">En attente</strong></div>
   </div>
   <div class="grid">
     <section>
       <h2>Flux du caster fictif</h2>
+      <div id="pagination" hidden>
+        <span id="tranche" aria-live="polite"></span>
+        <div id="pages" role="group" aria-label="Pages des flux"></div>
+      </div>
       <table>
         <thead><tr><th>Point de montage</th><th>Réception</th><th>État</th></tr></thead>
         <tbody id="sources"></tbody>

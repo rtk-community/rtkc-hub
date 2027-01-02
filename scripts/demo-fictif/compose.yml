@@ -35,6 +35,9 @@ x-hub: &hub
 services:
   pilote:
     profiles: [demo]
+    environment:
+      DEMO_BASES: "${DEMO_BASES:-6}"
+      DEMO_ROVERS: "${DEMO_ROVERS:-3}"
     image: python:3.13-alpine@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
     pull_policy: never
     cpuset: ${DEMO_CPUSET:-}

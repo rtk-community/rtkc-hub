@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 "use strict";
 const id = nom => document.getElementById(nom);
-const noms = ["R1", "R2", "R3", "A", "B", "C"].map(n => "FICTIF-" + n);
+const formulaire = id("reglages");
+const bases = id("bases-fictives"), rovers = id("rovers-fictifs");
+const parPage = 10;
+let page = 0, dernier = null, attente = false, taille = "";
+let minuterie, lecture;
 const couleurs = ["point", "ok", "warn"];
 const theme = matchMedia("(prefers-color-scheme: light)");
 function apparence() {
@@ -9,8 +13,8 @@ function apparence() {
 }
 function rubrique() {
   const banc = location.hash === "#banc";
-  id("caster").hidden = banc;
-  id("banc").hidden = !banc;
+  id("caster").hidden = attente || banc;
+  id("banc").hidden = attente || !banc;
   id(banc ? "comparaison" : "accueil").setAttribute("aria-current", "page");
   id(banc ? "accueil" : "comparaison").removeAttribute("aria-current");
   id("titre").textContent = banc ? "Banc fictif" : "Caster de démonstration";
@@ -29,10 +33,42 @@ function ligne(table, valeurs, styles) {
   });
 }
 
+function pagination(total) {
+  const nombre = Math.ceil(total / parPage);
+  if (page >= nombre) page = 0;
+  const pages = id("pages");
+  id("pagination").hidden = nombre < 2;
+  if (nombre < 2) {
+    pages.replaceChildren();
+    id("tranche").textContent = "";
+    return;
+  }
+  id("tranche").textContent = (1 + page * parPage) + " à " +
+    Math.min(total, (page + 1) * parPage) + " sur " + total;
+  if (pages.childElementCount !== nombre) {
+    pages.replaceChildren();
+    for (let i = 0; i < nombre; i++) {
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.textContent = i + 1;
+      bouton.setAttribute("aria-label", "Page " + (i + 1) + " des flux");
+      bouton.addEventListener("click", () => { page = i; vue(dernier); });
+      pages.append(bouton);
+    }
+  }
+  Array.from(pages.children).forEach((bouton, i) => {
+    if (i === page) bouton.setAttribute("aria-current", "page");
+    else bouton.removeAttribute("aria-current");
+  });
+}
+
 function vue(d) {
+  dernier = d;
+  const noms = d ? Object.keys(d.ages) : [];
+  pagination(noms.length);
   id("sources").replaceChildren();
   let actifs = 0;
-  noms.forEach(mp => {
+  noms.forEach((mp, i) => {
     const age = d?.ages[mp];
     const connu = Number.isFinite(age);
     const actif = connu && age < 6;
@@ -40,15 +76,20 @@ function vue(d) {
     const quand = !connu ? "—" : age === 0 ? "À l’instant" : "Il y a " + age + " s";
     const etat = !connu ? "En attente" : actif ? "✓ Reçu" : "× Coupé";
     const style = !connu ? "" : actif ? "ok" : "bad";
-    ligne("sources", [mp, quand, etat], ["num", "", style]);
+    if (Math.floor(i / parPage) === page) ligne("sources", [mp, quand, etat], ["num", "", style]);
     if (mp === "FICTIF-A") {
       id("panne").textContent = !connu ? "En attente" : actif ? "Reçu" : "Coupure";
       id("panne").className = "statut " + style;
       id("coupure").classList.toggle("f", connu && !actif);
     }
   });
-  id("nombre").textContent = d ? actifs : "—";
-  id("rovers").textContent = d && d.rovers.some(v => v !== null)
+  if (!d) {
+    id("panne").textContent = "—";
+    id("panne").className = "statut";
+    id("coupure").classList.remove("f");
+  }
+  id("nombre").textContent = d && noms.some(mp => d.ages[mp] !== null) ? actifs : "—";
+  id("rovers").textContent = d && (!d.rovers.length || d.rovers.some(v => v !== null))
     ? d.rovers.filter(v => v > 0).length : "—";
 }
 
@@ -66,7 +107,7 @@ function cm(m, signe = false) {
 function banc(d) {
   id("recepteurs").replaceChildren();
   id("cible").replaceChildren();
-  const membres = noms.slice(0, 3);
+  const membres = ["FICTIF-R1", "FICTIF-R2", "FICTIF-R3"];
   const pts = membres.map(mp => d?.ages[mp] != null && d.ages[mp] < 6 && d.banc[mp]);
   pts.forEach((p, i) => ligne("recepteurs", [membres[i], p ? cm(p[0], true) : "—",
     p ? cm(p[1], true) : "—"], [couleurs[i]]));
@@ -99,20 +140,69 @@ function banc(d) {
   });
 }
 
+function afficher(etat) {
+  const changer = !!etat?.actualisation;
+  const releve = changer ? null : etat?.releve;
+  if (etat) {
+    const cle = etat.bases + "/" + etat.rovers;
+    // Le rafraîchissement ne doit pas écraser une saisie en cours.
+    if (cle !== taille || changer) {
+      taille = cle;
+      bases.value = etat.bases;
+      rovers.value = etat.rovers;
+      page = 0;
+    }
+  }
+  for (const champ of formulaire.elements) champ.disabled = changer || !etat;
+  id("sur-bases").textContent = etat && !changer ? "sur " + etat.bases : "";
+  id("sur-rovers").textContent = etat && !changer ? "sur " + etat.rovers : "";
+  id("alerte").textContent = changer ? "Mise à jour de la démonstration…" :
+    releve ? "" : etat ? "Démarrage du réseau fictif…" : "Relevé fictif indisponible. Vérifiez le lanceur.";
+  id("alerte").hidden = !!releve;
+  vue(releve);
+  banc(releve);
+  if (attente !== changer) {
+    attente = changer;
+    rubrique();
+  }
+}
+
 async function lire() {
-  let d = null;
+  const controle = new AbortController();
+  lecture = controle;
+  let etat = null;
   try {
-    const r = await fetch("/etat", {signal: AbortSignal.timeout(3500)});
-    if (r.ok) d = await r.json();
+    const r = await fetch("/etat", {signal: AbortSignal.any([controle.signal, AbortSignal.timeout(3500)])});
+    if (r.ok) etat = await r.json();
   } catch {
     // Une page restée ouverte après l’arrêt ne doit pas montrer les anciennes mesures.
   }
-  id("alerte").textContent = d ? "" : "Relevé fictif indisponible. Vérifiez que la démonstration est démarrée.";
-  id("alerte").hidden = !!d;
-  vue(d);
-  banc(d);
-  setTimeout(lire, 2000);
+  if (controle.signal.aborted) return;
+  afficher(etat);
+  minuterie = setTimeout(lire, attente ? 800 : 2000);
 }
+
+formulaire.addEventListener("submit", async evenement => {
+  evenement.preventDefault();
+  if (attente || !formulaire.reportValidity()) return;
+  clearTimeout(minuterie);
+  lecture?.abort();
+  const valeurs = {bases: bases.valueAsNumber, rovers: rovers.valueAsNumber};
+  id("erreur").hidden = true;
+  afficher({...valeurs, actualisation: true});
+  try {
+    const r = await fetch("/reglages", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Session": document.querySelector('meta[name="session"]').content},
+      body: JSON.stringify(valeurs), signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok && r.status !== 409) throw new Error();
+  } catch {
+    id("erreur").textContent = "Changement non confirmé. Vérifiez les nombres ou rechargez la page.";
+    id("erreur").hidden = false;
+  }
+  lire();
+});
 theme.addEventListener("change", apparence);
 window.addEventListener("hashchange", rubrique);
 apparence();

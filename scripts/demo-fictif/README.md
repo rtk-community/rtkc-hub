@@ -34,6 +34,20 @@ docker pull postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f8
 python3 scripts/demo-fictif/lancer.py
 ```
 
+Le lancement par défaut crée 6 bases et 3 rovers fictifs. Pour choisir les
+effectifs au démarrage, par exemple 12 bases et 24 rovers, utiliser la commande
+suivante à la place.
+
+```sh
+python3 scripts/demo-fictif/lancer.py --bases 12 --rovers 24
+```
+
+Les mêmes réglages sont disponibles dans la page. « Bases fictives » accepte
+de 6 à 50 bases. « Rovers fictifs » accepte de 0 à 200 rovers. Le bouton
+**Appliquer** recrée seulement le projet fictif lorsque les nombres changent.
+Les anciens relevés disparaissent immédiatement et le scénario des pannes
+reprend au début. Le lanceur conserve les réglages jusqu’à son arrêt.
+
 Ouvrir [la vue locale du réseau fictif](http://127.0.0.1:18038/).
 Garder le terminal ouvert. Le lancement ne construit ni ne télécharge d’image.
 Le premier relevé apparaît après la préparation de PostgreSQL, du caster et
@@ -57,7 +71,10 @@ docker --host unix:///var/run/docker.sock compose --env-file /dev/null -p NOM_AF
   La réception exige que le nombre de paquets ait progressé depuis moins de six
   secondes. Un rover compte si sa dernière lecture de six secondes a reçu des
   octets et date de moins de dix secondes. Une absence de relevé est affichée
-  par un tiret.
+  par un tiret. Avec zéro rover, le compteur indique « 0 sur 0 ». La liste
+  affiche dix bases par page. Les six premières sont toujours celles du banc
+  et des pannes. Les suivantes émettent en continu. Les rovers sont affectés
+  tour à tour à toutes les bases, y compris à celle qui se coupe.
 - **Banc fictif** reprend la comparaison de la page Banc de Vigie
   (`/api/v1/benches?detail=true`). Trois instances de `gnss-sim world` partagent
   le même repère d’antenne et la même constellation, avec des bruits distincts.
@@ -75,8 +92,11 @@ docker --host unix:///var/run/docker.sock compose --env-file /dev/null -p NOM_AF
 Les six services partagent la boucle locale d’un seul espace réseau sans
 route par défaut. Le pont interne est isolé de l’hôte. Aucun port Docker
 n’est publié. Le lanceur sert uniquement les fichiers de la vue et le relevé
-réduit que le pilote lui transmet sur sa sortie standard. Il ne transmet
-aucune commande depuis le navigateur.
+réduit que le pilote lui transmet sur sa sortie standard. La seule modification
+possible est l’envoi de deux nombres entiers à `POST /reglages`. Le lanceur
+contrôle l’hôte, l’origine locale exacte, le jeton de la session et les deux
+bornes. Aucun nom de projet, chemin, argument de commande ou texte libre
+n’est accepté depuis la page.
 
 PostgreSQL utilise son propre stockage en mémoire et accepte seulement les
 processus de cette boucle locale. Les identifiants du Hub et du caster sont
@@ -90,6 +110,7 @@ les rovers, le banc et le nettoyage, arrêter d’abord toute démonstration
 locale puis exécuter la commande suivante.
 
 ```sh
+python3 -B scripts/demo-fictif/test_reglages.py
 python3 -B scripts/demo-fictif/essai.py
 ```
 
@@ -100,4 +121,14 @@ Le dossier de captures est facultatif. Le contrôle parcourt les deux pages
 
 ```sh
 node scripts/demo-fictif/ecrans.cjs /tmp/ecrans-fictifs
+```
+
+Le parcours complet avec changements de taille démarre son propre lanceur.
+Il passe de 6 bases sans rover à **50 bases et 200 rovers**, puis revient à
+6 bases et 3 rovers. Il vérifie aussi la lecture de toutes les pages du tableau
+et l’absence de valeurs anciennes pendant le changement. Le lancer séparément
+de toute autre mesure de performance, avec le même environnement Chromium.
+
+```sh
+python3 -B scripts/demo-fictif/essai.py --reglages /tmp/ecrans-fictifs
 ```

@@ -51,5 +51,36 @@ th{font-weight:400;color:var(--mut);font-size:13px;padding:15px 0 8px;border:0}t
 .card .statut{font-size:clamp(15px,3vw,20px);padding-top:6px;letter-spacing:0}
 svg text{font:13px Verdana,sans-serif}
 #banc .extra strong{display:block;font-size:26px}
-#alerte{margin:12px auto;color:var(--warnt)}
+#alerte,#erreur{margin:12px auto;color:var(--warnt)}
+#reglages{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px 24px;margin:0 0 16px;
+  padding:18px 21px;background:var(--p);border:1px solid var(--line);border-radius:15px}
+#reglages .champ{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
+.champ label{font-size:14px;font-weight:bold}
+.champ input{grid-row:2;grid-column:1/-1;width:100%;min-width:0;height:44px;font:inherit;font-size:16px;
+  border:1px solid var(--mut);background:var(--bg);color:var(--ink);border-radius:9px;padding:0 12px}
+#reglages p{grid-column:1/-1;font-size:13px}
+#reglages button,#pages button{font:inherit;font-weight:bold;cursor:pointer;border:1px solid var(--line);
+  border-radius:9px;min-height:44px;background:var(--p2);color:var(--ink)}
+#reglages button,#pages button[aria-current]{background:var(--G);color:var(--onacc);border-color:var(--G)}
+#reglages button{padding:0 30px}
+#reglages button:disabled{opacity:.6;cursor:default}
+#reglages :focus-visible,#pages button:focus-visible{outline:2px solid var(--G);outline-offset:3px}
+#pagination,#pages{display:flex;align-items:center;gap:6px}
+#pagination{justify-content:space-between;margin-top:12px;flex-wrap:wrap;font-size:13px}
+#pages button{width:44px}
+#sources td{white-space:nowrap}
+#caster .card strong{white-space:nowrap}
+@media(max-width:770px){
+  #reglages{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px}
+  #reglages button{grid-column:1/-1}
+  #reglages .champ{grid-template-columns:1fr;gap:3px}
+  .champ label{font-size:13px}
+  .champ input{grid-row:3}
+  #reglages small{font-size:12px}
+  #pages{justify-content:space-between;width:100%}
+  #caster .card strong:not(.statut){font-size:21px}
+  #caster .card span{font-size:12px}
+  #sources td{white-space:normal}
+  #sources .num{white-space:nowrap}
+}
 @media(max-width:370px){nav small{display:none}.cards{grid-template-columns:1fr}}
