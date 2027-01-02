@@ -51,12 +51,11 @@ RUST    ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/backoffice
 #   - comparaisons au Rust de « make check » (routes, requêtes, pages, outils MCP) : sautées sans le
 #     Rust, avec un message « SAUTÉ » ; EXIGER_RUST=1 les rend obligatoires (échec sans le Rust) ;
 #   - preuves de parité demandées à la main (oracles, banc, verif-*) : échec clair sans le Rust.
-# Données du hub (pas du Rust) : migrations SQL et fichiers servis, dans crates/hub jusqu'à
-# l'étape 4, puis dans ce dossier ; les deux emplacements sont cherchés, celui d'ici d'abord.
+# Le Hub C fournit les migrations et les fichiers servis aux deux programmes.
 RUST_HUB_DIR := ../../crates/hub
 HUB_RUST_PRESENT := $(wildcard $(RUST_HUB_DIR)/src/api/mod.rs)
-HUB_MIGRATIONS ?= $(abspath $(firstword $(wildcard migrations $(RUST_HUB_DIR)/migrations)))
-HUB_STATIC ?= $(abspath $(firstword $(wildcard static $(RUST_HUB_DIR)/static)))
+HUB_MIGRATIONS ?= $(abspath migrations)
+HUB_STATIC ?= $(abspath static)
 export HUB_MIGRATIONS HUB_STATIC
 INSTANTANE = docs/hub-c/instantane-parite.md
 # Résultats du hub Rust figés avant son retrait : un jeu par preuve, chacun

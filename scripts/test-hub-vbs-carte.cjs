@@ -1,5 +1,5 @@
 // Écran VBS : carte de couverture sur fonds administratifs (ECharts embarqué), dans un vrai navigateur.
-// Le hub est simulé : la page et ses fichiers sont lus dans crates/hub/static, l'API répond avec les
+// Le hub est simulé : la page et ses fichiers sont lus dans c/rtkc-hub/static, l'API répond avec les
 // données d'essai de scripts/vbs-carte-essai.cjs (réseau fictif). Toute requête vers un autre serveur
 // fait échouer l'essai. Captures d'écran dans le dossier donné (par défaut : captures-vbs-carte/).
 // Usage : node scripts/test-hub-vbs-carte.cjs [dossier des captures]   (Playwright et Chromium installés)

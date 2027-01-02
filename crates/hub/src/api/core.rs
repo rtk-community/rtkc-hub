@@ -843,7 +843,7 @@ pub async fn charte() -> axum::response::Response {
 pub async fn i18n(Path(name): Path<String>) -> axum::response::Response {
     use axum::response::IntoResponse;
     let body = match name.as_str() {
-        "en.json" => include_str!("../../static/i18n/en.json"),
+        "en.json" => include_str!("../../../../c/rtkc-hub/static/i18n/en.json"),
         _ => return axum::http::StatusCode::NOT_FOUND.into_response(),
     };
     (
@@ -876,14 +876,14 @@ fn rover_static(body: &'static str, mime: &'static str) -> axum::response::Respo
 /// récepteur relié par USB, Bluetooth ou Bluetooth LE, relevé de points (jalon 4).
 pub async fn rover_page() -> axum::response::Response {
     rover_static(
-        include_str!("../../static/rover.html"),
+        include_str!("../../../../c/rtkc-hub/static/rover.html"),
         "text/html; charset=utf-8",
     )
 }
 
 pub async fn rover_app() -> axum::response::Response {
     rover_static(
-        include_str!("../../static/rover-app.js"),
+        include_str!("../../../../c/rtkc-hub/static/rover-app.js"),
         "text/javascript; charset=utf-8",
     )
 }
@@ -891,66 +891,66 @@ pub async fn rover_app() -> axum::response::Response {
 /// Liaisons avec le récepteur : WebUSB (pilotes série), Web Serial, Web Bluetooth.
 pub async fn rover_links() -> axum::response::Response {
     rover_static(
-        include_str!("../../static/rover-links.js"),
+        include_str!("../../../../c/rtkc-hub/static/rover-links.js"),
         "text/javascript; charset=utf-8",
     )
 }
 
 pub async fn rover_manifest() -> axum::response::Response {
     rover_static(
-        include_str!("../../static/rover.webmanifest"),
+        include_str!("../../../../c/rtkc-hub/static/rover.webmanifest"),
         "application/manifest+json",
     )
 }
 
 pub async fn rover_icon() -> axum::response::Response {
-    rover_static(include_str!("../../static/rover-icon.svg"), "image/svg+xml")
+    rover_static(include_str!("../../../../c/rtkc-hub/static/rover-icon.svg"), "image/svg+xml")
 }
 
 pub async fn rover_sw() -> axum::response::Response {
     rover_static(
-        include_str!("../../static/rover-sw.js"),
+        include_str!("../../../../c/rtkc-hub/static/rover-sw.js"),
         "text/javascript; charset=utf-8",
     )
 }
 
 /// Bibliothèque de carte Leaflet, embarquée dans le hub : la
 /// page Carte ne télécharge plus rien sur un CDN. Fichiers de la version publiée, non modifiés
-/// (`crates/hub/static/vendor/leaflet/`, licence BSD à deux clauses dans `LICENSE`). L'adresse porte
+/// (`c/rtkc-hub/static/vendor/leaflet/`, licence BSD à deux clauses dans `LICENSE`). L'adresse porte
 /// la version (`?v=`) : le navigateur peut les garder une semaine.
 pub async fn vendor_leaflet(Path(name): Path<String>) -> axum::response::Response {
     use axum::response::IntoResponse;
     let (body, mime): (&'static [u8], &'static str) = match name.as_str() {
         "leaflet.js" => (
-            include_bytes!("../../static/vendor/leaflet/leaflet.js"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/leaflet.js"),
             "text/javascript; charset=utf-8",
         ),
         "leaflet.css" => (
-            include_bytes!("../../static/vendor/leaflet/leaflet.css"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/leaflet.css"),
             "text/css; charset=utf-8",
         ),
         "LICENSE" => (
-            include_bytes!("../../static/vendor/leaflet/LICENSE"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/LICENSE"),
             "text/plain; charset=utf-8",
         ),
         "images/layers.png" => (
-            include_bytes!("../../static/vendor/leaflet/images/layers.png"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/layers.png"),
             "image/png",
         ),
         "images/layers-2x.png" => (
-            include_bytes!("../../static/vendor/leaflet/images/layers-2x.png"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/layers-2x.png"),
             "image/png",
         ),
         "images/marker-icon.png" => (
-            include_bytes!("../../static/vendor/leaflet/images/marker-icon.png"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/marker-icon.png"),
             "image/png",
         ),
         "images/marker-icon-2x.png" => (
-            include_bytes!("../../static/vendor/leaflet/images/marker-icon-2x.png"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/marker-icon-2x.png"),
             "image/png",
         ),
         "images/marker-shadow.png" => (
-            include_bytes!("../../static/vendor/leaflet/images/marker-shadow.png"),
+            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/marker-shadow.png"),
             "image/png",
         ),
         _ => return axum::http::StatusCode::NOT_FOUND.into_response(),
@@ -971,7 +971,7 @@ pub async fn index() -> axum::response::Response {
     use axum::response::IntoResponse;
     (
         [(axum::http::header::CACHE_CONTROL, "no-cache")],
-        Html(include_str!("../../static/index.html")),
+        Html(include_str!("../../../../c/rtkc-hub/static/index.html")),
     )
         .into_response()
 }
@@ -1025,7 +1025,7 @@ mod charte_tests {
     /// couleur changée d'un côté seulement ferait deux produits différents.
     #[test]
     fn charte_reprend_les_jetons_du_hub() {
-        let hub = include_str!("../../static/index.html");
+        let hub = include_str!("../../../../c/rtkc-hub/static/index.html");
         let charte = include_str!("../../../charte/charte.css");
         let start = hub.find(":root {\n  color-scheme: light;").unwrap();
         let end = hub

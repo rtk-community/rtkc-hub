@@ -3,7 +3,7 @@
 // WebSocket du hub, récepteur relié par USB (câble OTG), Bluetooth classique ou Bluetooth basse
 // consommation (rover-liaisons.js), hauteur d'instrument, relevé de points moyennés et exports.
 //
-// Les fonctions pures (RoverCore) sont celles de crates/hub/static/rover-app.js, à l'identique :
+// Les fonctions pures (RoverCore) sont celles de c/rtkc-hub/static/rover-app.js, à l'identique :
 // scripts/rover-pwa-check.mjs les essaie sur les deux copies. L'interface, elle, écrit dans la page
 // Vigie rendue par le hub C (identifiants « rv-… »), en français ou en anglais selon <html lang>.
 //

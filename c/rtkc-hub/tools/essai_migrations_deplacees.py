@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Les migrations déplacées gardent leurs numéros et leurs empreintes (sortie du Rust, étape 1).
 
-À l'étape 4, crates/hub/migrations passe dans c/rtkc-hub/migrations (git mv, aucun octet
+À l'étape 4, crates/hub/migrations est passé dans c/rtkc-hub/migrations (git mv, aucun octet
 changé). Une vraie base garde, dans _sqlx_migrations, le numéro et l'empreinte SHA-384 de chaque
 migration appliquée ; le hub (C comme Rust) refuse de démarrer si une migration connue a changé.
 Cet essai prouve que le déplacement ne casse pas une base existante :
@@ -19,7 +19,7 @@ Cet essai prouve que le déplacement ne casse pas une base existante :
      scripts/migrations-figees.py).
 
   tools/base_jetable.sh python3 -I tools/essai_migrations_deplacees.py --hubctl build/mh-hubctl-san \
-      --migrations ../../crates/hub/migrations
+      --migrations migrations
 """
 import argparse
 import hashlib
@@ -82,11 +82,18 @@ def main():
     url = os.environ.get('MH_PUB_DB_URL')
     if not url:
         sys.exit('MH_PUB_DB_URL absent : lancer par tools/base_jetable.sh')
-    ancien = Path(a.migrations).resolve()
+    with tempfile.TemporaryDirectory() as t:
+        ancien = Path(t) / 'crates' / 'hub' / 'migrations'
+        nouveau = Path(a.migrations).resolve()
+        shutil.copytree(nouveau, ancien)
+        return verifier_deplacement(a.hubctl, url, ancien, nouveau)
+
+
+def verifier_deplacement(hubctl, url, ancien, nouveau):
     fichiers = sorted(p for p in ancien.iterdir() if re.match(r'^\d+_.*\.sql$', p.name))
     verifier(f'{len(fichiers)} migrations lues dans {ancien}', len(fichiers) > 0)
 
-    rc, sortie = migrer(a.hubctl, url, ancien)
+    rc, sortie = migrer(hubctl, url, ancien)
     verifier('migrations appliquées depuis l\'ancien dossier', rc == 0, sortie[-300:])
     if rc != 0:
         print(f'essai_migrations_deplacees : {passes} vérifications, {len(echecs)} échec(s)')
@@ -99,9 +106,7 @@ def main():
     verifier('empreintes en base = SHA-384 des fichiers (calcul indépendant)', not faux, f'{faux[:5]}')
 
     with tempfile.TemporaryDirectory() as d:
-        nouveau = Path(d) / 'c' / 'rtkc-hub' / 'migrations'
-        shutil.copytree(ancien, nouveau)
-        rc, sortie = migrer(a.hubctl, url, nouveau)
+        rc, sortie = migrer(hubctl, url, nouveau)
         verifier('nouveau dossier accepté par la base existante', rc == 0, sortie[-300:])
         verifier('rien d\'appliqué en plus, suivi identique ligne pour ligne', table(url) == avant)
 
@@ -112,7 +117,7 @@ def main():
         octets = bytearray(cible.read_bytes())
         octets[-1] = ord(' ') if octets[-1] != ord(' ') else ord('\n')
         cible.write_bytes(bytes(octets))
-        rc, sortie = migrer(a.hubctl, url, modif)
+        rc, sortie = migrer(hubctl, url, modif)
         verifier(f'un octet changé dans {cible.name} : refusé', rc != 0, sortie[-200:])
 
         renum = Path(d) / 'renumerotee'
@@ -120,7 +125,7 @@ def main():
         f0 = renum / fichiers[-1].name
         num, reste = fichiers[-1].name.split('_', 1)
         f0.rename(renum / f'{int(num) + 1000}_{reste}')
-        rc, sortie = migrer(a.hubctl, url, renum)
+        rc, sortie = migrer(hubctl, url, renum)
         verifier(f'{fichiers[-1].name} renuméroté : refusé', rc != 0, sortie[-200:])
         verifier('suivi inchangé après les refus', table(url) == avant)
 
@@ -133,7 +138,7 @@ def main():
             shutil.copytree(ancien, suivante)
             (suivante / f'{v:04d}_version_suivante.sql').write_text('CREATE TABLE version_suivante (n int);\n')
             psql(url, 'CREATE DATABASE hub_restauration TEMPLATE ' + url.rsplit('/', 1)[1].split('?')[0])
-            rc, sortie = migrer(a.hubctl, url, suivante, ('migrate-restore', 'finish', str(dernier)))
+            rc, sortie = migrer(hubctl, url, suivante, ('migrate-restore', 'finish', str(dernier)))
             verifier('sauvegarde restaurée dans une version suivante' if accepte
                      else 'numéro libre repris après coup : restauration refusée', (rc == 0) == accepte, sortie[-300:])
             psql(url, 'DROP DATABASE hub_restauration')

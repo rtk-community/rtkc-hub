@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Fonds de carte administratifs de l'écran VBS du hub (crates/hub/static/geo/), refaits depuis la
+# Fonds de carte administratifs de l'écran VBS du hub (c/rtkc-hub/static/geo/), refaits depuis la
 # source. Rien n'est inventé ni retouché à la main : téléchargement, contrôle d'empreinte,
 # simplification (mapshaper), découpe par pays et par région, puis index (geo/index.json) avec
 # l'empreinte SHA-256 de chaque fichier, que la page vérifie avant de s'en servir.
 #
-# Sources (voir crates/hub/static/geo/SOURCES.md) :
+# Sources (voir c/rtkc-hub/static/geo/SOURCES.md) :
 #   - Natural Earth 5.1.1 (domaine public) : pays (1:50 M) et régions/États (admin-1, 1:10 M) ;
 #   - IGN ADMIN EXPRESS COG CARTO 4.0, édition 2026-01-01 (Licence Ouverte 2.0) : régions et
 #     départements de la France.
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ICI=$(cd "$(dirname "$0")/.." && pwd)
-SORTIE="$ICI/crates/hub/static/geo"
+SORTIE="$ICI/c/rtkc-hub/static/geo"
 TRAVAIL=${1:-$(mktemp -d)}
 MAPSHAPER_VERSION=0.7.101
 

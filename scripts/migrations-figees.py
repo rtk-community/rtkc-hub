@@ -7,7 +7,7 @@
 
 Une base qui a appliqué une migration garde son numéro et son empreinte (SHA-384 du fichier, table
 _sqlx_migrations) ; le hub, C comme Rust, refuse de démarrer si le fichier a changé depuis. Ce
-contrôle compare chaque migration de RÉFÉRENCE (crates/hub/migrations/NNNN_*.sql) au fichier du même
+contrôle compare chaque migration de RÉFÉRENCE (NNNN_*.sql) au fichier du même
 nom dans l'arbre de travail : absent, renuméroté ou modifié d'un seul octet = échec. Un changement de
 schéma passe par une NOUVELLE migration, dont le numéro est plus grand que tous ceux de RÉFÉRENCE. Un
 numéro glissé au milieu passe au démarrage (le hub rattrape les absentes), mais la restauration d'une
@@ -22,7 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-DOSSIER = 'crates/hub/migrations'
+DOSSIER = 'c/rtkc-hub/migrations'
+ANCIEN = 'crates/hub/migrations'
 
 
 def git(*args):
@@ -32,15 +33,22 @@ def git(*args):
 def main():
     ref = sys.argv[1] if len(sys.argv) > 1 else 'origin/main'
     racine = Path(git('rev-parse', '--show-toplevel').decode().strip())
-    noms = [n for n in git('ls-tree', '--name-only', f'{ref}:{DOSSIER}').decode().splitlines()
+    # Une référence antérieure au déplacement garde l'ancien chemin. Ne jamais
+    # choisir le dossier d'après la copie en cours de vérification.
+    chemins = git('ls-tree', '-d', '--name-only', ref, '--', DOSSIER, ANCIEN).decode().splitlines()
+    if len(chemins) != 1 or (racine / ANCIEN).exists():
+        print(f'migrations-figees : dossier absent ou ambigu dans {ref} ou ancien dossier encore présent')
+        return 1
+    origine = chemins[0]
+    noms = [n for n in git('ls-tree', '--name-only', f'{ref}:{origine}').decode().splitlines()
             if re.match(r'^\d+_.*\.sql$', n)]
     if not noms:
-        print(f'migrations-figees : aucune migration dans {ref}:{DOSSIER}')
+        print(f'migrations-figees : aucune migration dans {ref}:{origine}')
         return 1
     echecs = []
     for n in noms:
         ici = racine / DOSSIER / n
-        ref_octets = git('show', f'{ref}:{DOSSIER}/{n}')
+        ref_octets = git('show', f'{ref}:{origine}/{n}')
         if not ici.is_file():
             echecs.append(f'{n} : absente (retirée ou renumérotée)')
         elif hashlib.sha384(ici.read_bytes()).digest() != hashlib.sha384(ref_octets).digest():

@@ -34,13 +34,7 @@ toutes() {
 }
 
 statique() {
-	if [ -n "${TIERS_STATIC:-}" ]; then
-		echo "$TIERS_STATIC"
-	elif [ -f "$DEPOT/c/rtkc-hub/static/index.html" ]; then
-		echo "$DEPOT/c/rtkc-hub/static"
-	else
-		echo "$DEPOT/crates/hub/static"
-	fi
+	echo "${TIERS_STATIC:-$DEPOT/c/rtkc-hub/static}"
 }
 
 destination() { # NOM : « pose=static/… » dans les pages du hub ; sinon tiers/sources/NOM

@@ -4,7 +4,7 @@
 // de vbsd, pour les faire relire par le contrôle C du hub.
 "use strict";
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
-const lire = (f) => fs.readFileSync(__dirname + "/../" + f, "utf8"), GEO = "../../crates/hub/static/geo/";
+const lire = (f) => fs.readFileSync(__dirname + "/../" + f, "utf8"), GEO = "static/geo/";
 const vbs = lire("vigie/vbs.js"), a = vbs.indexOf("  function anneaux(f)"), b = vbs.indexOf("  // Pays (fond du monde) qui contient");
 assert(a > 0 && b > a, "anneaux et boitePays de vbs.js");
 const c = { console };

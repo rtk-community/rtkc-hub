@@ -41,5 +41,4 @@ tiers/sources/
 tiers/build/
 tiers/cache/
 # Bibliothèques des pages : posées par tiers/bibliotheques.sh, jamais versionnées.
-crates/hub/static/vendor/
 c/rtkc-hub/static/vendor/

@@ -732,7 +732,7 @@ def migration_des_bases_en_place(base_url):
     """Avant la migration 0191, une 1005 prise comme référence gardait le point « repère au sol »."""
     print('== C11 : migration 0191 sur des bases existantes')
     depot = ICI.parents[2]
-    f = next(iter((depot / 'crates' / 'hub' / 'migrations').glob('0191_*.sql')), None)
+    f = next(iter((depot / 'c' / 'rtkc-hub' / 'migrations').glob('0191_*.sql')), None)
     q(base_url, "INSERT INTO bases (mountpoint, origin, state, ref_x, ref_y, ref_z, ref_source, ref_point) VALUES "
                 "('ANC1', 'local', 'active', 1, 2, 3, 'rtcm1005', 'marker'), ('ANC2', 'local', 'active', 1, 2, 3, 'levé', 'marker')")
     if verifier(f is not None, 'C11 : migration présente'):

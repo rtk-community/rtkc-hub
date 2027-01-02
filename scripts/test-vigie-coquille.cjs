@@ -70,9 +70,7 @@ const srv = http.createServer((q, r) => {
   let echecs = 0, n = 0;
   const ok = (c, t) => { n++; if (!c) echecs++; console.log(`${c ? 'ok   ' : 'ÉCHEC'} ${t}`); };
   // Liens vers l'ancienne interface : chaque adresse de ANCIENNES doit être une entrée du menu (NAV) ou un
-  // onglet d'une page (pageTabs) de crates/hub/static/index.html.
-  // HUB_STATIC (posé par le Makefile du hub C) : crates/hub/static tant que le hub Rust existe,
-  // c/rtkc-hub/static ensuite (sortie du Rust, docs/hub-c/sortie-du-rust.md).
+  // onglet d'une page (pageTabs) de c/rtkc-hub/static/index.html.
   const ancienne = require('./hub-statique.cjs')('index.html');
   if (!fs.existsSync(ancienne)) {
     console.log('note  ancienne interface absente : liens ANCIENNES non vérifiés');

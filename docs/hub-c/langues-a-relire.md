@@ -5,7 +5,7 @@ s'affiche en français, en anglais, et désormais aussi en **espagnol**, **allem
 mais **seulement** pour :
 
 - la page d'état publique des points de montage (`/points-de-montage?lang=es|de|it`, hub C) ;
-- l'écran de connexion du back-office (`crates/hub/static/i18n/es.json`, `de.json`, `it.json`).
+- l'écran de connexion du back-office (`c/rtkc-hub/static/i18n/es.json`, `de.json`, `it.json`).
 
 Tout le reste de l'interface reste en anglais pour ces trois langues.
 
@@ -54,7 +54,7 @@ figure dans cette liste.
 Noms des langues dans la liste : Français, English, Español, Deutsch, Italiano. Virgule décimale
 pour es, de, it (`3,2 kbit/s`). Unité de jour : `d` (es), `T` (de), `g` (it).
 
-## Écran de connexion (`crates/hub/static/i18n/`)
+## Écran de connexion (`c/rtkc-hub/static/i18n/`)
 
 | Français (source) | Español | Deutsch | Italiano | relu |
 | --- | --- | --- | --- | --- |

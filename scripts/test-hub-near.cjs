@@ -1,5 +1,5 @@
 // Écran Caster › Points virtuels (NEAR, NEAR4, VBS), dans un vrai navigateur.
-// Le hub est simulé : la page et ses fichiers sont lus dans crates/hub/static, l'API répond avec des
+// Le hub est simulé : la page et ses fichiers sont lus dans c/rtkc-hub/static, l'API répond avec des
 // données d'essai (réseau fictif). GET /api/v1/caster/virtual est une route du hub C seulement : le cas
 // « hub Rust » la fait répondre 404 (JSON, comme axum) et la page doit le dire sans erreur.
 // Toute requête vers un autre serveur fait échouer l'essai. Captures dans le dossier donné

@@ -12,4 +12,4 @@ machines=toutes (fichiers, rien à compiler ici)
 archive=echarts 681aff88cc1038c3fa941a3a53d1b177a52250b05335efc607d6105ae13be481 https://registry.npmjs.org/echarts/-/echarts-{etiquette}.tgz
 archive=zrender 38f2fb722a638be016ca0175b139c40c886ef47fc2afdb741b2e7e7ae9683f9c https://registry.npmjs.org/zrender/-/zrender-6.1.0.tgz
 pose=static/vendor/echarts
-aussi=crates/hub/static/index.html
+aussi=c/rtkc-hub/static/index.html

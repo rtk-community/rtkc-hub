@@ -97,19 +97,19 @@ role = "firmware de base UM980 de Philippe Bourcier (compatibilité avec le hub)
 nom = "Leaflet"
 depot = "https://github.com/Leaflet/Leaflet.git"
 suivi = "tag"
-fichier = "crates/hub/static/index.html"
+fichier = "c/rtkc-hub/static/index.html"
 motif = "const LEAFLET = \\{ version: '([0-9][0-9.]*)'"
 forme = "etiquette"
-role = "bibliothèque de la page Carte du hub, embarquée dans crates/hub/static/vendor/leaflet (rien n'est chargé depuis un CDN)"
+role = "bibliothèque de la page Carte du hub, embarquée dans c/rtkc-hub/static/vendor/leaflet (rien n'est chargé depuis un CDN)"
 
 [[outil]]
 nom = "Apache ECharts"
 depot = "https://github.com/apache/echarts.git"
 suivi = "tag"
-fichier = "crates/hub/static/index.html"
+fichier = "c/rtkc-hub/static/index.html"
 motif = "const ECHARTS = \\{ version: '([0-9][0-9.]*)'"
 forme = "etiquette"
-role = "bibliothèque de la carte de couverture VBS du hub, embarquée dans crates/hub/static/vendor/echarts (rien n'est chargé depuis un CDN)"
+role = "bibliothèque de la carte de couverture VBS du hub, embarquée dans c/rtkc-hub/static/vendor/echarts (rien n'est chargé depuis un CDN)"
 
 [[outil]]
 nom = "MapLibre GL JS"
@@ -118,7 +118,7 @@ suivi = "tag"
 fichier = "c/rtkc-hub/vigie/fond-carte.js"
 motif = 'var MAPLIBRE_VERSION = "([0-9][0-9.]*)";'
 forme = "etiquette"
-role = "fond de carte OpenFreeMap des cartes de Vigie (réglage éteint par défaut), embarqué dans crates/hub/static/vendor/maplibre (rien n'est chargé depuis un CDN)"
+role = "fond de carte OpenFreeMap des cartes de Vigie (réglage éteint par défaut), embarqué dans c/rtkc-hub/static/vendor/maplibre (rien n'est chargé depuis un CDN)"
 
 # --- Images officielles ------------------------------------------------------------------------
 # Si seule la majeure est écrite, « connu » donne la référence de comparaison.

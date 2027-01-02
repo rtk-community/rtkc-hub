@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Détails du design (docs/design/revue-details.md, lignes C5 et C8), dans un vrai navigateur.
-// Le hub est simulé : la page et ses fichiers sont lus dans crates/hub/static, l'API répond avec
+// Le hub est simulé : la page et ses fichiers sont lus dans c/rtkc-hub/static, l'API répond avec
 // des données d'essai. On coupe ensuite le hub (toute requête échoue) : le bandeau « Le hub ne
 // répond plus » doit paraître une seule fois, donner l'heure des dernières valeurs, griser la
 // page, puis s'effacer seul au retour du hub. Le cas « hub Rust » (GET /api/v1/caster/virtual en

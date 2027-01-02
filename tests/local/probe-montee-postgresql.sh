@@ -59,7 +59,7 @@ SQL
 docker compose up -d db >/dev/null
 attendre || fail "PostgreSQL 17 ne démarre pas"
 [ "$(sql -c 'SHOW server_version_num' | cut -c1-2)" = 17 ] || fail "pas en 17"
-for m in "$root"/crates/hub/migrations/*.sql; do sql -f - < "$m" >/dev/null; done
+for m in "$root"/c/rtkc-hub/migrations/*.sql; do sql -f - < "$m" >/dev/null; done
 sql >/dev/null <<'SQL'
 CREATE TABLE essai_montee (id bigserial PRIMARY KEY, texte text, quand timestamptz, mesure double precision, doc jsonb, octets bytea);
 INSERT INTO essai_montee (texte, quand, mesure, doc, octets)

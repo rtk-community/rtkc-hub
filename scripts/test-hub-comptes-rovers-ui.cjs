@@ -79,8 +79,8 @@ assert.match(bloc, /Garder ces totaux est un choix de l’administrateur : indiq
 assert.match(bloc, /api\('\/rover-access\/self-service', \{ quiet: true \}\)/, 'réglage du libre-service lu');
 assert.match(bloc, /api\('\/rover-access\/self-service', \{ method: 'PUT', body: \{ enabled \} \}\)/, 'réglage du libre-service écrit');
 assert(bloc.includes("SUBMIT['rc-libre']") && /rcLibre\(g, admin\);/.test(bloc), 'formulaire du libre-service branché');
-const rover = fs.readFileSync(path.join(__dirname, '..', 'crates', 'hub', 'static', 'rover-app.js'), 'utf8');
-const roverHtml = fs.readFileSync(path.join(__dirname, '..', 'crates', 'hub', 'static', 'rover.html'), 'utf8');
+const rover = fs.readFileSync(path.join(__dirname, '..', 'c', 'rtkc-hub', 'static', 'rover-app.js'), 'utf8');
+const roverHtml = fs.readFileSync(path.join(__dirname, '..', 'c', 'rtkc-hub', 'static', 'rover.html'), 'utf8');
 for (const id of ['moi-nom', 'moi-mdp', 'moi-neuf', 'moi-voir', 'moi-changer', 'moi-etat', 'moi-cx']) assert(roverHtml.includes(`id="${id}"`), `rover : champ ${id}`);
 assert.match(rover, /fetch\("\/api\/v1" \+ path, \{\s*method: "POST"/, 'rover : identifiants dans le corps (POST)');
 assert.match(rover, /moiAppel\("\/rover-self\/account", moiIdents\(\)\)/, 'rover : voir son compte');

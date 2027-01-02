@@ -4,7 +4,7 @@
 #   scripts/repetition-migration.sh sauvegarde.sql.gz [branche]
 #   scripts/repetition-migration.sh --factice 46 [branche]
 #
-# La branche (défaut : main) fournit les fichiers crates/hub/migrations. Le conteneur
+# La branche (défaut : main) fournit les fichiers de migration. Le conteneur
 # n'a aucun port publié et un nom de projet à part : une installation déjà lancée,
 # ses volumes et ses images ne sont pas touchés. La sauvegarde n'est ni affichée,
 # ni recopiée, ni envoyée. Le code de sortie est non nul si une migration échoue.
@@ -243,7 +243,11 @@ migrations_de() {
     return 1
   fi
   mkdir -p "$dest"
-  git -C "$ROOT" archive "$ref" crates/hub/migrations | tar -x -C "$dest"
+  local source=c/rtkc-hub/migrations
+  if ! git -C "$ROOT" cat-file -e "$ref:$source" 2>/dev/null; then
+    source=crates/hub/migrations  # branche antérieure au déplacement
+  fi
+  git -C "$ROOT" archive "$ref:$source" | tar -x -C "$dest"
 }
 
 nettoyer() {
@@ -276,7 +280,7 @@ migrations_de "$BRANCHE" "$WORKDIR/mig"
 if [ "$FACTION" = 1 ]; then
   echo "base factice vide, schéma arrêté à la version $JUSQUA, puis migration vers $BRANCHE"
   demarrer "rtkc-migcheck-factice-$$"
-  appliquer "$WORKDIR/mig/crates/hub/migrations" 0 "$JUSQUA"
+  appliquer "$WORKDIR/mig" 0 "$JUSQUA"
   compose exec -T db pg_dump -U hub -d hub --no-owner >"$WORKDIR/factice.sql"
   arreter
   DUMP=$WORKDIR/factice.sql
@@ -287,11 +291,11 @@ echo "restauration (le contenu de la sauvegarde n'est pas affiché)"
 restaurer "$DUMP"
 DEPART=$(version_max)
 echo "version de départ : $DEPART"
-HAUT=$(plus_haut_fichier "$WORKDIR/mig/crates/hub/migrations")
+HAUT=$(plus_haut_fichier "$WORKDIR/mig")
 if [ "$DEPART" -gt "$HAUT" ]; then
   echo "la sauvegarde est à la version $DEPART, la branche $BRANCHE s'arrête à $HAUT" >&2
   exit 1
 fi
-appliquer "$WORKDIR/mig/crates/hub/migrations" "$DEPART"
+appliquer "$WORKDIR/mig" "$DEPART"
 echo "version d'arrivée : $(version_max)"
 echo "projet isolé supprimé"

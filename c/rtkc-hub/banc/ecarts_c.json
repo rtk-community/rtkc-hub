@@ -1377,7 +1377,7 @@
    "requetes": [
     "script des rovers"
    ],
-   "corps_depot": "crates/hub/static/rover-app.js",
+   "corps_depot": "c/rtkc-hub/static/rover-app.js",
    "raison": "le script des rovers a été corrigé depuis le gel du Rust (une hauteur inconnue n'est plus prise pour zéro) : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
    "decision": "« Rover web et Android · préserver les hauteurs inconnues » ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
    "commit": "0a4d6ff2"
@@ -1389,7 +1389,7 @@
    "requetes": [
     "liaisons des rovers"
    ],
-   "corps_depot": "crates/hub/static/rover-links.js",
+   "corps_depot": "c/rtkc-hub/static/rover-links.js",
    "raison": "seuls des commentaires de ce fichier ont changé depuis le gel du Rust : le hub C doit servir le fichier du dépôt, octet pour octet ; le statut et les en-têtes restent comparés",
    "decision": "commentaires limités à ce qui explique le code ; même écart que FICHIERS_CORRIGES de tools/verif_csp.py",
    "commit": "fde61f12"

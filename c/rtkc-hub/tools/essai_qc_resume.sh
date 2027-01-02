@@ -74,7 +74,7 @@ mkdir -p "$T/d"
 export DATABASE_URL="postgres://hub@127.0.0.1:$PORT/hub" JWT_SECRET="essai-factice-essai-factice-essai-factice" \
   ADMIN_PASSWORD="essai-factice-1" MAPI_PASSWORD="essai-factice-2" CASTER_HOST=127.0.0.1 CASTER_PORT=9 \
   CASTER_ADM_PORT=9 UPSTREAM_HOST=127.0.0.1 UPSTREAM_PORT=9 WG_ENABLE=0 VBS_ENABLE=0 MH_LOG=warn \
-  MH_MIGRATIONS_DIR="${HUB_MIGRATIONS:-$ICI/../../../crates/hub/migrations}" CASTER_CONFIG_DIR="$T/d" HUB_ARCHIVE_DIR="$T/d" \
+  MH_MIGRATIONS_DIR="${HUB_MIGRATIONS:-$ICI/../migrations}" CASTER_CONFIG_DIR="$T/d" HUB_ARCHIVE_DIR="$T/d" \
   HUB_DECIPEDE_DIR="$T/d" HUB_UPDATES_DIR="$T/d" HUB_TLS_DIR="$T/d" SURVEY_DIR="$T/d" WG_DIR="$T/d" HOME="$T"
 unset QC_DETAIL_DAYS RETENTION_DAYS
 "$HUBCTL" migrate >/dev/null

@@ -12,7 +12,7 @@ Le hub C démarre sur des bases PostgreSQL jetables, sur 127.0.0.1. On vérifie 
      avec 0163) : la ligne garde l'ancien défaut, et une valeur réglée par l'administrateur reste
      aussi telle quelle ; seul le défaut de la colonne change ;
   3. la migration est enregistrée dans _sqlx_migrations (format des migrations sqlx, celui du hub
-     Rust, qui lit le même dossier crates/hub/migrations) ;
+     Rust, qui lit le même dossier c/rtkc-hub/migrations) ;
   4. arrêt propre, journal sans rapport d'assainisseur.
 
 Lancé par « make essai-ssr-defaut » sous tools/base_jetable.sh (adresse de la base dans

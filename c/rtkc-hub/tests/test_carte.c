@@ -4,7 +4,7 @@
  * exacte du nom (« .. », chemin absolu, nom encodé, inconnu, octet nul : refusés), groupes absents
  * (hub qui démarre sans la carte) et fichiers altérés (hub qui refuse de démarrer).
  *
- *   build/test-carte-san [dossier statique]   (défaut : ../../crates/hub/static)
+ *   build/test-carte-san [dossier statique]   (défaut : static)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -207,7 +207,7 @@ static void dossier_fabrique(void)
 
 int main(int argc, char **argv)
 {
-	const char *dir = argc > 1 ? argv[1] : "../../crates/hub/static";
+	const char *dir = argc > 1 ? argv[1] : "static";
 	noms();
 	vrai_dossier(dir);
 	dossier_fabrique();

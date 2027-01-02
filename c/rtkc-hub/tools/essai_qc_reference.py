@@ -112,7 +112,7 @@ def main():
         if p.returncode:
             raise RuntimeError(p.stderr[-500:])
         return p.stdout.strip()
-    for f in sorted((ICI.parents[2] / 'crates' / 'hub' / 'migrations').glob('*.sql')):
+    for f in sorted((ICI.parents[2] / 'c' / 'rtkc-hub' / 'migrations').glob('*.sql')):
         sql('-1', '-f', str(f))
     x, y, z = qcs.ecef(*qcs.REF1)
     sql('-c', "INSERT INTO benches (name) VALUES ('un'), ('deux')")

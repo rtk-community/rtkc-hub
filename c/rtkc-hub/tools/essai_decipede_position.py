@@ -78,7 +78,7 @@ def sources_du_code():
     """Valeurs de ref_source écrites en toutes lettres par le hub et ses migrations."""
     racine = ICI.parents[2]
     vues = set()
-    for f in [*(ICI.parent / 'src').glob('*.[ch]'), *(racine / 'crates/hub/migrations').glob('*.sql')]:
+    for f in [*(ICI.parent / 'src').glob('*.[ch]'), *(racine / 'c/rtkc-hub/migrations').glob('*.sql')]:
         if f.name != 'sql_rust.h':
             vues |= set(re.findall(r"\bref_source\s*=\s*'([^']*)'", f.read_text(encoding='utf-8')))
     return vues

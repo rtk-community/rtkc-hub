@@ -6,7 +6,7 @@
 // l'écran ; les corps envoyés par les formulaires sont vérifiés.
 const fs = require('fs'), assert = require('assert'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'crates/hub/static/index.html'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'c/rtkc-hub/static/index.html'), 'utf8');
 
 const debut = source.indexOf('/* ----- Météo GNSS › sources météo');
 assert(debut >= 0, 'bloc sources météo absent');

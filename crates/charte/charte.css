@@ -2,7 +2,7 @@
  * Charte commune du hub et de la Station. Une seule source, lue à la compilation par les
  * deux programmes (include_str!) et servie à /charte.css (hub) et /ui/charte.css (Station).
  *
- * 1. Jetons du hub, recopiés tels quels de crates/hub/static/index.html (couleurs des thèmes clair
+ * 1. Jetons du hub, recopiés tels quels de c/rtkc-hub/static/index.html (couleurs des thèmes clair
  *    et sombre, polices, ombres) : le hub les redéclare à l'identique, rien ne change chez lui.
  * 2. Encres de texte lisibles (contraste AA, 4,5:1) pour les états vert, orange et rouge.
  * 3. Noms de la Station (--bg, --card, --line, --ok, --err) rattachés aux jetons du hub.

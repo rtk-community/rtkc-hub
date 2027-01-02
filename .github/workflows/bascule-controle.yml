@@ -11,8 +11,8 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - 'deploy/bascule/**'
-      - 'crates/hub/migrations/**'
-      - 'crates/hub/static/index.html'
+      - 'c/rtkc-hub/migrations/**'
+      - 'c/rtkc-hub/static/index.html'
       - 'docs/manuel/**'
       - 'c/rtkc-hub/src/bascule.*'
       - 'scripts/test-hub-bascule-ui.cjs'
@@ -23,7 +23,7 @@ on:
     branches: [main]
     paths:
       - 'deploy/bascule/**'
-      - 'crates/hub/migrations/**'
+      - 'c/rtkc-hub/migrations/**'
       - '.github/workflows/bascule-controle.yml'
   workflow_dispatch:
 

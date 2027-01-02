@@ -29,7 +29,7 @@ COPY tiers/leaflet tiers/leaflet
 COPY tiers/echarts tiers/echarts
 COPY tiers/maplibre tiers/maplibre
 RUN --mount=type=cache,id=rtkc-tiers,target=/cache \
-    TIERS_CACHE=/cache TIERS_STATIC=/src/crates/hub/static tiers/bibliotheques.sh leaflet echarts maplibre
+    TIERS_CACHE=/cache TIERS_STATIC=/src/tiers-verifies/static tiers/bibliotheques.sh leaflet echarts maplibre
 COPY c_port/include c_port/include
 COPY c_port/src c_port/src
 COPY c_port/engine/src c_port/engine/src
@@ -71,13 +71,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && chown rtkc /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan /var/lib/hub/fond-carte \
     && chmod 700 /var/lib/hub/fond-carte
 COPY --from=construction /out/ /usr/local/bin/
-# Données du hub (tant que le hub Rust existe, migrations et ancienne interface restent dans
-# crates/hub ; elles passent dans c/rtkc-hub à l'étape 4 de la sortie du Rust).
-COPY crates/hub/migrations /usr/share/rtkc-hub/migrations
-COPY crates/hub/static /usr/share/rtkc-hub/static
+# Migrations et pages servies par le Hub C.
+COPY c/rtkc-hub/migrations /usr/share/rtkc-hub/migrations
+COPY c/rtkc-hub/static /usr/share/rtkc-hub/static
 # Les bibliothèques vérifiées à la construction, et elles seules.
 RUN rm -rf /usr/share/rtkc-hub/static/vendor
-COPY --from=construction /src/crates/hub/static/vendor /usr/share/rtkc-hub/static/vendor
+COPY --from=construction /src/tiers-verifies/static/vendor /usr/share/rtkc-hub/static/vendor
 COPY crates/charte/charte.css /usr/share/rtkc-hub/charte.css
 # Police des titres et sa licence : lues à côté de la charte ; sans elles le hub C refuse de démarrer.
 COPY crates/charte/polices /usr/share/rtkc-hub/polices

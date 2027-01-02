@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-"""Fond des mers du hub C : crates/hub/static/geo/mers.json, à partir de Natural Earth.
+"""Fond des mers du hub C : c/rtkc-hub/static/geo/mers.json, à partir de Natural Earth.
 
 Entrée : ne_10m_geography_marine_polys.geojson de Natural Earth 5.1.2 (dépôt
 nvkelso/natural-earth-vector, étiquette v5.1.2), domaine public. Son empreinte SHA-256 est vérifiée :
@@ -14,7 +14,7 @@ Sortie, réduite au strict nécessaire pour dire « dans quelle mer » est un ro
   - entités rangées de la plus petite à la plus grande (surface approchée) : un point dans deux
     entités emboîtées (un golfe dans un océan) prend la plus précise, la première trouvée.
 Puis geo/index.json (taille et empreinte de mers.json) et la ligne « const GEO = … » de
-crates/hub/static/index.html, comme le fait tools/fonds_carte.sh (l'ancienne page vérifie l'index par
+c/rtkc-hub/static/index.html, comme le fait tools/fonds_carte.sh (l'ancienne page vérifie l'index par
 son empreinte).
 
   python3 -I c/rtkc-hub/tools/fond_mers.py CHEMIN/ne_10m_geography_marine_polys.geojson
@@ -33,7 +33,7 @@ TOLERANCE = 0.05
 SURFACE_MIN = 0.0004  # degrés carrés : anneaux plus petits (environ 2 km de côté) retirés
 DEPOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import donnees_hub  # noqa: E402  (fichiers servis : crates/hub/static, puis c/rtkc-hub/static)
+import donnees_hub  # noqa: E402  (fichiers servis : c/rtkc-hub/static)
 GEO = donnees_hub.statique() / 'geo'
 PAGE = donnees_hub.statique() / 'index.html'
 

@@ -26,10 +26,7 @@ export LC_ALL
 ICI=$(cd "$(dirname "$0")" && pwd)
 RACINE=$(cd "$ICI/../../.." && pwd)
 OUTIL=$RACINE/deploy/bascule/controle-bascule.sh
-# Migrations du hub : dans crates/hub tant que le hub Rust existe, puis dans c/rtkc-hub
-# (sortie du Rust, docs/hub-c/sortie-du-rust.md) ; HUB_MIGRATIONS les désigne à la main.
 MIG=${HUB_MIGRATIONS:-$RACINE/c/rtkc-hub/migrations}
-[ -d "$MIG" ] || MIG=$RACINE/crates/hub/migrations
 SECRET=MOTDEPASSE-FACTICE-9431
 ADRESSE=192.0.2.77
 

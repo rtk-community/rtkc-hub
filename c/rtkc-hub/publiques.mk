@@ -26,9 +26,8 @@ LDHARDEN = -pie -Wl,-z,relro,-z,now
 CPPFLAGS += -Iinclude -Isrc -isystem /usr/include/postgresql
 SAN     = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 VG      = valgrind --leak-check=full --errors-for-leak-kinds=all --error-exitcode=99 -q
-# Migrations du hub : crates/hub/migrations tant que le hub Rust existe, puis ./migrations
-# (sortie du Rust, docs/hub-c/sortie-du-rust.md) ; lues par test-publiques-bilan.
-HUB_MIGRATIONS ?= $(abspath $(firstword $(wildcard migrations ../../crates/hub/migrations)))
+# Migrations lues par test-publiques-bilan.
+HUB_MIGRATIONS ?= $(abspath migrations)
 export HUB_MIGRATIONS
 FUZZ_GCC_DIR := $(patsubst %/,%,$(dir $(lastword $(sort $(wildcard /usr/lib/gcc/*/*/libstdc++.so)))))
 FUZZ_CC = $(CLANG) $(if $(FUZZ_GCC_DIR),--gcc-install-dir=$(FUZZ_GCC_DIR))

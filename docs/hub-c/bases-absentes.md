@@ -2,7 +2,7 @@
 
 Propre au hub C (le hub Rust garde l'ancien comportement). Code : `c/rtkc-hub/src/bases_absentes.h`,
 `src/poller.c` (`presence_relever`, `fermer_alertes_hors_suivi`), `src/routes_bases_absentes.c` ;
-migration `crates/hub/migrations/0185_bases_absentes.sql` ; essai de bout en bout
+migration `c/rtkc-hub/migrations/0185_bases_absentes.sql` ; essai de bout en bout
 `c/rtkc-hub/tools/essai_bases_absentes.py` (`make essai-bases-absentes`).
 
 ## 1. Le défaut corrigé

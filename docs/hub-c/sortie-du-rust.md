@@ -281,12 +281,11 @@ graine).
    Pour les contre-épreuves, `make essai-reference-pile` lance le cas 5,
    `make essai-reference-pages` le cas 6 et `make essai-reference-banc` les cas
    7 à 11. Les cas 7 à 10 reprennent respectivement le mécanisme des cas 1 à 4.
-4. **Déplacer les données du hub hors de `crates/hub`** : `HUB_MIGRATIONS` et `HUB_STATIC` les
-   cherchent encore dans `crates/hub/migrations` et `crates/hub/static` (aucun
-   `c/rtkc-hub/migrations` ni `c/rtkc-hub/static` dans cette copie) ;
-   `scripts/test-hub-meteo-sources-ui.cjs` et `scripts/test-hub-langues.cjs` lisent
-   `crates/hub/static/index.html` en dur. C'est un `git mv` (les empreintes des migrations ne
-   changent pas : `make essai-migrations-deplacees`).
+4. **Données déplacées.** Les migrations et les fichiers servis sont dans
+   `c/rtkc-hub/migrations` et `c/rtkc-hub/static`. Les variables `HUB_MIGRATIONS` et
+   `HUB_STATIC` permettent de désigner une autre copie pour les essais. Le contrôle
+   `scripts/migrations-figees.py` accepte aussi une référence Git antérieure au déplacement.
+   `make essai-migrations-deplacees` vérifie la reprise d’une base et ses empreintes.
 5. Puis seulement retirer `crates/hub`, les oracles qui en dépendent et les cibles `-rust`,
    `-figer`, `-temoin`.
 

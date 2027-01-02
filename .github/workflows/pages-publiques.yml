@@ -22,7 +22,7 @@ on:
       - 'c/rtkc-hub/fuzz/seeds/fuzz_publiques*/**'
       - 'c/rtkc-hub/tools/mesure_publiques.c'
       - 'c/rtkc-hub/tools/base_jetable.sh'
-      - 'crates/hub/migrations/**'
+      - 'c/rtkc-hub/migrations/**'
       - 'c/rtkc-hub/publiques.mk'
       - '.github/workflows/pages-publiques.yml'
   push:
@@ -33,7 +33,7 @@ on:
       - 'c/rtkc-hub/src/db.*'
       - 'c/rtkc-hub/src/migrate.*'
       - 'c/rtkc-hub/publiques.mk'
-      - 'crates/hub/migrations/**'
+      - 'c/rtkc-hub/migrations/**'
       - '.github/workflows/pages-publiques.yml'
   workflow_dispatch:
 

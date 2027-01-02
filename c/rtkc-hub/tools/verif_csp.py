@@ -120,8 +120,8 @@ FICHIERS = ['/rover-app.js', '/rover-links.js', '/rover-sw.js', '/rover.webmanif
 # dépôt ; et ce fichier doit bien différer du figé, sinon la déclaration est à retirer.
 #  - /rover-app.js : une hauteur inconnue n'est plus prise pour zéro.
 #  - /rover-links.js et /charte.css : commentaires seulement.
-FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js',
-                     '/rover-links.js': ICI.parent.parent.parent / 'crates/hub/static/rover-links.js',
+FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'c/rtkc-hub/static/rover-app.js',
+                     '/rover-links.js': ICI.parent.parent.parent / 'c/rtkc-hub/static/rover-links.js',
                      '/charte.css': ICI.parent.parent.parent / 'crates/charte/charte.css'}
 # Réponses qui ne sont pas des fichiers : seuls le code et les en-têtes sont comparés ici (leurs
 # corps le sont par le banc d'équivalence, scénario par scénario).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Rover web (page /rover du hub, design Vigie) : liaisons avec le récepteur GNSS. Copie de
-// crates/hub/static/rover-links.js (même interface RoverLinks, mêmes pilotes), dont les messages
+// c/rtkc-hub/static/rover-links.js (même interface RoverLinks, mêmes pilotes), dont les messages
 // suivent la langue de la page (<html lang>). (USB, Bluetooth classique, Bluetooth basse consommation), dans le navigateur :
 //
 // - USB par câble OTG sur Android : WebUSB, avec les pilotes des adaptateurs courants des récepteurs

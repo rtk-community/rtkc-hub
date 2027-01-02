@@ -84,7 +84,7 @@ et `make adoption-unitaire` (lecture de la 1005 dans un flux, tolérance).
 
 ## Migration et retour arrière
 
-Migration `crates/hub/migrations/0182_adoptions_reference.sql` : table `base_reference_adoptions`
+Migration `c/rtkc-hub/migrations/0182_adoptions_reference.sql` : table `base_reference_adoptions`
 (lue et écrite par le hub C seulement). Aucune donnée existante n'est modifiée. Le réglage du
 minimum est une ligne de `settings`, absente tant que l'administrateur ne l'a pas changé.
 

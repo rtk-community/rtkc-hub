@@ -64,7 +64,7 @@ y sont prises et libérées d'un coup à la fin. On supprime ainsi la plupart de
 - Les ≈ 790 requêtes du hub sont recopiées **mot pour mot** depuis le Rust (même SQL, mêmes
   paramètres) : la base ne voit aucune différence, et la comparaison de l'état final est
   directe.
-- **Migrations** : les fichiers de `crates/hub/migrations/` sont lus tels quels. Le C tient la
+- **Migrations** : les fichiers de `c/rtkc-hub/migrations/` sont lus tels quels. Le C tient la
   même table de suivi que sqlx (`_sqlx_migrations` : version, description, empreinte **SHA-384**
   du fichier, succès, durée). Il refuse de démarrer si la base contient une migration qu'il ne
   connaît pas ou dont l'empreinte diffère (comme sqlx). Rust et C peuvent ainsi alterner sur la

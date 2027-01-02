@@ -30,8 +30,8 @@
 - **C23** pour les programmes du projet qui sont installés et pour le code nouveau : le caster
   (`caster/`), les services du hub (`c/rtkc-hub`), les codecs et le moteur GNSS (`c_port/`). Les
   programmes Rust de `crates/` ne sont plus installés : ils servent de référence de comparaison.
-  L'image du hub prend encore dans `crates/` des fichiers sans code Rust (migrations de la base,
-  ancienne interface, charte et police). Les calculs sont décrits dans [moteur.md](moteur.md).
+  Les migrations et l’ancienne interface se trouvent dans `c/rtkc-hub/`. L’image prend encore
+  la charte et la police dans `crates/`. Les calculs sont décrits dans [moteur.md](moteur.md).
 - **Moteur GNSS** : `gnss-ppp live` suit les bases `ppp_enabled` (PPP-AR avec les corrections SSR
   d'un mountpoint du caster, écart à la référence, adoption) ; `gnss-ssr` combine des flux SSR et
   publie un IGS SSR sur le caster, comme une source ordinaire.
