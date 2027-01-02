@@ -12,7 +12,8 @@ name: Preuves du port C23 (bout en bout)
 #     Les 31 scénarios du Hub C sont exécutés dans « suite ».
 #   - « suite » (mêmes conditions que « rapides », en même temps sur une autre machine) : normes gcc-14 et
 #     clang-18, calcul de la station virtuelle contre ses valeurs attendues (c_port/vrs/tests), essais du
-#     hub C qui se jouent l'un après l'autre (make check-suite), puis la politique de sécurité de contenu
+#     hub C qui se jouent l'un après l'autre (make check-suite), contrats et contre-épreuves
+#     (make -k verif-integration-c contre-integration-c), puis la politique de sécurité de contenu
 #     (make verif-csp) ;
 #   - « appairage » (mêmes jours que « chaînes », dans une tâche à part) : l'appairage et la première
 #     diffusion d'une vraie Station (make essai-appairage-station) ;
