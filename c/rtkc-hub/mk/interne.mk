@@ -78,7 +78,7 @@ vigie-a-faire-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-a-faire.cjs vigie $(B)/gen/vigie
 valgrind: valgrind-interne
 valgrind-interne: $(B)/test-interne-vg $(B)/test-interne-causes-vg $(B)/test-interne-texte-vg
-	$(VG) $(B)/test-interne-vg 1000
+	$(VG) $(B)/test-interne-vg 2000
 	$(VG) $(B)/test-interne-causes-vg 1000
 	$(VG) $(B)/test-interne-texte-vg
 fuzz: fuzz-interne

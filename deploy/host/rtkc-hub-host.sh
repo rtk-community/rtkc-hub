@@ -72,7 +72,9 @@ report() {
   programmes=$(timeout 90 python3 -I "$HUB_DIR/deploy/host/programmes.py" "$HUB_DIR" || echo null)
   # Les textes de longueur libre passent par des descripteurs : un argument de commande est limité à
   # 128 Kio, et une liste trop longue empêchait d'écrire tout le relevé.
-  python3 - updates.json "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" <<'PY' 3<<<"$upg" 4<<<"$upcoming" 5<<<"$versions" 6<<<"$programmes" | write_host_file updates.json
+  local pare_feu
+  pare_feu=$(sed -n 's/^HUB_FIREWALL_EXPECTED=//p' "$HUB_DIR/.env" 2>/dev/null | tail -n 1)
+  python3 - updates.json "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" "$pare_feu" <<'PY' 3<<<"$upg" 4<<<"$upcoming" 5<<<"$versions" 6<<<"$programmes" | write_host_file updates.json
 import json, runpy, sys, datetime
 f, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, helper, upg_su = sys.argv[1:12]
 upg, upcoming, versions, programmes = (open(d, encoding="utf-8", errors="replace").read() for d in (3, 4, 5, 6))
@@ -86,7 +88,8 @@ def partie(cle, texte, nom):
         return {cle: lu}
     print("rtkc-hub-host : " + nom + " : relevé absent ou illisible", file=sys.stderr)
     return {}
-hub_notes = runpy.run_path(helper)["hub_notes"]
+outils = runpy.run_path(helper)
+hub_notes = outils["hub_notes"]
 pk = [l for l in upg.splitlines() if l.strip()]
 json.dump({
   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -95,6 +98,7 @@ json.dump({
   "hub_rev": rev, "hub_branch": branch, "hub_behind": None if behind == "null" else int(behind),
   "hub_target_rev": target[:12] or None, "hub_target_tag": target_tag[:64] or None,
   "hub_upcoming": hub_notes(upcoming),
+  "firewall": outils["pare_feu"](sys.argv[12]),
   **partie("hub_releases", versions, "versions publiées"), **partie("programs", programmes, "programmes utilisés"),
 }, sys.stdout)
 PY

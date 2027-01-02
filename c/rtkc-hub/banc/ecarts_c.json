@@ -114,6 +114,7 @@
     "commit": "2e97a9e7e"
    },
    {"ou": "version = 205 AND description = 'inscription sans compte'", "raison": "migration 0205 (table base_inscription, inscription sans compte fermée d'origine, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.", "commit": "migration inscription_sans_compte", "requise": true},
+   {"ou": "version = 206 AND description = 'position calculee'", "raison": "migration 0206 (positions calculées par les Stations, table propre au hub C, vide dans tous les scénarios) : absente de la référence figée. Exiger exactement une ligne.", "commit": "migration position_calculee", "requise": true},
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
     "raison": "migration 0161 (DNS dynamique, tables propres au hub C, vides tant que la fonction, éteinte par défaut, n'a pas tourné) : arrivée dans les migrations après le gel de la référence figée du Rust (18/12/2026, le Rust gelé ne l'avait pas) ; seule sa ligne est mise de côté",
@@ -811,7 +812,7 @@
     "réglage (défaut)"
    ],
    "contrat": "liaison",
-   "raison": "Adresse des Stations, observation, adresse abrégée et plafonds des nouvelles bases. Pour le client historique, attente_longue vaut faux. Le suffixe libre remplace le motif du nom occupé. suggested_mountpoints annonce ce nom à l'opérateur (5b6abf38). Les deux créations du premier accord automatique consomment les deux places du jour pour son adresse, dans la liste et en base.",
+   "raison": "Adresse des Stations, observation, adresse abrégée et plafonds des nouvelles bases. Pour le client historique, attente_longue vaut faux. Un nom occupé garde le motif du Rust : le Hub n'en invente pas un autre. Les deux créations du premier accord automatique consomment les deux places du jour pour son adresse, dans la liste et en base.",
    "scenarios": [
     "appairage"
    ],

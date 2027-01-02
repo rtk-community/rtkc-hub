@@ -123,6 +123,8 @@ serveur | host:archive_days:* | warning | serveur
 serveur | host:mem | warning | serveur
 serveur | host:temp | critical | serveur
 serveur | host:throttled | critical | serveur
+serveur | host:clock | warning | serveur
+serveur | host:firewall | warning | serveur
 serveur | host:container:* | critical | serveur
 serveur | host:storage:* | critical warning | serveur
 serveur | host:backup:offsite | warning | serveur

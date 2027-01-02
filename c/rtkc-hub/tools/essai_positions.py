@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import secrets
 import sys
 import tempfile
@@ -103,6 +104,20 @@ def exercice(binaire, racine, mode):
                  'précision à plat PPP et précision en hauteur RTK')
         verifier(autre['ppp_horizontal_m'] is None and autre['rtk_horizontal_m'] is None,
                  'ni une mesure flottante ni une mesure ancienne ne confirment un déplacement')
+        # Aucune voisine : seulement des bases sur le même site, ou vraiment personne à portée.
+        detail = re.search(r'MH_RTK_SAME_SITE "([^"]+)"', (Path(__file__).resolve().parents[1] / 'src/rtk.h').read_text()).group(1)
+        socle.psql(base, db, f"""
+          UPDATE watch_config SET enabled=true WHERE id=1;
+          UPDATE bases SET rtk_enabled=true, ref_x=4627851, ref_y=119640, ref_z=4372993 WHERE mountpoint IN ('P0003','P0004');
+          INSERT INTO base_watch(mountpoint,verdict,updated_at) VALUES ('P0003','ok',now()),('P0004','ok',now())
+            ON CONFLICT (mountpoint) DO UPDATE SET verdict='ok', updated_at=now();
+          INSERT INTO base_rtk_state(mountpoint,status,detail) VALUES
+            ('P0003','no_reference','{detail}'),('P0004','no_reference','aucune base voisine');
+        """)
+        lignes = {b['mountpoint']: b for b in appel('GET', 'positions?q=P000&limit=200', 200, jeton=lecteur)['items']}
+        verifier([lignes[m]['reason'] for m in ('P0003', 'P0004')] == ['same_site', 'no_neighbour'],
+                 f'même site distingué de « aucune voisine » ({lignes["P0003"]["reason"]}, {lignes["P0004"]["reason"]})')
+        socle.psql(base, db, "UPDATE bases SET rtk_enabled=false WHERE mountpoint IN ('P0003','P0004')")
         # La référence et sa génération ne bougent pas durant la confirmation,
         # mais la moyenne PPP peut être remplacée par une nouvelle solution.
         socle.psql(base, db, """

@@ -3,15 +3,21 @@
 #
 # PPP temps réel sur les bases : port de crates/hub/src/ppp.rs (migration en C23 du service
 # gnss-ppp, docs/migration-c/inventaire.md). Calculs dans src/ppp.c, accès à la base dans
-# src/ppp_db.c. Pas encore appelé par un programme du hub C : essais, comparaison et valgrind.
-#   make check-ppp       essais repris du module Rust (ASan + UBSan, fuites comprises)
-#   make valgrind-ppp    mêmes essais C sous Valgrind
+# src/ppp_db.c. Les deux essais C sont indépendants de la comparaison avec le relevé historique.
+#   make check-ppp       calculs et accès PostgreSQL jetable (ASan + UBSan, fuites comprises)
+#   make valgrind-ppp    mêmes essais C sous Valgrind, sans relevé de référence
 #   make compare-ppp     le C contre l'oracle Rust (oracle-gnss, commandes ppp_*), au bit près :
 #                        calculs purs, puis opérations sur une base PostgreSQL jetable
 #                        (tools/base_jetable.sh, 127.0.0.1)
 #   make fuzz-ppp        libFuzzer (antenne annoncée, convention de point, ANTEX, textes du flux)
 PPP_SRC = src/ppp.c src/leve_outils.c src/json.c src/engine_pur.c src/chrono.c src/text.c src/buf.c src/http.c ../../c_port/src/gc_geo.c
-ALL_C += src/ppp.c src/ppp_db.c tests/test_ppp.c
+ALL_C += src/ppp.c src/ppp_db.c tests/test_ppp.c tests/test_ppp_db.c
+
+PPP_DB_TEST_SRC = tests/test_ppp_db.c src/ppp_db.c src/db.c src/migrate.c src/log.c src/comptes.c $(PPP_SRC)
+$(B)/test-ppp-db-san: $(PPP_DB_TEST_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(PPP_DB_TEST_SRC) $(GNSS_LIB_SAN) -Wl,--gc-sections $(HUB_LIBS) -o $@
+$(B)/test-ppp-db-vg: $(PPP_DB_TEST_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) -ffunction-sections -fdata-sections $(PPP_DB_TEST_SRC) $(GNSS_LIB) -Wl,--gc-sections $(HUB_LIBS) -o $@
 
 $(B)/test-ppp-san: tests/test_ppp.c $(PPP_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ppp.c $(PPP_SRC) $(GNSS_LIB_SAN) -ljansson -lcrypto -lm -o $@
@@ -41,11 +47,13 @@ PPP_CAS ?= 20000
 PPP_SCENARIOS ?= 300
 .PHONY: check-ppp valgrind-ppp compare-ppp fuzz-ppp
 check: check-ppp
-check-ppp: $(B)/test-ppp-san
+check-ppp: $(B)/test-ppp-san $(B)/test-ppp-db-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppp-san
+	tools/base_jetable.sh env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppp-db-san
 valgrind: valgrind-ppp
-valgrind-ppp: $(B)/test-ppp-vg
+valgrind-ppp: $(B)/test-ppp-vg $(B)/test-ppp-db-vg
 	$(VG) $(B)/test-ppp-vg
+	tools/base_jetable.sh $(VG) $(B)/test-ppp-db-vg
 compare-ppp: $(B)/mh-service-san
 	tools/base_jetable.sh $(PYTHON) -I tools/compare_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-san \
 	  --cas $(PPP_CAS) --scenarios $(PPP_SCENARIOS)

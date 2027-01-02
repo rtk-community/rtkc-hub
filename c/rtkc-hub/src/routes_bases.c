@@ -9,6 +9,7 @@
 
 #include "ai_contexte.h"
 #include "banc.h"
+#include "bases_absentes.h"
 #include "comptes.h"
 #include "decipede_position.h"
 #include "json.h"
@@ -406,7 +407,9 @@ out:
 }
 
 /* GET /api/v1/overview. Propre au hub C : avec ?unacked=true, la réponse ajoute « alerts_unacked »
- * (alertes ouvertes pas encore acquittées, par niveau), le compteur « en cours » de l'en-tête Vigie ;
+ * (alertes ouvertes pas encore acquittées, par niveau), le compteur « en cours » de l'en-tête Vigie,
+ * et « bases_comptees » (bases non archivées, sans les entrées absentes de la table des sources), le
+ * nombre de bases de l'en-tête, le même que « bases_total » de GET /api/v1/bases-live ;
  * sans ce paramètre, la réponse est celle du hub Rust. Écart voulu : « qc_score_avg » ne compte pas
  * les bases muettes (aucune donnée depuis 5 minutes, score_base.h) ; le Rust gardait leur dernier
  * score. */
@@ -447,7 +450,9 @@ void mh_h_core_overview(mh_ctx *c)
 					 SQL_OVERVIEW(",\n            'alerts_unacked', (SELECT json_object_agg(level, n) FROM "
 						      "(SELECT level, count(*) n FROM alerts WHERE resolved_at IS NULL AND "
 						      "acked_at IS NULL AND ($1::bigint IS NULL OR mountpoint IN "
-						      "(SELECT mountpoint FROM bases WHERE owner_id = $1)) GROUP BY level) l)"),
+						      "(SELECT mountpoint FROM bases WHERE owner_id = $1)) GROUP BY level) l),\n"
+						      "            'bases_comptees', (SELECT count(*) FROM bases WHERE state <> "
+						      "'archived' AND NOT " MH_BA_SQL_ABSENTE("bases") ")"),
 					 1, v, nullptr),
 				    false);
 		} else

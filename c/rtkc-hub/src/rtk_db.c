@@ -72,6 +72,9 @@ int mh_rtk_targets(mh_db *db, mh_rtk_target **out, size_t *n, mh_buf *err)
 {
 	*out = nullptr;
 	*n = 0;
+	char min_m[32];
+	snprintf(min_m, sizeof min_m, "%.1f", MH_RTK_MIN_M);
+	const char *v[1] = {min_m};
 	PGresult *r = mh_q(
 		db,
 		"SELECT b.mountpoint, b.origin, b.ref_x, b.ref_y, b.ref_z,\n"
@@ -89,7 +92,12 @@ int mh_rtk_targets(mh_db *db, mh_rtk_target **out, size_t *n, mh_buf *err)
 		"                  b.receiver->>'antenna' AS announced_antenna, r.announced_antenna AS "
 		"reference_announced_antenna,\n"
 		"                  b.ref_point, r.ref_point AS reference_ref_point,\n"
-		"                  b.arp_height_m, r.arp_height_m AS reference_arp_height_m\n"
+		"                  b.arp_height_m, r.arp_height_m AS reference_arp_height_m,\n"
+		"                  EXISTS (SELECT 1 FROM bases s WHERE s.mountpoint <> b.mountpoint AND s.state IN "
+		"('active', 'degraded')\n"
+		"                             AND s.last_seen_at > now() - interval '5 minutes'\n"
+		"                             AND sqrt((s.ref_x - b.ref_x)^2 + (s.ref_y - b.ref_y)^2 + (s.ref_z - "
+		"b.ref_z)^2) < $1::float8) AS same_site\n"
 		"             FROM bases b\n"
 		"             LEFT JOIN LATERAL (\n"
 		"               SELECT c.mountpoint, c.ref_x, c.ref_y, c.ref_z, c.km, c.antenna, c.antenna_serial, "
@@ -122,12 +130,13 @@ int mh_rtk_targets(mh_db *db, mh_rtk_target **out, size_t *n, mh_buf *err)
 		"                        WHERE c.mountpoint <> b.mountpoint AND c.state IN ('active', 'degraded') AND "
 		"c.ref_x IS NOT NULL\n"
 		"                          AND c.last_seen_at > now() - interval '5 minutes') c\n"
-		"                WHERE c.imposed OR c.km <= (SELECT rtk_max_km FROM ssr_config WHERE id = 1)\n"
+		"                WHERE c.imposed OR (c.km >= $1::float8 / 1000.0 AND c.km <= (SELECT rtk_max_km FROM "
+		"ssr_config WHERE id = 1))\n"
 		"                ORDER BY c.imposed DESC, c.kept DESC, c.stuck, c.active DESC, c.km\n"
 		"                LIMIT (SELECT greatest(1, rtk_neighbours) FROM ssr_config WHERE id = 1)\n"
 		"             ) r ON true\n"
 		"            WHERE b.rtk_enabled AND b.state <> 'archived' ORDER BY b.mountpoint, r.rank",
-		0, nullptr, nullptr);
+		1, v, nullptr);
 	if (!mh_db_ok(r)) {
 		db_err(r, err);
 		PQclear(r);
@@ -188,6 +197,7 @@ int mh_rtk_targets(mh_db *db, mh_rtk_target **out, size_t *n, mh_buf *err)
 			x->arp_height_m = strtod(PQgetvalue(r, k, 23), nullptr);
 		if ((x->has_reference_arp_height = !PQgetisnull(r, k, 24)))
 			x->reference_arp_height_m = strtod(PQgetvalue(r, k, 24), nullptr);
+		x->same_site = !PQgetisnull(r, k, 25) && PQgetvalue(r, k, 25)[0] == 't';
 	}
 	PQclear(r);
 	*out = t;

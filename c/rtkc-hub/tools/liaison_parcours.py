@@ -165,15 +165,53 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         accepter(mp, i, mp, False)
 
     def homonyme():
-        sql("""INSERT INTO bases(mountpoint,origin,state) VALUES
-               ('EST','local','archived'), ('EST-2','local','active')""")
-        i = demande('Autre', 'EST')
-        verifier(carte(i)['suggested_mountpoints'] == ['EST-3'], 'nom libre annoncé avant accord')
-        sql("INSERT INTO bases(mountpoint,origin,state) VALUES ('EST-3','local','active')")
-        refus = gestion(f'pairing{i}/accept', {'mountpoints': ['EST-3'], 'create': True, 'exact_mountpoints': True}, 409)
-        verifier(refus['code'] == 'mountpoints_changed', 'nom pris entre-temps : le refus le dit à la page')
-        verifier(carte(i)['suggested_mountpoints'] == ['EST-4'], 'nouveau nom annoncé si le premier est pris')
-        accepter('Autre', i, 'EST-4', True)
+        """Le nom vient de la Station : s'il est pris, le Hub n'en invente pas un autre."""
+        sql("""INSERT INTO bases(mountpoint,origin,state) VALUES ('EST','local','active')""")
+        i = demande('Autre', 'est')
+        verifier('suggested_mountpoints' not in carte(i), 'aucun autre nom proposé')
+        for corps in ({}, {'exact_mountpoints': True}):
+            gestion(f'pairing{i}/accept', dict(corps, mountpoints=['est'], create=True), 409)
+        verifier(sql("SELECT string_agg(mountpoint,',') FROM bases WHERE lower(mountpoint) LIKE 'est%'") == 'EST',
+                 'aucune base créée')
+        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['EST'], 'create': False, 'replace_existing': True})
+        verifier(rep['mountpoints'] == ['EST'] and rep['created_base'] is False, 'base existante reprise avec son nom')
+        station('Autre', i + '/confirm', {})
+
+    def homonyme_automatique():
+        """Validation automatique : un nom pris attend l'administrateur."""
+        regles = gestion('pairing/auto')['policy']
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+        try:
+            i, corps = ouvrir('Homonyme', 'EST', ip='127.0.0.51')
+            verifier(station('Homonyme', i + '/reveal', corps, ip='127.0.0.51')['state'] == 'pending', 'nom pris : attente')
+            motifs = carte(i)['auto_checks']['reasons']
+            verifier(len(motifs) == 1 and 'déjà pris' in motifs[0] and
+                     sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'EST-%'") == '0', f'motif juste : {motifs}')
+            station('Homonyme', i + '/withdraw', {}, ip='127.0.0.51')
+            i, corps = ouvrir('Jumeaux', ['DOUBLE', 'double'], pipes=['R1', 'R2'], ip='127.0.0.52')
+            verifier(station('Jumeaux', i + '/reveal', corps, ip='127.0.0.52')['state'] == 'pending' and
+                     sql("SELECT count(*) FROM bases WHERE lower(mountpoint)='double'") == '0', 'même nom deux fois : attente')
+            station('Jumeaux', i + '/withdraw', {}, ip='127.0.0.52')
+        finally:
+            gestion('pairing/auto', regles, methode='PUT')
+
+    def ancien_suffixe():
+        """Base « -2 » d'une version précédente : une fois déliée, la Station retrouve son vrai nom."""
+        sql("INSERT INTO bases(mountpoint,origin,state) VALUES ('SGX','local','active')")
+        i = demande('Toit', 'SGX-2')
+        accepter('Toit', i, 'SGX-2', True)
+        i, corps = ouvrir('Toit', 'SGX', pipes=['R1'])
+        rep = station('Toit', i + '/reveal', corps)
+        verifier(rep['state'] == 'accepted' and station('Toit', i)['hub']['mountpoint'] == 'SGX-2', 'liaison active conservée, rien de coupé')
+        station('Toit', i + '/confirm', {})
+        retirer('SGX-2')
+        i = demande('Toit', 'SGX')
+        b = carte(i)['existing_bases'][0]
+        verifier(b['mountpoint'] == 'SGX' and not b['linked'] and b['available'], f'vrai nom proposé au remplacement : {b}')
+        gestion(f'pairing{i}/accept', {'mountpoints': ['SGX'], 'create': True}, 409)
+        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['SGX'], 'replace_existing': True, 'exact_mountpoints': True})
+        verifier(rep['mountpoints'] == ['SGX'], 'base SGX reprise par la Station')
+        station('Toit', i + '/confirm', {})
 
     def recepteur():
         accepter('Maison', demande('Maison', 'TOIT'), 'TOIT', True)
@@ -263,9 +301,9 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         i = demande('Premiere', 'CEDRE')
         b = carte(i)['existing_bases'][0]
         verifier(not b['linked'] and 'unlinked' not in b, f'base réattribuée non proposée à l’ancienne Station : {b}')
-        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['CEDRE'], 'create': True})
-        verifier(rep['mountpoints'] == ['CEDRE-2'] and rep['created_base'], 'un accord crée une autre base')
-        station('Premiere', i + '/confirm', {})
+        gestion(f'pairing{i}/accept', {'mountpoints': ['CEDRE'], 'create': True}, 409)
+        verifier(sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'CEDRE-%'") == '0', 'un accord simple ne crée rien')
+        station('Premiere', i + '/withdraw', {})
 
     def reattribuee_automatique():
         """Validation automatique : un récepteur renommé ne dispense pas une clé retirée de l’accord."""
@@ -359,7 +397,8 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
 
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
-                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
+                 lambda: archives('LAC', False), homonyme, homonyme_automatique,
+                 ancien_suffixe, migration, recepteur, autre_nom,
                  reattribuee, reattribuee_automatique, ligne_presente, casse, place_rendue):
         try:
             test()

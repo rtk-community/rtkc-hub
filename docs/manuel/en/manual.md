@@ -164,7 +164,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
 | `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
 | `PPP_SSR_SAT_PCV` | `1`: the live PPP of the bases also applies the phase centre variation of the satellite antennas (experimental, default `0`); surveys always apply it when the antenna table provides it |
-| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
+| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM`, `ALERT_WATCH_EMAIL`, `HUB_PUBLIC_URL` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
 | `HUB_SOURCE_URL` | address of the source code of the version being served, to change if you modify the hub (see [§ 24](#acknowledgements)); `https` only, default: the project's public repository |
@@ -246,8 +246,10 @@ Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443,
 with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
 that no Hub is responding.
 
-- Check each base name before selecting **Accept**. If another Station uses the name,
-  the Hub shows the available name it proposes. If this Station’s base is archived
+- Check each base name before selecting **Accept**. It is the mountpoint
+  given by the Station: the Hub does not change it. If the name is already taken, tick the
+  replacement when it is the same base. Otherwise, change the mountpoint in the Station, then
+  send the request again. If this Station’s base is archived
   or quarantined, follow the link to its details and reactivate it before accepting.
   If the Station asks for another name, accepting creates a new base.
   Replacing an older Station may require the code it displays.
@@ -260,8 +262,8 @@ that no Hub is responding.
 Operators and administrators can select **Unlink** under **Linked Stations** or on the
 base details page. Check the list of bases before confirming. The Hub revokes access
 and disconnects the sources. The names and history are kept. The same Station can
-recover its bases with your approval. You can also give it another name: the Hub then
-creates a new base. If a receiver was renamed, propose the original
+recover its bases with your approval. With another mountpoint, set in the
+Station, accepting creates a new base. If a receiver was renamed, propose the original
 base name. The Hub recognises the Station by its key.
 
 For an older link with no recorded key, only the listed base is affected. For a base
@@ -500,6 +502,15 @@ ITRF2020 and ETRF2000.
 <a id="rovers"></a>
 ## 7. Rovers, sessions and moderation
 
+### Connect the first rover
+
+1. In **Rovers → Connected**, choose **Copy settings** while the list is empty. Enter the caster address and port (2101 by default) in your rover’s NTRIP client. If the address is missing, check the installation summary. Enable TLS when indicated.
+2. Choose **NEAR** and enable **GGA** position reporting to select a nearby base. For a specific base, use its mountpoint name. At least one base must be transmitting.
+3. Leave both credentials blank by default. Anyone who can reach the caster can then connect. At home, port 2101 stays closed to the Internet until you open it. To restrict access or create a required account, go to **Rovers → NTRIP accounts**.
+4. Connect and check that the rover appears under **Connected** and receives corrections.
+
+### Monitor sessions
+
 - **Sessions**: current connections and history (clients, sources, internal subscriptions).
 - **Rovers**: each client session is assessed from its GGA: usage class (static, on foot,
   agricultural machine, vehicle, drone, fixed position), software, fix quality, TTFF, base served and
@@ -577,16 +588,17 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 ### Ginan: regional SSR
 
-**Off by default.** To turn it on: first install it on the server, in the hub folder: add
-`ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
-example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
-first build the image and give its name in `GINAN_IMAGE`; the step by step is in
-`tiers/ginan/LISEZMOI.md`. On a rented server,
-`sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
-does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
-Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
-page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
-(`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until
+**Installed with the hub, off by default.** The program is downloaded during installation and updates on an
+x86-64 server with at least 16 GB of memory and 30 GB free on the disk; elsewhere the hub works without it.
+While off, it stays at rest: no computation, no database. To turn it on: the **Ginan** switch in
+**Network › SSR and PPP › Ginan**.
+In `.env`, `HUB_GINAN=off` does not install it and `HUB_GINAN=on` also installs it with less memory, at the next
+update. On Windows, install it by hand: `docker compose --profile ginan up -d`.
+On ARM64 (Raspberry Pi), first build the image and give its name in `GINAN_IMAGE`; the step by step is in
+`tiers/ginan/LISEZMOI.md`.
+Open **Memory and cores for Ginan** to see its resource budget. Default limits: 8 GB of memory and 4 cores for the
+computation (`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database.
+Until
 starting orbits are chosen, the setting is “combined output”; if the SSR combination is off, Ginan
 starts from ephemerides only (the page states the value really used). Ginan, in network mode on the hub server
 (compose profile `ginan`), estimates satellite clocks and code and phase biases from our bases and
@@ -623,7 +635,8 @@ as well.
 ### RTK check by neighbouring bases and network
 
 **RTK check**: continuous baselines from neighbouring bases (broadcast ephemerides,
-fixed ambiguities), millimetre-level offsets without SSR. The **network adjustment** identifies the
+fixed ambiguities), millimetre-level offsets without SSR. A base less than 50 m away, on the
+same antenna for example, is not used as a neighbour unless the administrator imposes it through the API (`rtk_reference`). The **network adjustment** identifies the
 station that moved (the base or its reference). **Align references with the network** makes the
 positions mutually consistent; a base whose reference is at the ground marker is left out and named.
 
@@ -688,7 +701,7 @@ Probes, coverage and per-position decision are displayed there.
   `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
   `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
-  `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
+  `.env` (`ALERT_WEBHOOK_URL`, Telegram or `ALERT_WATCH_EMAIL` with email configured); the Alerts page says whether this watch is on. For the machine
   itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
   Many bases silent at the same time (caster stopped, network down): one message sums them
   up and one says "resolved"; the details stay on the Alerts page. A base that goes silent afterwards, or is
@@ -717,13 +730,18 @@ Probes, coverage and per-position decision are displayed there.
     could not see. "I have seen" does the same as "Acknowledge", for the alerts the button announces. A case
     already seen stays on the page as long as the failure lasts, and is "to look at" again when an alert
     gets worse or opens.
-  - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
-    `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
-    `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
-    administrators, for security alerts and when the hub's background tasks stop (`hub:poller`,
-    restarted by the hub itself). The end of an alert is sent too, except by e-mail to the
-    administrators: it then shows in the tab. With none of these
-    settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
+  - **Sending alerts**. For network alerts above the information level, the hub uses
+    the configured webhook (`ALERT_WEBHOOK_URL`), Telegram (`TELEGRAM_BOT_TOKEN` and
+    `TELEGRAM_CHAT_ID`) and email (`SMTP_URL` and `SMTP_FROM`). Each active administrator with
+    an email address receives alerts and recovery notices. Base owners keep their own notifications.
+    If no channel is configured, check the Alerts page.
+    An administrator can select **Send a test email** on that page.
+    Check your inbox and spam folder. For outages of the hub or its database, also enter
+    a single address in `ALERT_WATCH_EMAIL` and test the host watch.
+    Set `HUB_PUBLIC_URL` to the HTTPS address that opens Vigie for password reset links.
+    The public API name may lead to another page. If unset, the hub tries to reconstruct
+    the address from the request.
+    An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
     Write `SMTP_URL` as `smtp://account:password@server:587?tls=required`, or

@@ -251,6 +251,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       if (att.req) { bon = bon && tous.length > 0 && tous.every((e) => att.req.test(e.m + ' ' + e.chemin) && (!att.corps || att.corps(e.corps))); } else { bon = bon && tous.length === 0; }
       if (att.msg) { bon = bon && att.msg.test(res.msg); } else if (att.rien) { bon = bon && !res.msg; }
       if (att.dansDlg) { bon = bon && att.dansDlg.test(res.dansDlg || ''); }
+      if (att.inactif) { bon = bon && res.inactif; }
       if (att.h2) { bon = bon && att.h2.test(res.h2); }
       ok(bon, page + ' (' + etat + ') : « ' + res.nom + ' » → ' + vu);
     }

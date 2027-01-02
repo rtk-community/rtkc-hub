@@ -14,6 +14,10 @@
 #define MH_PROGRAMMES_N 8
 #define MH_PROGRAMMES_ANCIEN_S 3600 /* relevé toutes les 5 min, transmis toutes les 10 */
 
+/* Même date d'inventaire pour les programmes et le pare-feu. Date illisible ou trop
+ * éloignée dans le futur = mesure dont on ne peut pas se servir. */
+bool mh_inventaire_ancien(const json_t *at, int64_t now_ns);
+
 /* Remplace, dans `state` (réponse de GET /api/v1/host), updates.programs par sa vue contrôlée :
  *   {"debian_auto": bool|null, "stale": bool, "items": [les MH_PROGRAMMES_N programmes, ordre fixe :
  *     {"id", "state": "on"|"idle"|"off"|"paused"|"restarting"|null, "version": texte|null, "source": "running"|"planned"|"container"|null,

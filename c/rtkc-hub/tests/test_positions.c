@@ -26,6 +26,8 @@ int main(void)
 	check(p,MH_PENDING,"computing");
 	json_object_set_new(p,"rtk",json_string("no_reference"));
 	check(p,MH_STOPPED,"no_neighbour");
+	json_object_set_new(p,"same_site",json_true());
+	check(p,MH_STOPPED,"same_site");
 	json_object_set_new(p,"satellite_on",json_true());
 	check(p,MH_PENDING,"computing");
 	json_object_set_new(p,"ppp",json_string("waiting"));

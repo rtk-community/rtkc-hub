@@ -134,7 +134,8 @@
       nearNom: function (mp) { return mp + " continue d’émettre : on peut encore la demander par son nom."; }, nearRetour: "Des rovers proches peuvent passer sur cette base.",
       nearFaitNon: function (mp) { return mp + " retirée de NEAR."; }, nearFaitOui: function (mp) { return mp + " servie par NEAR."; }, nearReste: "Elle resterait écartée pour l’instant : antenne jugée déplacée, ou base réservée.",
       pasApplique: "Pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
-      active: "activé", desactive: "désactivé", nomLieu: "Nom du lieu", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
+      active: "activé", desactive: "désactivé", nomAffiche: "Nom affiché", nomAfficheAide: function (mp) { return "Titre de la fiche, listes et carte. Visible aussi dans la table des sources. Vide : " + mp + "."; },
+      nomModifier: "Modifier le nom", nomX: function (mp) { return "Les rovers se connectent toujours avec « " + mp + " » : rien n’est coupé."; }, nomLong: "100 caractères au plus.", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
       repere: "Repère", repereDate: "Changer le repère efface la date et la vitesse de la position.", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "État", changerEtat: "Changer l’état", identifiants: "Régénérer les identifiants", archiver: "Archiver",
       etatConfirmeX: function (mp, e) { return "Passer " + mp + " en « " + e + " » ? La base est retirée de la sourcetable et sa source connectée est coupée."; },
@@ -357,7 +358,8 @@
       nearNom: function (mp) { return mp + " keeps broadcasting: it can still be requested by name."; }, nearRetour: "Nearby rovers may move to this base.",
       nearFaitNon: function (mp) { return mp + " removed from NEAR."; }, nearFaitOui: function (mp) { return mp + " served by NEAR."; }, nearReste: "It would stay out for now: antenna considered moved, or base reserved.",
       pasApplique: "Not applied yet: the caster has not taken its table. The hub retries every minute.",
-      active: "on", desactive: "off", nomLieu: "Place name", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
+      active: "on", desactive: "off", nomAffiche: "Display name", nomAfficheAide: function (mp) { return "Page title, lists and map. Also visible in the sourcetable. Empty: " + mp + "."; },
+      nomModifier: "Edit name", nomX: function (mp) { return "Rovers still connect with “" + mp + "”: nothing is cut."; }, nomLong: "100 characters at most.", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
       repere: "Frame", repereDate: "Changing the frame erases the date and the velocity of the position.", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "Status", changerEtat: "Change the status", identifiants: "Regenerate the credentials", archiver: "Archive",
       etatConfirmeX: function (mp, e) { return "Put " + mp + " in “" + e + "”? The base leaves the sourcetable and its connected source is cut."; },
@@ -522,7 +524,7 @@
   }
   function neuve(mp) {
     var d = { mp: mp, b: null, me: {}, rc: [], ev: { events: [] }, stats: null, live: {}, casterUp: null, ext: {}, geoid: false, rx: { orders: [] }, sansOrdres: [],
-      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], iono: null, lu: {} };
+      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], iono: null, calculees: null, lu: {} };
     // Suivi des lectures : hors des données comparées d'une relecture à l'autre (non énumérable).
     Object.defineProperty(d, "suivi", { value: { parti: {}, p: [], moi: false, live: null, rx: null, autres: null } });
     return d;
@@ -613,6 +615,7 @@
       lot("offres", suit ? B + "/update-offers" : null, function (r) { d.offres = r && Array.isArray(r.offers) ? r.offers : []; });
       if (st.voulu.qualite) { lot("iono", staff ? B + "/iono?hours=24&detail=false" : null, function (r) { d.iono = r; }); }
       if (st.voulu.qualite) { lot("demandes", suit ? B + "/survey-requests" : null, function (r) { d.demandes = r && Array.isArray(r.requests) ? r.requests : []; }); }
+      if (st.voulu.qualite) { lot("calculees", suit ? B + "/computed-positions" : null, function (r) { d.calculees = r && Array.isArray(r.items) ? r.items : []; }); }
     }
     if (d.lu.rc) {
       var autres = autresRcv(d), adr = function (x) { return "/api/v1/bases/" + encodeURIComponent(x.mountpoint); };
@@ -1251,7 +1254,7 @@
       VNear.ligne({ id: "rg-vbs", on: !b.vbs_excluded, gris: !peut, icone: VNear.IC.vbs, cl: "vbs", nom: t.vbs, aide: t.vbsX }, lg()) + reglage("ginan_enabled") +
       '<h3 class="nr-grp">' + t.grpSuivi + "</h3>" + ["qc_enabled", "ppp_enabled", "rtk_enabled", "vpn_required"].map(reglage).join("");
     var decl = b.receiver && b.receiver.antenna ? b.receiver.antenna : "—";
-    var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomLieu, { valeur: b.identifier || "", auto: "off" }) +
+    var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomAffiche, { valeur: b.identifier || "", auto: "off", aide: esc(t.nomAfficheAide(d.mp)) }) +
       VB.champ("rg-ant", t.antenne, { valeur: b.antenna_real || "", auto: "off", aide: esc(t.antenneAide(decl)) }) +
       VB.champ("rg-arp", t.hauteur, { valeur: num(b.arp_height_m) === null ? "" : String(b.arp_height_m), mode: "decimal", auto: "off" }) +
       VB.champ("rg-rep", t.repere, { options: t.reperes, valeur: b.ref_frame || "", aide: num(b.ref_epoch) === null ? "" : t.repereDate }) + "</div>" +
@@ -1800,6 +1803,19 @@
     }, function (e) { VB.annonce("err", VB.refus(e, lg())); throw e; });
   }
   function valeur(id) { var el = CTX.main.querySelector("#" + id); return el ? el.value.trim() : ""; }
+  function modifierNom() {
+    var t = T[lg()], mp = CTX.d.mp;
+    var dlg = VB.dialogue(CTX.main, esc(t.nomModifier), "<p>" + esc(t.nomX(mp)) + '</p><div id="nm-msg"></div><div class="fg" style="margin-top:14px">' +
+      VB.champ("nm-nom", t.nomAffiche, { valeur: CTX.d.b.identifier || "", auto: "off", aide: esc(t.nomAfficheAide(mp)) }) + "</div>",
+      VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.enregistrer, "check", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var nom = dlg.querySelector("#nm-nom").value.trim(), b = ev.currentTarget;
+      if (Array.from(nom).length > 100) { dlg.querySelector("#nm-msg").innerHTML = VB.msg("err", t.nomLong); return; }
+      b.disabled = true;
+      patch({ identifier: nom }).then(VB.fermerDialogue, function (e) { b.disabled = false; dlg.querySelector("#nm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
   function enregistrerAntenne() {
     var t = T[lg()], h = valeur("rg-arp").replace(",", ".");
     if (h !== "" && !(isFinite(Number(h)) && Number(h) >= 0 && Number(h) <= 100)) { VB.annonce("err", t.hauteurFausse); return; }
@@ -1962,7 +1978,7 @@
     // Nom du propriétaire, nombre de récepteurs : tus tant qu'ils ne sont pas lus (jamais « 1 récepteur » d'office).
     var proprio = b.owner_id === null || b.owner_id === undefined ? null : d.noms[b.owner_id] || "";
     var e = etatBase(d);
-    var actions = '<div class="bilan-page" data-etat="' + (e[0] === "err" ? "warn" : e[0]) + '">' + VB.chipc(e[0], esc(e[1])) + "</div>" + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
+    var actions = '<div class="bilan-page" data-etat="' + (e[0] === "err" ? "warn" : e[0]) + '">' + VB.chipc(e[0], esc(e[1])) + "</div>" + (staff ? (b.origin !== "proxy" && !b.demo ? VB.on(modifierNom) + VB.btn(t.nomModifier) : "") + VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
       // Base en pause : le bouton dépend de l'état d'avant la pause (évènements), il attend leur lecture.
       (b.state !== "archived" && !(b.state === "quarantine" && manque(d, "ev")) ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
@@ -2008,7 +2024,7 @@
     }
     return tete + '<div class="g">' + (!b.demo && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
-      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteCalculee(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
@@ -2086,6 +2102,71 @@
         VB.fermerDialogue(); VB.annonce("ok", oui ? x.acceptee(mp) : x.refusee); CTX.outils.rafraichir();
       }, function (e) { b.disabled = false; dlg.querySelector("#dm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
     });
+  }
+
+  // ---- position calculée par la Station (/api/v1/bases/{mp}/computed-positions, propre au hub C,
+  // contrat docs/contrat-api/24-position-calculee.md). Rien n'est changé ici, et tant que le seuil
+  // n'est pas éprouvé le hub montre les écarts sans les juger.
+  var TPC = {
+    fr: {
+      titre: "Position calculée par la Station",
+      etats: { pending: "comparaison en attente", measured: "écarts mesurés", agrees: "accord", disagrees: "désaccord",
+        not_checkable: "non vérifiable", reference_mismatch: "la base diffuse une autre position" },
+      raisons: { no_neighbour: "aucune base voisine mesurée", neighbour_unverified: "les voisines sont elles-mêmes à vérifier",
+        frame_unsupported: "repère ou point de mesure non convertible", too_far: "voisines trop éloignées" },
+      series: { not_enough: "pas encore assez de jours", stable: "stable", moved_suspected: "déplacement possible" },
+      pride: { agreed: "concordant", not_checked: "non fait", disagreed: "en désaccord", sans: "fait, sans avis" },
+      recue: "Envoi reçu", jour: "Jour mesuré", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Pourquoi",
+      plat: "Écart à plat", haut: "Écart en hauteur", voisines: "Bases voisines", second: "Second calcul de la Station", avis: "Avis de la Station",
+      confirmer: "à confirmer", surveillance: "Surveillance de la Station", jours: function (e, n) { return e + " (" + n + (n > 1 ? " jours)" : " jour)"); },
+      suivis: function (n) { return n + (n > 1 ? " jours suivis, sans avis" : " jour suivi, sans avis"); },
+      mesure: "Le hub montre ces écarts sans donner d’avis : ses essais ne sont pas terminés.",
+      note: "La Station calcule sa position et l’envoie ; le hub la compare à ce que les bases voisines mesurent. Aucune position n’est changée ici."
+    },
+    en: {
+      titre: "Position computed by the Station",
+      etats: { pending: "comparison pending", measured: "differences measured", agrees: "agreement", disagrees: "disagreement",
+        not_checkable: "cannot be checked", reference_mismatch: "the base broadcasts another position" },
+      raisons: { no_neighbour: "no neighbouring base measured", neighbour_unverified: "the neighbours themselves need checking",
+        frame_unsupported: "frame or measurement point cannot be converted", too_far: "neighbours too far away" },
+      series: { not_enough: "not enough days yet", stable: "stable", moved_suspected: "possible movement" },
+      pride: { agreed: "agrees", not_checked: "not done", disagreed: "disagrees", sans: "done, no opinion" },
+      recue: "Received", jour: "Day measured", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Why",
+      plat: "Horizontal difference", haut: "Height difference", voisines: "Neighbouring bases", second: "Station’s second computation", avis: "Station’s opinion",
+      confirmer: "to be confirmed", surveillance: "Station monitoring", jours: function (e, n) { return e + " (" + n + (n > 1 ? " days)" : " day)"); },
+      suivis: function (n) { return n + (n > 1 ? " days followed, no opinion" : " day followed, no opinion"); },
+      mesure: "The hub shows these differences without giving an opinion: its trials are not finished.",
+      note: "The Station computes its position and sends it; the hub compares it with what the neighbouring bases measure. No position is changed here."
+    }
+  };
+  function carteCalculee(d, l) {
+    // Carte montrée seulement s'il y a un envoi.
+    var tous = manque(d, "calculees") ? [] : (d.calculees || []);
+    var a = tous.filter(function (p) { return p.kind === "applied"; })[0], s = tous.filter(function (p) { return p.kind === "monitoring" && p.series; })[0];
+    if (!a && !s) { return ""; }
+    var x = TPC[l], lignes = "", mal = !!a && (a.check === "disagrees" || a.check === "reference_mismatch");
+    var mm = function (v) { return VB.nb(Math.abs(v) * 1000, 0, l) + " mm"; };
+    if (a) {
+      // L'état est dit dans le titre de la carte (en orange s'il alerte) : pas de ligne qui le répète.
+      // Second calcul fait mais pas encore éprouvé : ni accord ni désaccord, ses écarts seulement.
+      var sans = a.pride === "not_checked" && a.pride_reason === "threshold_unproven";
+      lignes += (a.reason ? VB.kv(x.raison, esc(x.raisons[a.reason] || a.reason)) : "") +
+        (typeof a.horizontal_m === "number" ? VB.kv(x.plat, esc(mm(a.horizontal_m))) + VB.kv(x.haut, esc(mm(a.up_m))) + VB.kv(x.voisines, esc(String(a.neighbours_used))) : "") +
+        VB.kv(x.recue, esc(VB.quand(a.received_at_utc, l))) + VB.kv(x.jour, esc(x.heures(VB.quand(a.observed_day + "T12:00:00Z", l), VB.nb(a.duration_h, 0, l)))) +
+        VB.kv(x.second, esc(sans ? x.pride.sans + (typeof a.pride_horizontal_m === "number" && typeof a.pride_up_m === "number" ? " (" + mm(a.pride_horizontal_m) + " / " + mm(a.pride_up_m) + ")" : "") : x.pride[a.pride] || a.pride)) + (a.verdict === "confirm" ? VB.kv(x.avis, esc(x.confirmer)) : "");
+    }
+    // Avant l'épreuve de la surveillance, « stable » comme « déplacement possible » sont des avis : tus.
+    var suivi = "", titreSuivi = "";
+    if (s) {
+      var etat = s.series.state, tu = s.movement_proven !== true && (etat === "stable" || etat === "moved_suspected");
+      suivi = tu ? x.suivis(s.series.days) : x.jours(x.series[etat] || etat, s.series.days);
+      titreSuivi = tu ? suivi : x.series[etat] || "";
+      lignes += VB.kv(x.surveillance, esc(suivi), !tu && etat === "moved_suspected" ? "var(--warnt)" : null);
+    }
+    var droite = esc(a ? x.etats[a.check] || a.check : titreSuivi);
+    return VB.card("pin", x.titre, mal ? '<span style="color:var(--warnt)">' + droite + "</span>" : droite, lignes +
+      (a && a.check === "measured" ? '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)">' + esc(x.mesure) + "</p>" : "") +
+      '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.note) + "</p>", "c12", " data-position-calculee");
   }
 
   // ---- agitation de l'ionosphère (GET /api/v1/bases/{mp}/iono, propre au hub C, équipe seulement) : un bloc

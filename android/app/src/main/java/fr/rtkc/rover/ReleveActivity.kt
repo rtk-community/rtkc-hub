@@ -3,6 +3,7 @@ package fr.rtkc.rover
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -57,21 +58,31 @@ class ReleveActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var actions: LinearLayout
     private lateinit var fondBtn: Button
+    private lateinit var cadBtn: Button
+    private var versionFond = 0
     private val ui = Handler(Looper.getMainLooper())
 
     private var layers: List<JSONObject> = emptyList()
+    private data class ObjetAffiche(val couche: JSONObject, val objet: JSONObject)
+    private val objetsCarte = mutableMapOf<TileMap.Objet, ObjetAffiche>()
     private var mode = Mode.IDLE
     /** Époques du point ou du sommet en cours de mesure. */
-    private val epochs = JSONArray()
+    private var epochs = JSONArray()
+    private lateinit var conditions: Conditions
+    private var pointRepris = false
+    private var cadence: Cadence? = null
     private var measuring = false
     private var lastUpdated = -1L
     /** Sommets validés de la ligne ou de la surface en cours (époques, et position moyenne). */
-    private val vertices = TraceEnCours()
+    private var vertices = TraceEnCours()
     private var lastPreview: JSONObject? = null
     /** Cible d'implantation (`cible` de l'opération `implanter`) et sa position pour la carte. */
     private var target: JSONObject? = null
     private var targetLabel = ""
     private var pendingExport: Pair<String, Any>? = null
+    private val photos = PhotosReleve(this)
+    private var saisieAttributs: SaisieAttributs? = null
+    private var lireAttributs: (() -> Map<String, Any?>)? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -89,13 +100,40 @@ class ReleveActivity : Activity() {
         Crash.install(this)
         prefs = Prefs(this)
         title = "Relevé et carte"
+        if (prefs.projetActif != Projets.INITIAL && !Releve.projectFile(this).isFile) {
+            toast("Projet indisponible. Retour au projet initial.")
+            prefs.projetActif = Projets.INITIAL
+        }
         setContentView(buildUi())
+        if (map.horsLigne) chargerFond()
         try {
             val r = Releve.op("projet_ouvrir", "chemin" to Releve.projectFile(this).path)
             setLayers(r.optJSONArray("couches"))
         } catch (e: Releve.Erreur) {
             toast("projet : ${e.message}")
         }
+        val retenu = lastNonConfigurationInstance as? SaisieAttributs
+        val couche = layers.firstOrNull { it.optString("nom") == retenu?.couche }
+        if (retenu != null && couche != null && retenu.projet == Releve.projectFile(this)) {
+            layerSpin.setSelection(layers.indexOf(couche))
+            conditions = retenu.parametres
+            mode = if (couche.optString("geometrie") == "point") Mode.POINT else Mode.SOMMETS
+            renderActions()
+            attributesDialog(couche, retenu, restaure = true)
+        } else if (savedInstanceState?.getBoolean("attributs_ouverts") == true) {
+            toast("Formulaire interrompu. Les attributs et les photos non enregistrés ont été perdus.")
+        }
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any? =
+        saisieAttributs?.also {
+            it.valeurs = lireAttributs?.invoke() ?: it.valeurs
+            it.actualiser = null
+        }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("attributs_ouverts", saisieAttributs != null)
     }
 
     override fun onResume() {
@@ -105,10 +143,17 @@ class ReleveActivity : Activity() {
 
     override fun onPause() {
         ui.removeCallbacks(tick)
+        if (cadence != null && measuring) pauseAuto("Écran quitté")
+        if (mode == Mode.POINT && epochs.length() > 0) sauvegarder()
         super.onPause()
     }
 
     // ------------------------------------------------------------------ écran
+
+    override fun onDestroy() {
+        libererFond()
+        super.onDestroy()
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -116,6 +161,65 @@ class ReleveActivity : Activity() {
         text = label
         isAllCaps = false
         setOnClickListener { onClick() }
+    }
+
+    private fun choisirProjet() {
+        if (mode != Mode.IDLE) return toast("Terminez ou annulez le relevé en cours.")
+        val actuel = Releve.projectFile(this)
+        val noms = Projets.disponibles(Projets.racine(actuel))
+        val actions = listOf("Nouveau projet…", "Nouveau avec les couches de ce projet…")
+        AlertDialog.Builder(this)
+            .setTitle("Projets · ${prefs.projetActif}")
+            .setItems((actions + noms).toTypedArray()) { _, i ->
+                if (i < actions.size) {
+                    nouveauProjet(i == 1)
+                } else {
+                    val nom = noms[i - actions.size]
+                    if (nom == prefs.projetActif) return@setItems
+                    val f = Projets.fichier(Projets.racine(actuel), nom)
+                    if (!f.isFile) return@setItems toast("Projet indisponible.")
+                    try {
+                        Projets.ouvrir(f)
+                        prefs.projetActif = nom
+                        recreate()
+                    } catch (e: Releve.Erreur) { toast(e.message ?: "Ouverture impossible") }
+                }
+            }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun nouveauProjet(avecModele: Boolean) {
+        val nom = EditText(this).apply { hint = "Nom du projet"; isSingleLine = true }
+        val boite = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(nom)
+        }
+        val choix = if (!avecModele) emptyList() else layers.map { l ->
+            CheckBox(this).apply {
+                text = l.getString("nom")
+                isChecked = true
+                boite.addView(this)
+            }
+        }
+        val dialogue = AlertDialog.Builder(this)
+            .setTitle(if (avecModele) "Copier les couches sans les objets" else "Projet vide")
+            .setView(ScrollView(this).apply { addView(boite) })
+            .setPositiveButton("Créer", null)
+            .setNegativeButton("Annuler", null)
+            .show()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val modeles = choix.mapIndexedNotNull { i, case -> layers[i].takeIf { case.isChecked } }
+            try {
+                val projet = Projets.creer(Releve.projectFile(this), nom.text.toString(), modeles)
+                prefs.projetActif = projet.nameWithoutExtension
+                dialogue.dismiss()
+                recreate()
+            } catch (e: Exception) {
+                nom.error = e.message ?: "Création impossible"
+            }
+        }
     }
 
     private fun buildUi(): View {
@@ -134,17 +238,24 @@ class ReleveActivity : Activity() {
         }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(button("Projet · ${prefs.projetActif} ▾") { choisirProjet() }.apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             addView(status)
             addView(coords)
         }
         map = TileMap(this).apply {
             base = TileMap.Source.entries.firstOrNull { it.name.equals(prefs.releveFond, true) && it != TileMap.Source.CADASTRE }
                 ?: TileMap.Source.PLAN
+            horsLigne = prefs.releveFond == MbTiles.SOURCE
             cadastre = prefs.releveCadastre
             onLongPress = { la, lo -> askStakeoutAt(la, lo) }
+            onSelection = { afficherSelectionCarte(it) }
         }
-        fondBtn = button(map.base.label) { cycleBase() }
-        val cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
+        fondBtn = button(if (map.horsLigne) "Fond hors ligne" else map.base.label) { choisirFond() }
+        cadBtn = button(if (map.cadastre) "Cadastre ✓" else "Cadastre") {}
+        cadBtn.isEnabled = !map.horsLigne
         cadBtn.setOnClickListener {
             map.cadastre = !map.cadastre
             prefs.releveCadastre = map.cadastre
@@ -216,12 +327,95 @@ class ReleveActivity : Activity() {
         return screen
     }
 
-    private fun cycleBase() {
-        val order = listOf(TileMap.Source.PLAN, TileMap.Source.ORTHO, TileMap.Source.OSM)
-        val next = order[(order.indexOf(map.base) + 1) % order.size]
-        map.base = next
-        prefs.releveFond = next.name
-        fondBtn.text = next.label
+    private fun fichierFond() = java.io.File(filesDir, "fond.mbtiles")
+
+    private fun choisirFond() {
+        val sources = listOf(TileMap.Source.PLAN, TileMap.Source.ORTHO, TileMap.Source.OSM)
+        val options = sources.map { it.label }.toMutableList()
+        val actions = sources.map<TileMap.Source, () -> Unit> { source -> { utiliserFondEnLigne(source) } }.toMutableList()
+        val local = map.fondLocal
+        if (fichierFond().isFile) {
+            options += local?.nom ?: "Fond hors ligne enregistré"
+            actions += { if (local == null) chargerFond() else map.montrerFondLocal(local) }
+        }
+        options += "Importer un fond MBTiles…"
+        actions += { importerFond() }
+        if (fichierFond().isFile) {
+            options += "Retirer la copie locale"
+            actions += {
+                AlertDialog.Builder(this)
+                    .setMessage("Retirer le fond hors ligne de l’application ? Le fichier choisi restera à sa place.")
+                    .setPositiveButton("Retirer") { _, _ -> retirerFond() }
+                    .setNegativeButton("Annuler", null)
+                    .show()
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Fond de carte")
+            .setItems(options.toTypedArray()) { _, i -> actions[i]() }
+            .show()
+    }
+
+    private fun utiliserFondEnLigne(source: TileMap.Source) {
+        libererFond()
+        map.base = source
+        map.horsLigne = false
+        prefs.releveFond = source.name
+        fondBtn.text = source.label
+        cadBtn.isEnabled = true
+    }
+
+    private fun libererFond() {
+        val ancien = map.fondLocal ?: return
+        map.montrerFondLocal(null)
+        MbTiles.fichiers.execute { ancien.close() }
+    }
+
+    private fun importerFond() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, IMPORT_MBTILES)
+        } catch (_: Exception) {
+            toast("sélecteur de fichiers indisponible")
+        }
+    }
+
+    private fun chargerFond(uri: Uri? = null) {
+        val fichier = fichierFond()
+        val resolver = applicationContext.contentResolver
+        val version = ++versionFond
+        fondBtn.isEnabled = false
+        fondBtn.text = "Chargement…"
+        MbTiles.fichiers.execute {
+            val resultat = runCatching {
+                if (uri != null) {
+                    val input = resolver.openInputStream(uri) ?: error("fichier illisible")
+                    input.use { MbTiles.importer(it, fichier) }
+                }
+                MbTiles.ouvrir(fichier).also { prefs.releveFond = MbTiles.SOURCE }
+            }
+            ui.post {
+                if (isDestroyed || isFinishing || version != versionFond) {
+                    resultat.getOrNull()?.let { fond -> MbTiles.fichiers.execute { fond.close() } }
+                    return@post
+                }
+                fondBtn.isEnabled = true
+                resultat.onSuccess { fond ->
+                    libererFond()
+                    map.horsLigne = true
+                    map.montrerFondLocal(fond)
+                    cadBtn.isEnabled = false
+                }.onFailure { toast("fond MBTiles indisponible. ${it.message.orEmpty()}") }
+                fondBtn.text = if (map.horsLigne) "Fond hors ligne" else map.base.label
+            }
+        }
+    }
+
+    private fun retirerFond() {
+        val fichier = fichierFond()
+        if (!fichier.delete() && fichier.exists()) return toast("impossible de retirer la copie locale")
+        if (map.horsLigne) utiliserFondEnLigne(map.base)
     }
 
     private fun color(q: String, ok: Boolean): Int = when {
@@ -262,6 +456,7 @@ class ReleveActivity : Activity() {
             Color.rgb(0, 140, 120), Color.rgb(200, 90, 20),
         )
         val shapes = ArrayList<TileMap.Shape>()
+        objetsCarte.clear()
         for ((i, l) in layers.withIndex()) {
             val objs = try {
                 Releve.op("objets", "couche" to l.optString("nom")).optJSONArray("objets") ?: JSONArray()
@@ -275,7 +470,9 @@ class ReleveActivity : Activity() {
                 val pts = (0 until c.length()).map { k -> c.getJSONArray(k).let { doubleArrayOf(it.getDouble(1), it.getDouble(0)) } }
                 val p = o.optJSONObject("proprietes")
                 val label = firstText?.let { p?.optString(it) }?.takeIf { it.isNotEmpty() && it != "null" } ?: ""
-                shapes += TileMap.Shape(o.optString("geometrie"), pts, label, palette[i % palette.size])
+                val ref = TileMap.Objet(l.getString("nom"), o.getLong("fid"))
+                objetsCarte[ref] = ObjetAffiche(l, o)
+                shapes += TileMap.Shape(ref, o.optString("geometrie"), pts, label, palette[i % palette.size])
             }
         }
         map.setShapes(shapes)
@@ -310,7 +507,16 @@ class ReleveActivity : Activity() {
             map.setPosition(null, null, 0.0, Color.GRAY)
         }
         when (mode) {
-            Mode.POINT, Mode.SOMMETS -> if (measuring) collect(fix, ok, p)
+            Mode.POINT, Mode.SOMMETS -> if (measuring) {
+                val auto = cadence
+                if (auto == null) collect(fix, ok, p)
+                else if (ok) {
+                    if (auto.premiere && vertices.size == 0) conditions = conditions.copy(base = base(p))
+                    if (conditions.memeBase(base(p))) collectAuto(auto, fix)
+                    else pauseAuto("Base différente")
+                }
+                else pauseAuto("Position indisponible")
+            }
             Mode.IMPLANTATION -> guide(fix, ok)
             Mode.IDLE -> {}
         }
@@ -322,12 +528,84 @@ class ReleveActivity : Activity() {
         return "  ·  ± ${Releve.fmt(h, 1)} cm"
     }
 
+    private fun choisirCadence() {
+        val distance = RadioButton(this).apply { text = "Distance en mètres"; id = View.generateViewId() }
+        val temps = RadioButton(this).apply { text = "Intervalle en secondes"; id = View.generateViewId() }
+        val valeur = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("5")
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(RadioGroup(this@ReleveActivity).apply {
+                addView(distance)
+                addView(temps)
+                check(distance.id)
+            })
+            addView(valeur)
+            addView(TextView(this@ReleveActivity).apply {
+                text = "Chaque sommet doit respecter les règles du relevé. " +
+                    "À chaque seuil, restez sur place le temps des époques requises. Un refus met le tracé en pause."
+            })
+        }
+        AlertDialog.Builder(this).setTitle("Sommets automatiques")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Retour", null)
+            .setPositiveButton("Démarrer") { _, _ ->
+                val v = Releve.saisiePositive(valeur.text.toString())
+                val min = if (distance.isChecked) 0.01 else 1.0
+                if (v == null || !v.isFinite() || v < min) return@setPositiveButton toast("Minimum 0,01 m ou 1 s")
+                val regles = if (mode == Mode.IDLE) Releve.rules(prefs) else conditions.regles
+                cadence = Cadence(distance.isChecked, v, regles)
+                startMeasure(Mode.SOMMETS)
+                if (!measuring) cadence = null
+            }.show()
+    }
+
+    private fun pauseAuto(raison: String) {
+        measuring = false
+        cadence?.reprendre()
+        info.text = "$raison · pause · ${vertices.size} sommet(s)"
+        renderActions()
+    }
+
+    private fun collectAuto(auto: Cadence, fix: JSONObject) {
+        try {
+            val s = auto.traiter(fix, vertices.dernierePosition(), { ep ->
+                Releve.op("moyenne", "epoques" to ep, "regles" to conditions.regles,
+                    "hauteur_instrument" to conditions.hauteur).getJSONObject("moyenne")
+            }) { depart, m ->
+                val resultat = FloatArray(1)
+                android.location.Location.distanceBetween(depart[0], depart[1], m.getDouble("lat"), m.getDouble("lon"), resultat)
+                resultat[0].toDouble()
+            }
+            if (s != null) {
+                vertices.ajouter(s.mesures, s.moyenne)
+                sauvegarder()
+                map.setDraft(vertices.positions(), currentLayer()?.getString("geometrie") ?: "ligne")
+            }
+            val unite = if (auto.distance) "m" else "s"
+            info.text = "Auto · ${Releve.fmt(auto.seuil, 2)} $unite · ${vertices.size} sommet(s)"
+        } catch (e: Exception) {
+            pauseAuto(e.message ?: "Mesure impossible")
+        }
+    }
+
     private fun collect(fix: JSONObject?, ok: Boolean, p: JSONObject?) {
+        if (pointRepris) return // Ne pas mélanger deux occupations du même point.
         if (ok && fix != null) {
             val u = fix.optLong("updated_ms", -1)
             if (u != lastUpdated) {
+                if (!verifierBase(p)) {
+                    info.text = "Base différente · acquisition suspendue. Terminez ou annulez le relevé."
+                    return
+                }
                 lastUpdated = u
-                Releve.epoch(fix)?.let { epochs.put(it) }
+                Releve.epoch(fix)?.let {
+                    epochs.put(it)
+                    if (mode == Mode.POINT && (epochs.length() == 1 || epochs.length() % 5 == 0)) sauvegarder()
+                }
             }
         }
         val alerts = p?.optJSONArray("hub_alerts")
@@ -338,8 +616,8 @@ class ReleveActivity : Activity() {
         }
         try {
             val r = Releve.op(
-                "moyenne", "epoques" to epochs, "hauteur_instrument" to prefs.instrumentHeight.coerceAtLeast(0.0),
-                "regles" to Releve.rules(prefs),
+                "moyenne", "epoques" to epochs, "hauteur_instrument" to conditions.hauteur,
+                "regles" to conditions.regles,
             )
             val m = r.getJSONObject("moyenne")
             lastPreview = m
@@ -400,11 +678,20 @@ class ReleveActivity : Activity() {
                         "Appui long sur la carte : implanter un point."
                 } else {
                     info.text = "Règles : ${Releve.rulesText(prefs)} ; hauteur d'instrument ${Releve.fmt(prefs.instrumentHeight, 3)} m"
+                    val f = fichierBrouillon(l)
+                    if (f.isFile || java.io.File(f.path + ".bak").isFile) {
+                        val date = SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date(f.lastModified()))
+                        info.text = "Relevé en attente · $date"
+                        add(button("Reprendre") { reprendre(l) })
+                        add(button("Effacer") { effacer(l) })
+                        return
+                    }
                     when (l.optString("geometrie")) {
                         "point" -> add(button("Mesurer un point") { startMeasure(Mode.POINT) })
-                        else -> add(button("Commencer ${if (l.optString("geometrie") == "ligne") "la ligne" else "la surface"}") {
-                            vertices.clear(); startMeasure(Mode.SOMMETS)
-                        })
+                        else -> {
+                            add(button("Manuel") { vertices.clear(); startMeasure(Mode.SOMMETS) })
+                            add(button("Auto…") { choisirCadence() })
+                        }
                     }
                 }
                 add(button("Implanter") { stakeoutMenu() })
@@ -414,10 +701,22 @@ class ReleveActivity : Activity() {
                 add(button("Annuler") { stopAll() })
             }
             Mode.SOMMETS -> {
+                if (cadence != null && measuring) {
+                    add(button("Pause") { pauseAuto("Mesure interrompue") })
+                    return
+                }
                 if (measuring) {
                     add(button("Valider le sommet") { validateVertex() })
                 } else {
-                    add(button("Mesurer le sommet ${vertices.size + 1}") { startMeasure(Mode.SOMMETS) })
+                    add(button("Sommet ${vertices.size + 1}…") {
+                        AlertDialog.Builder(this).setTitle("Mode de mesure")
+                            .setItems(arrayOf("Manuel", "Automatique…")) { _, i ->
+                                if (i == 0) {
+                                    cadence = null
+                                    startMeasure(Mode.SOMMETS)
+                                } else choisirCadence()
+                            }.show()
+                    })
                 }
                 if (!measuring && l != null && vertices.complet(l.getString("geometrie"))) {
                     add(button("Terminer") { finishShape() })
@@ -425,6 +724,69 @@ class ReleveActivity : Activity() {
                 add(button("Annuler") { annulerTrace() })
             }
             Mode.IMPLANTATION -> add(button("Arrêter l'implantation") { stopAll() })
+        }
+    }
+
+    private fun fichierBrouillon(l: JSONObject) =
+        Brouillon.fichier(filesDir, Releve.projectFile(this), l.getString("nom"))
+
+    private fun supprimerBrouillon(l: JSONObject) {
+        android.util.AtomicFile(fichierBrouillon(l)).delete()
+    }
+
+    private fun effacer(l: JSONObject) {
+        AlertDialog.Builder(this)
+            .setTitle("Abandonner ce relevé en attente ?")
+            .setPositiveButton("Effacer") { _, _ -> supprimerBrouillon(l); renderActions() }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun sauvegarder() {
+        val l = currentLayer() ?: return
+        val mesures = if (mode == Mode.POINT) JSONArray().put(epochs) else vertices.mesures()
+        if (mesures.length() == 0) return supprimerBrouillon(l)
+        try {
+            Brouillon(conditions, mesures).ecrire(fichierBrouillon(l), l)
+        } catch (e: Exception) {
+            toast("Brouillon non sauvegardé : ${e.message}")
+        }
+    }
+
+    private fun reprendre(l: JSONObject, confirmer: Boolean = false) {
+        try {
+            val f = android.util.AtomicFile(fichierBrouillon(l))
+            val b = Brouillon.lire(f.readFully().toString(Charsets.UTF_8), l)
+            if (!confirmer && b.coucheModifiee(l)) {
+                AlertDialog.Builder(this).setTitle("Couche modifiée depuis la sauvegarde")
+                    .setMessage("Le relevé a peut-être déjà été enregistré. Vérifiez la couche avant de reprendre.")
+                    .setNegativeButton("Retour", null)
+                    .setPositiveButton("Reprendre malgré tout") { _, _ -> reprendre(l, true) }.show()
+                return
+            }
+            val point = l.getString("geometrie") == "point"
+            val trace = TraceEnCours()
+            // Vérifier toute la géométrie avant de remplacer l’état de l’écran.
+            for (i in 0 until b.mesures.length()) {
+                val ep = b.mesures.getJSONArray(i)
+                val m = Releve.op("moyenne", "epoques" to ep, "regles" to b.conditions.regles,
+                    "hauteur_instrument" to b.conditions.hauteur).getJSONObject("moyenne")
+                trace.ajouter(ep, m)
+            }
+            conditions = b.conditions
+            mode = if (point) Mode.POINT else Mode.SOMMETS
+            pointRepris = point
+            measuring = false
+            epochs = if (point) b.mesures.getJSONArray(0) else JSONArray()
+            vertices = if (point) TraceEnCours() else trace
+            val pts = trace.positions()
+            map.centerOn(pts.last()[0], pts.last()[1])
+            map.setDraft(pts, l.getString("geometrie"))
+            info.text = (if (point) "Point en attente · ${epochs.length()} époque(s)" else "${vertices.size} sommet(s) validé(s)") +
+                " · réglages du relevé · hauteur ${Releve.fmt(conditions.hauteur, 3)} m"
+            renderActions()
+        } catch (e: Exception) {
+            toast("Reprise impossible : ${e.message}")
         }
     }
 
@@ -441,6 +803,7 @@ class ReleveActivity : Activity() {
                         measuring = false
                     } else {
                         vertices.retirerDernier()
+                        sauvegarder()
                         map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
                     }
                     info.text = "${vertices.size} sommet(s) validé(s)"
@@ -456,8 +819,12 @@ class ReleveActivity : Activity() {
             toast("démarrer d'abord le rover (écran principal)")
             return
         }
+        if (mode == Mode.IDLE || m == Mode.POINT) {
+            conditions = Conditions(prefs.instrumentHeight.coerceAtLeast(0.0), Releve.rules(prefs), base())
+        }
+        pointRepris = false
         mode = m
-        while (epochs.length() > 0) epochs.remove(0)
+        epochs = JSONArray()
         lastUpdated = -1L
         lastPreview = null
         measuring = true
@@ -466,6 +833,9 @@ class ReleveActivity : Activity() {
     }
 
     private fun stopAll() {
+        cadence = null
+        if (mode == Mode.POINT || mode == Mode.SOMMETS) currentLayer()?.let(::supprimerBrouillon)
+        pointRepris = false
         mode = Mode.IDLE
         measuring = false
         vertices.clear()
@@ -475,8 +845,14 @@ class ReleveActivity : Activity() {
         renderActions()
     }
 
-    private fun base(): JSONObject {
-        val c = RoverService.snapshot.position?.optJSONObject("corrections")
+    private fun verifierBase(position: JSONObject?): Boolean {
+        val source = base(position)
+        if (epochs.length() == 0 && vertices.size == 0) conditions = conditions.copy(base = source)
+        return conditions.memeBase(source)
+    }
+
+    private fun base(position: JSONObject? = RoverService.snapshot.position): JSONObject {
+        val c = position?.optJSONObject("corrections")
         val b = JSONObject()
         if (c != null && !c.isNull("mountpoint")) b.put("point_de_montage", c.getString("mountpoint"))
         if (c != null && !c.isNull("base_station_id")) b.put("id", c.getInt("base_station_id"))
@@ -490,8 +866,9 @@ class ReleveActivity : Activity() {
             return
         }
         measuring = false
+        sauvegarder()
         val snapshot = JSONArray(epochs.toString())
-        attributesDialog(l) { attrs -> addObject(l, JSONArray().put(snapshot), attrs, false) }
+        ouvrirAttributs(l, JSONArray().put(snapshot))
     }
 
     private fun validateVertex() {
@@ -505,6 +882,7 @@ class ReleveActivity : Activity() {
         measuring = false
         val keep = {
             vertices.ajouter(epochs, m)
+            sauvegarder()
             map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
             info.text = "${vertices.size} sommet(s) validé(s)"
             renderActions()
@@ -526,51 +904,68 @@ class ReleveActivity : Activity() {
     private fun finishShape() {
         val l = currentLayer() ?: return
         val all = vertices.mesures()
-        attributesDialog(l) { attrs -> addObject(l, all, attrs, false) }
+        ouvrirAttributs(l, all)
     }
 
-    private fun addObject(l: JSONObject, sommets: JSONArray, attrs: JSONObject, accept: Boolean) {
+    private fun ouvrirAttributs(l: JSONObject, sommets: JSONArray) {
+        attributesDialog(l, SaisieAttributs(Releve.projectFile(this), l.getString("nom"), sommets, conditions))
+    }
+
+    private fun addObject(l: JSONObject, saisie: SaisieAttributs, attrs: JSONObject, accept: Boolean, restaure: Boolean) {
         try {
             val r = Releve.op(
-                "objet_ajouter", "couche" to l.optString("nom"), "sommets" to sommets,
-                "hauteur_instrument" to prefs.instrumentHeight.coerceAtLeast(0.0), "regles" to Releve.rules(prefs),
-                "attributs" to attrs, "base" to base(), "accepter_refus" to accept,
+                "objet_ajouter", "couche" to l.optString("nom"), "sommets" to saisie.sommets,
+                "hauteur_instrument" to saisie.parametres.hauteur, "regles" to saisie.parametres.regles,
+                "attributs" to attrs, "base" to saisie.parametres.base, "accepter_refus" to accept,
             )
             toast("enregistré (n° ${r.optLong("fid")})")
             stopAll()
             refreshLayers()
         } catch (e: Releve.Erreur) {
+            // Le moteur peut échouer lors de la copie de la photo après le commit SQLite.
+            val fid = runCatching { photos.fidPhotoEnregistree(saisie.projet, saisie.couche, attrs) }.getOrNull()
+            if (fid != null) {
+                toast("Objet n° $fid enregistré avec ses photos dans le GeoPackage. Copie externe indisponible.")
+                stopAll()
+                refreshLayers()
+                return
+            }
             val msg = e.message ?: ""
             if (Releve.proposerEnregistrementForce(msg, accept)) {
                 AlertDialog.Builder(this)
                     .setTitle("Point refusé")
                     .setMessage("$msg\n\nL'enregistrer quand même ? Sa qualité restera écrite avec lui.")
                     .setPositiveButton("Reprendre la mesure") { _, _ ->
-                        if (mode == Mode.POINT) startMeasure(Mode.POINT) else renderActions()
+                        if (restaure) attributesDialog(l, saisie, true)
+                        else if (mode == Mode.POINT) startMeasure(Mode.POINT) else renderActions()
                     }
-                    .setNegativeButton("Enregistrer quand même") { _, _ -> addObject(l, sommets, attrs, true) }
+                    .setNegativeButton("Enregistrer quand même") { _, _ -> addObject(l, saisie, attrs, true, restaure) }
                     .show()
             } else {
                 AlertDialog.Builder(this).setTitle("Enregistrement impossible").setMessage(msg)
-                    .setPositiveButton("OK", null).show()
-                if (mode == Mode.POINT) measuring = true
+                    .setPositiveButton("OK") { _, _ ->
+                        if (Releve.fields(l).isNotEmpty()) attributesDialog(l, saisie, restaure)
+                        else if (mode == Mode.POINT) measuring = true
+                    }.show()
             }
         }
     }
 
     // ------------------------------------------------------------------ attributs
 
-    private fun attributesDialog(l: JSONObject, onOk: (JSONObject) -> Unit) {
+    private fun attributesDialog(l: JSONObject, saisie: SaisieAttributs, restaure: Boolean = false) {
         val fields = Releve.fields(l)
         if (fields.isEmpty()) {
-            onOk(JSONObject())
+            addObject(l, saisie, JSONObject(), false, restaure)
             return
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
+        saisieAttributs = saisie
         val readers = ArrayList<Pair<String, () -> Any?>>()
+        val actualiserPhotos = mutableListOf<() -> Unit>()
         for (f in fields) {
             val name = f.optString("nom")
             val label = (if (f.isNull("titre")) name else f.optString("titre", name)) + if (f.optBoolean("obligatoire")) " *" else ""
@@ -581,15 +976,16 @@ class ReleveActivity : Activity() {
                     val items = listOf("—") + (0 until vals.length()).map { vals.getString(it) }
                     val sp = Spinner(this)
                     sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+                    sp.setSelection(items.indexOf(saisie.valeurs[name]).coerceAtLeast(0))
                     box.addView(sp)
                     readers += name to { if (sp.selectedItemPosition > 0) items[sp.selectedItemPosition] else null }
                 }
                 "case" -> {
-                    val cb = CheckBox(this).apply { text = "oui" }
+                    val cb = CheckBox(this).apply { text = "oui"; isChecked = saisie.valeurs[name] == true }
                     box.addView(cb)
                     readers += name to { cb.isChecked }
                 }
-                "photo" -> box.addView(TextView(this).apply { text = "(photos : lot suivant)"; setTextColor(Color.GRAY) })
+                "photo" -> actualiserPhotos += photos.champ(box, label, name, saisie)
                 else -> {
                     val ed = EditText(this)
                     when (f.optString("type")) {
@@ -600,21 +996,61 @@ class ReleveActivity : Activity() {
                             ed.setText(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()))
                         }
                     }
+                    if (name in saisie.valeurs) ed.setText(saisie.valeurs[name] as? String)
                     box.addView(ed)
-                    readers += name to { ed.text.toString().trim().ifEmpty { null } }
+                    readers += name to { ed.text.toString() }
                 }
             }
         }
-        AlertDialog.Builder(this)
+        fun annuler() {
+            if (restaure) stopAll() else if (mode == Mode.POINT) measuring = true
+        }
+        lireAttributs = { readers.associate { (nom, lire) -> nom to lire() } }
+        val dialogue = AlertDialog.Builder(this)
             .setTitle("Attributs")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Enregistrer") { _, _ ->
-                val o = JSONObject()
-                for ((k, read) in readers) read()?.let { o.put(k, it) }
-                onOk(o)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton(if (restaure) "Abandonner la saisie" else "Annuler") { _, _ -> annuler() }
+            .create()
+        dialogue.setOnCancelListener { annuler() }
+        dialogue.setOnDismissListener {
+            if (saisieAttributs === saisie && !isChangingConfigurations) {
+                saisie.actualiser = null
+                saisie.demande = null
+                saisieAttributs = null
+                lireAttributs = null
             }
-            .setNegativeButton("Annuler") { _, _ -> if (mode == Mode.POINT) measuring = true }
-            .show()
+        }
+        dialogue.show()
+        saisie.actualiser = {
+            actualiserPhotos.forEach { it() }
+            dialogue.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = saisie.demande == null
+            dialogue.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = saisie.demande == null
+            dialogue.setCancelable(saisie.demande == null && !restaure)
+            saisie.erreur?.let { toast(it); saisie.erreur = null }
+        }
+        saisie.actualiser?.invoke()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val manque = fields.firstOrNull {
+                it.optString("type") == "photo" && it.optBoolean("obligatoire") && !saisie.photos.containsKey(it.getString("nom"))
+            }
+            if (manque != null) {
+                toast("Photo obligatoire pour « ${manque.optString("titre", manque.getString("nom"))} »")
+            } else {
+                saisie.valeurs = lireAttributs?.invoke().orEmpty()
+                val o = JSONObject()
+                saisie.valeurs.forEach { (k, v) ->
+                    val valeur = if (v is String) v.trim().ifEmpty { null } else v
+                    if (valeur != null) o.put(k, valeur)
+                }
+                saisie.photos.forEach { (k, octets) -> o.put(k, PhotoReleve.attribut(octets)) }
+                saisie.actualiser = null
+                saisieAttributs = null
+                lireAttributs = null
+                dialogue.dismiss()
+                addObject(l, saisie, o, false, restaure)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ couches
@@ -634,7 +1070,7 @@ class ReleveActivity : Activity() {
         box.addView(title)
         box.addView(geom)
         box.addView(TextView(this).apply { text = "Champs"; setPadding(0, dp(10), 0, 0); setTypeface(typeface, Typeface.BOLD) })
-        val types = listOf("texte", "nombre", "entier", "liste", "case", "date")
+        val types = listOf("texte", "nombre", "entier", "liste", "case", "date", "photo")
         val rows = ArrayList<FieldRow>()
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(list)
@@ -719,19 +1155,132 @@ class ReleveActivity : Activity() {
         val titres = Array(objets.length()) { FicheObjet.titre(couche, objets.getJSONObject(it)) }
         AlertDialog.Builder(this)
             .setTitle("Objets de la couche « ${couche.getString("nom")} »")
-            .setItems(titres) { _, i ->
-                val objet = objets.getJSONObject(i)
-                val fiche = AlertDialog.Builder(this)
-                    .setTitle(titres[i])
-                    .setMessage(FicheObjet.texte(couche, objet))
-                    .setNegativeButton("Fermer", null)
-                FicheObjet.position(objet)?.let { (lat, lon) ->
-                    val action = if (objet.optString("geometrie") == "point") "Voir le point" else "Voir le premier sommet"
-                    fiche.setPositiveButton(action) { _, _ -> map.centerOn(lat, lon) }
-                }
-                fiche.show()
-            }
+            .setItems(titres) { _, i -> afficherFiche(couche, objets.getJSONObject(i)) }
             .show()
+    }
+
+    private fun afficherSelectionCarte(selection: List<TileMap.Objet>) {
+        if (mode != Mode.IDLE) return
+        val objets = selection.mapNotNull(objetsCarte::get)
+        if (objets.size == 1) {
+            val (couche, objet) = objets.first()
+            afficherFiche(couche, objet)
+        } else if (objets.isNotEmpty()) {
+            val titres = objets.map { (couche, objet) ->
+                val titre = if (couche.isNull("titre")) couche.getString("nom") else couche.getString("titre")
+                "$titre · ${FicheObjet.titre(couche, objet)}"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Choisir un objet")
+                .setItems(titres) { _, i ->
+                    val (couche, objet) = objets[i]
+                    afficherFiche(couche, objet)
+                }
+                .show()
+        }
+    }
+
+    private fun afficherFiche(couche: JSONObject, objet: JSONObject) {
+        val fiche = AlertDialog.Builder(this)
+            .setTitle(FicheObjet.titre(couche, objet))
+            .setMessage(FicheObjet.texte(couche, objet))
+            .setNegativeButton("Fermer", null)
+        FicheObjet.position(objet)?.let { (lat, lon) ->
+            val action = if (objet.optString("geometrie") == "point") "Voir le point" else "Voir le premier sommet"
+            fiche.setPositiveButton(action) { _, _ -> map.centerOn(lat, lon) }
+        }
+        if (mode == Mode.IDLE && Releve.fields(couche).any { it.optString("type") in EditionAttributs.types }) {
+            fiche.setNeutralButton("Modifier") { _, _ -> modifierAttributs(couche, objet) }
+        }
+        fiche.show()
+    }
+
+    private fun modifierAttributs(couche: JSONObject, objet: JSONObject) {
+        val propr = objet.getJSONObject("proprietes")
+        val nom = couche.getString("nom")
+        val fid = objet.getLong("fid")
+        val fichier = Releve.projectFile(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val erreur = TextView(this).apply {
+            setTextColor(Color.rgb(160, 30, 30))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+        }
+        box.addView(erreur)
+        val lecteurs = mutableListOf<Pair<String, () -> String?>>()
+        for (champ in Releve.fields(couche)) {
+            val type = champ.optString("type")
+            if (type !in EditionAttributs.types) continue
+            val cle = champ.getString("nom")
+            val titre = if (champ.isNull("titre")) cle else champ.getString("titre")
+            val initiale = EditionAttributs.initiale(champ, propr)
+            val libelle = TextView(this).apply {
+                text = titre + if (champ.optBoolean("obligatoire")) " *" else ""
+                id = View.generateViewId()
+                setPadding(0, dp(8), 0, 0)
+            }
+            box.addView(libelle)
+            if (type == "liste" || type == "case") {
+                val valeurs = if (type == "case") listOf("oui", "non") else EditionAttributs.valeursListe(champ)
+                val choix = listOf(null) + (valeurs + listOfNotNull(initiale)).distinct()
+                val selecteur = Spinner(this).apply {
+                    id = View.generateViewId()
+                    adapter = ArrayAdapter(this@ReleveActivity, android.R.layout.simple_spinner_dropdown_item, choix.map { it ?: "—" })
+                    setSelection(choix.indexOf(initiale))
+                }
+                libelle.labelFor = selecteur.id
+                box.addView(selecteur)
+                lecteurs += cle to { choix.getOrNull(selecteur.selectedItemPosition) }
+            } else {
+                val zone = EditText(this).apply {
+                    id = View.generateViewId()
+                    inputType = when (type) {
+                        "nombre" -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        "entier" -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+                        "date" -> InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
+                        else -> InputType.TYPE_CLASS_TEXT
+                    }
+                    if (type == "date") hint = "AAAA-MM-JJ"
+                    setText(initiale)
+                }
+                libelle.labelFor = zone.id
+                box.addView(zone)
+                lecteurs += cle to { zone.text.toString().ifEmpty { null } }
+            }
+        }
+        val defilement = ScrollView(this).apply { addView(box) }
+        fun signaler(message: String) {
+            erreur.text = message
+            erreur.visibility = View.VISIBLE
+            defilement.post { defilement.smoothScrollTo(0, 0) }
+        }
+        val dialogue = AlertDialog.Builder(this)
+            .setTitle(FicheObjet.titre(couche, objet))
+            .setView(defilement)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton("Annuler", null)
+            .show()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                check(fichier == Releve.projectFile(this)) { "Le projet actif a changé" }
+                val changements = EditionAttributs.changements(couche, propr, lecteurs.associate { (cle, lire) -> cle to lire() })
+                EditionAttributs.enregistrer(fichier, nom, fid, changements)
+                if (changements.isNotEmpty()) {
+                    refreshShapes()
+                    toast("Attributs enregistrés")
+                }
+                dialogue.dismiss()
+            } catch (e: IllegalArgumentException) {
+                signaler(e.message ?: "Valeur invalide")
+            } catch (e: IllegalStateException) {
+                signaler(e.message ?: "Objet indisponible")
+            } catch (_: SQLiteException) {
+                signaler("Écriture impossible dans le projet")
+            }
+        }
     }
 
     private fun moreMenu() {
@@ -766,17 +1315,36 @@ class ReleveActivity : Activity() {
                     exportLayer(format)
                 }
             }
+            .setNeutralButton("Photos de la couche") { _, _ -> consulterPhotos() }
             .show()
+    }
+
+    private fun consulterPhotos() {
+        val l = currentLayer() ?: return toast("aucune couche")
+        val titres = Releve.fields(l).filter { it.optString("type") == "photo" }.associate {
+            val nom = it.getString("nom")
+            nom to (if (it.isNull("titre")) nom else it.optString("titre", nom))
+        }
+        val projet = Releve.projectFile(this)
+        val nom = l.getString("nom")
+        photos.consulter(projet, nom, titres) {
+            Releve.projectFile(this) == projet && currentLayer()?.optString("nom") == nom
+        }
     }
 
     private fun exportLayer(format: String) {
         val l = currentLayer() ?: return toast("aucune couche")
         try {
+            if (photos.exportTropVolumineux(Releve.projectFile(this), l.getString("nom"))) {
+                return toast("Les photos de cette couche dépassent 12 Mio. Utilisez « Copier le projet (GeoPackage) ».")
+            }
             val r = Releve.op("exporter", "couche" to l.optString("nom"), "format" to format)
             pendingExport = r.getString("nom") to r.getString("texte")
             createDocument(r.getString("nom"), Releve.mimeExport(format))
         } catch (e: Releve.Erreur) {
             toast(e.message ?: "")
+        } catch (_: android.database.sqlite.SQLiteException) {
+            toast("Impossible de vérifier les photos de la couche")
         }
     }
 
@@ -800,8 +1368,12 @@ class ReleveActivity : Activity() {
 
     @Deprecated("API de plateforme sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (photos.resultat(requestCode, resultCode, data, saisieAttributs)) return
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IMPORT_MBTILES && resultCode == RESULT_OK) {
+            data?.data?.let { chargerFond(it) }
+        }
         if (requestCode != EXPORT) return
         val what = pendingExport?.second ?: return
         pendingExport = null
@@ -964,5 +1536,6 @@ class ReleveActivity : Activity() {
 
     companion object {
         private const val EXPORT = 51
+        private const val IMPORT_MBTILES = 45
     }
 }

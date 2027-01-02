@@ -53,6 +53,7 @@ mh_pos_verdict mh_position(const json_t *row, double threshold, bool enabled)
 	bool isolated = r && is(row,"rtk","no_reference");
 	bool missing = p && is(row,"ppp","waiting") && !yes(row,"ppp_live") && yes(row,"no_ssr");
 	if ((!r || rs || isolated) && (!p || ps || missing))
-		return (mh_pos_verdict){MH_STOPPED,rs || ps ? "no_stream" : missing ? "no_corrections" : "no_neighbour",single};
+		return (mh_pos_verdict){MH_STOPPED,rs || ps ? "no_stream" : missing ? "no_corrections" :
+			yes(row,"same_site") ? "same_site" : "no_neighbour",single};
 	return (mh_pos_verdict){MH_PENDING,"computing",single};
 }

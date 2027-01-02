@@ -41,6 +41,7 @@ static int effectif;
 static char *valeur;
 static unsigned lectures;
 static bool publier_orbites;
+static bool cas_reperes;
 static const char *periode_ssr;
 /* Fiche de chaque base fabriquée, et motif du seul blocage quand il y en a un. */
 static char *fiche[] = {"Base", "FRA", "D", "0", "0", ""};
@@ -60,7 +61,7 @@ bool mh_db_ok(const PGresult *r)
 
 bool mh_db_bool(const PGresult *r, int row, int col)
 {
-	assert(col == 9 && PQnfields(r) == 10);
+	assert(col == 9 && PQnfields(r) == 11);
 	return !strcmp(PQgetvalue(r, row, col), "t");
 }
 
@@ -108,15 +109,26 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 		return r;
 	lectures++;
 	bool preparation = strstr(sql, "COALESCE") != nullptr;
-	int cols = preparation ? 3 : 10;
-	PGresAttDesc a[10];
+	int cols = preparation ? 3 : 11;
+	PGresAttDesc a[11];
 	for (int k = 0; k < cols; k++)
 		a[k] = (PGresAttDesc){.name = "texte", .typid = 25, .typlen = -1};
 	assert(PQsetResultAttrs(r, cols, a));
 	for (int i = 0; i < effectif; i++) {
 		char nom[32];
 		snprintf(nom, sizeof nom, "LOCAL%03d", i);
-		char *v[] = {nom, fiche[0], fiche[1], fiche[2], fiche[3], fiche[4], fiche[5], "compte", i ? "exemple" : valeur, i == 1 ? "t" : "f"};
+		char *v[] = {nom, fiche[0], fiche[1], fiche[2], fiche[3], fiche[4], fiche[5], "compte", i ? "exemple" : valeur, i == 1 ? "t" : "f", "ITRF2020"};
+		if (cas_reperes) {
+			/* La base 1 est en attente : sa ligne de remplacement ne porte pas de repère. */
+			char *reperes[] = {"ETRF2000", "ITRF2020", "", "inconnu", "ITRF2020", "ETRF2000"};
+			v[10] = reperes[i];
+			if (i == 3)
+				v[6] = "STR;LOCAL003;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;no-near note;annexe";
+			if (i == 4)
+				v[6] = "STR;LOCAL004;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;near-frame=ITRF2020 autre";
+			if (i == 5)
+				v[6] = "STR;LOCAL005;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N";
+		}
 		for (int k = 0; k < cols; k++) {
 			char *champ = v[preparation && k ? k + 6 : k];
 			assert(PQsetvalue(r, i, k, champ, (int)strlen(champ)));
@@ -128,6 +140,62 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 int64_t mh_db_i64(const PGresult *r, int row, int col)
 {
 	return strtoll(PQgetvalue(r, row, col), nullptr, 10);
+}
+
+static void verifier_reperes(bool demander)
+{
+	char chemin[] = "/tmp/hub-reperes-XXXXXX";
+	int fd = mkstemp(chemin);
+	assert(fd >= 0);
+	FILE *f = fdopen(fd, "w");
+	assert(f);
+	/* Sans demande, ni nom de base, ni commentaire, ni champ voisin ne déclenche la publication. */
+	fputs("# STR;N;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;near-frame=ITRF2020\n"
+	      "STR;A;X;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;near-frame=ITRF2020\n"
+	      "STR;B;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;;near-frame=ETRF2000\n"
+	      "STR;C;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;xnear-frame=ETRF2000\n", f);
+	if (demander)
+		fputs("STR;VIRT;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;note near-frame=ETRF2000 autre\r\n", f);
+	assert(!fclose(f));
+	mh_config cfg = {.sourcetable_header = chemin, .mapi_user = "exemple", .mapi_password = "exemple"};
+	mh_buf st, auth;
+	mh_buf_init(&st, 0);
+	mh_buf_init(&auth, 0);
+	char err[128];
+	cas_reperes = true;
+	effectif = 6;
+	valeur = "exemple";
+	assert(!mh_caster_render(nullptr, &cfg, &st, &auth, err, sizeof err));
+	cas_reperes = false;
+	assert(!unlink(chemin));
+	const char *local = strstr(st.data, "STR;LOCAL000;");
+	assert(local);
+	const char *ligne[6];
+	static char copie[6][256];
+	for (int i = 0; i < 6; i++) {
+		char nom[32];
+		snprintf(nom, sizeof nom, "STR;LOCAL%03d;", i);
+		const char *a = strstr(local, nom);
+		assert(a);
+		size_t n = strcspn(a, "\n");
+		assert(n < sizeof copie[i]);
+		memcpy(copie[i], a, n);
+		copie[i][n] = 0;
+		ligne[i] = copie[i];
+	}
+	/* Repère explicite gardé, base en attente, repère absent ou inconnu : rien d'ajouté. */
+	assert(strstr(ligne[4], "near-frame=ITRF2020 autre") && !strstr(ligne[4], "ETRF2000"));
+	assert(!strstr(ligne[1], "near-frame") && !strstr(ligne[2], "near-frame"));
+	if (demander) {
+		assert(strstr(ligne[0], "near-frame=ETRF2000"));
+		assert(!strstr(ligne[3], "near-frame"));
+		assert(strstr(ligne[5], ";R;none;B;N;;near-frame=ETRF2000"));
+	} else {
+		assert(!strstr(ligne[0], "near-frame") && !strstr(ligne[5], "near-frame"));
+	}
+	/* Avec un repère connu, les champs suivants restent après le champ 19. */
+	mh_buf_free(&st);
+	mh_buf_free(&auth);
 }
 
 static void publication(int n, char *avant, char *apres, unsigned calculs)
@@ -882,6 +950,8 @@ static void verifier_periode_ssr(void)
 }
 int main(void)
 {
+	verifier_reperes(false);
+	verifier_reperes(true);
 	types_annonces();
 	menage_journal();
 	choix_ssr();
