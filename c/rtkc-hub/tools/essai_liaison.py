@@ -243,9 +243,13 @@ def jouer(d, publication=None, anciens=False):
         station('Nord', sans + '/confirm', {})
         x = demander('Sud', 'exa')
         gestion(f'pairing{x}/accept', {'mountpoint': 'EXA'}, 400)
-        verifier(accepter(x, 'exa')['mountpoint'] == 'exa-2' and
+        gestion(f'pairing{x}/accept', {'mountpoint': 'exa', 'create': True}, 409)
+        verifier(sql("SELECT count(*) FROM bases WHERE lower(mountpoint) LIKE 'exa%'") == '1' and
                  sql("SELECT source_password FROM bases WHERE mountpoint='EXA'") == bloc['source_password'],
-                 'clé différente, suffixe sans distinction de casse, publication conservée')
+                 'nom pris sans distinction de casse : aucun nom inventé, publication conservée')
+        station('Sud', x + '/withdraw', {})
+        x = demander('Sud', 'exa-2')
+        verifier(accepter(x, 'exa-2')['mountpoint'] == 'exa-2', 'nom changé dans la Station : repris tel quel')
         sql(f"UPDATE pairing_requests SET expires_at=now()-interval '2 hours' WHERE id='{x[1:]}'")
         y = demander('Sud', 'exa', etat='accepted')
         verifier(station('Sud', y)['hub']['mountpoint'] == 'exa-2', 'reprise après expiration de la remise')
@@ -322,8 +326,8 @@ def jouer(d, publication=None, anciens=False):
         station('Est', autre + '/confirm', {})
         verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='AUTRE' AND revoked_at IS NULL") == '1',
                  'nouvelle attribution confirmée')
-        retour = demander('Sud', 'exa')
-        gestion(f'pairing{retour}/accept', {'mountpoint': 'exa', 'create': True}, 409)
+        retour = demander('Sud', 'exa-2')
+        gestion(f'pairing{retour}/accept', {'mountpoint': 'exa-2', 'create': True}, 409)
         verifier(sql("SELECT count(*) FROM bases WHERE lower(mountpoint)='exa-3'") == '0',
                  'la même Station doit réactiver sa base archivée avant l’accord')
         station('Sud', retour + '/withdraw', {})

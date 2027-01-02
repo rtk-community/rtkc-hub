@@ -14,6 +14,7 @@ class TraceEnCours {
         sommets += Sommet(JSONArray(mesures.toString()), moyenne.getDouble("lat"), moyenne.getDouble("lon"))
     }
 
+    fun dernierePosition() = sommets.lastOrNull()?.let { doubleArrayOf(it.lat, it.lon) }
     fun positions() = sommets.map { doubleArrayOf(it.lat, it.lon) }
     fun mesures() = JSONArray().also { a -> sommets.forEach { a.put(it.mesures) } }
     fun complet(geometrie: String) = size >= if (geometrie == "surface") 3 else 2

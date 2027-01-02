@@ -23,8 +23,10 @@ $(B)/test-rtk-vg: tests/test_rtk.c $(RTK_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
 
 RTK_CAS ?= 4000
 RTK_SCENARIOS ?= 300
-.PHONY: check-rtk valgrind-rtk compare-rtk
-check: check-rtk
+.PHONY: check-rtk valgrind-rtk compare-rtk essai-voisines-rtk
+check: check-rtk essai-voisines-rtk
+essai-voisines-rtk: $(B)/mh-service-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_voisines_rtk.py --c $< --hubctl $(B)/mh-hubctl-san
 check-rtk: $(B)/test-rtk-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-rtk-san
 valgrind: valgrind-rtk

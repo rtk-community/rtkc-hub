@@ -72,6 +72,8 @@ static const mh_interne_regle REGLES[] = {
 	R("host:mem", SERVEUR, SEULE, RISQUE),
 	RX("host:temp", SERVEUR, SEULE, RISQUE, .jumelle = "host:throttled"),
 	R("host:throttled", SERVEUR, SEULE, RISQUE),
+	R("host:clock", SERVEUR, SEULE, RISQUE),
+	R("host:firewall", SERVEUR, SEULE, RISQUE),
 	R("host:container:*", SERVEUR, SERVICE, RISQUE),
 	RX("host:container:caster", SERVEUR, SERVICE, ROVERS, .jumelle = "caster:down"),
 	RX("host:container:qc", SERVEUR, SERVICE, RISQUE, .jumelle = "hub:qc_stalled"),

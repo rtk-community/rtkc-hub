@@ -353,7 +353,8 @@ def main():
                 ec = sans_valeurs([[norm(x, dc) for x in ligne] for ligne in etat_db(uc)], {uc: 'base', str(racine): 'racine'})
                 if er != ec:
                     e.append(f'tables :\n  Rust {er}\n  C    {ec}')
-                fc = etat_dir(dc)
+                # « eteint » n'existe pas chez le Rust : essai_ginan_eteint.py le contrôle.
+                fc = [x for x in etat_dir(dc) if x[0] != 'eteint']
                 if not rust_lance:
                     fc = [(f, droits, ginan_du_releve(f, v)) for f, droits, v in fc]
                 fc = forme(sans_valeurs(fc, {uc: 'base', str(racine): 'racine'}))

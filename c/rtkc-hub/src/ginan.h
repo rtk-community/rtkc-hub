@@ -24,6 +24,7 @@
 
 #define MH_GINAN_STATIONS_FILE "stations.yaml"
 #define MH_GINAN_SECRET_FILE "secret.yaml"
+#define MH_GINAN_OFF_FILE "eteint" /* Ginan éteint dans le hub : son moteur reste au repos */
 #define MH_GINAN_SOURCE_NAME "ginan"
 #define MH_GINAN_ALIAS "RTKC"
 #define MH_GINAN_UPLOAD_USER "ginan"

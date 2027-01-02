@@ -58,6 +58,7 @@ void mh_h_branding_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_essai_courriel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_seuils(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_escalade_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
@@ -268,6 +269,9 @@ void mh_h_c_seul_securite_csp_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_securite_csp_rapport(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_securite_csp_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_history(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_positions_calculees(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_position_calculee(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_position_calculee_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_station_demande_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_station_demande_moyenne_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_stats_availability(mh_ctx *c) __attribute__((weak));
@@ -862,6 +866,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_lire, 0, "c_seul::ppp_adoption_reglage_lire"},
 	{"PUT", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_regler, 0, "c_seul::ppp_adoption_reglage_regler"},
 	{"GET", "/api/v1/alert-deliveries", mh_h_c_seul_alertes_envois, 0, "c_seul::alertes_envois"},
+	{"POST", "/api/v1/alert-deliveries/test-email", mh_h_c_seul_alertes_essai_courriel, 0, "c_seul::alertes_essai_courriel"},
 	{"GET", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_lire, 0, "c_seul::alertes_envois_reglage_lire"},
 	{"PUT", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_regler, 0, "c_seul::alertes_envois_reglage_regler"},
 	/* Page Vigie « Alertes › Seuils et escalade » : seuils d'alerte réglés par l'environnement (lecture)
@@ -1120,6 +1125,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/bases/{mp}/survey-requests", mh_h_c_seul_bases_demandes_moyenne, 0, "c_seul::bases_demandes_moyenne"},
 	{"POST", "/api/v1/survey-requests/{id}/accept", mh_h_c_seul_demandes_moyenne_accepter, 0, "c_seul::demandes_moyenne_accepter"},
 	{"POST", "/api/v1/survey-requests/{id}/refuse", mh_h_c_seul_demandes_moyenne_refuser, 0, "c_seul::demandes_moyenne_refuser"},
+	/* Position calculée par la Station (src/routes_position_calculee.c, table station_computed_positions). */
+	{"POST", "/api/v1/station/computed-position", mh_h_c_seul_station_position_calculee, 0, "c_seul::station_position_calculee"},
+	{"GET", "/api/v1/station/computed-position", mh_h_c_seul_station_position_calculee_lire, 0, "c_seul::station_position_calculee_lire"},
+	{"GET", "/api/v1/bases/{mp}/computed-positions", mh_h_c_seul_bases_positions_calculees, 0, "c_seul::bases_positions_calculees"},
 	/* Fond de carte OpenFreeMap des cartes de Vigie (src/routes_fond_carte.c, réglage « vigie:fond_carte »,
 	 * éteint par défaut) : le hub sert le style, les tuiles et les polices depuis son cache. */
 	{"GET", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_lire, 0, "c_seul::fond_carte_reglage_lire"},

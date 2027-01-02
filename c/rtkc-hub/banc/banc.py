@@ -948,8 +948,11 @@ class FauxSmtp:
                     env = {'de': cmd[10:], 'a': []}
                     c.sendall(self._brute('MAIL') or b'250 OK\r\n')
                 elif u.startswith('RCPT TO:'):
-                    env['a'].append(cmd[8:])
-                    c.sendall(self._brute('RCPT') or b'250 OK\r\n')
+                    # « rcpt_refus » : {adresse entre chevrons: réponse} pour un seul destinataire.
+                    refus = (o.get('rcpt_refus') or {}).get(cmd[8:])
+                    if refus is None:
+                        env['a'].append(cmd[8:])
+                    c.sendall(refus.encode() if refus else self._brute('RCPT') or b'250 OK\r\n')
                 elif u == 'DATA':
                     rep = self._brute('DATA') or b'354 fin par une ligne avec un point\r\n'
                     c.sendall(rep)
@@ -1791,10 +1794,6 @@ def dire_copie(rubrique, dits):
 def reference_liaison(demande):
     """Le client historique n'a pas activé l'attente longue. Tous les autres motifs restent exigés."""
     demande['attente_longue'] = False
-    if demande.get('proposed') == ['EXIST1'] and demande.get('state') == 'pending':
-        motifs = (demande.get('auto_checks') or {}).get('reasons', [])
-        if motifs and motifs[0] == MOTIF_OCCUPE:
-            del motifs[0]
     if demande.get('state') == 'pending':
         demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
     return demande
@@ -2429,13 +2428,12 @@ def ecart_c_contrat(e, req, a):
                     if nom == 'liste finale':
                         demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
                     if demande['proposed'] == ['EXIST1']:
-                        demande.update(suggested_mountpoints=['EXIST1-2'], existing_mountpoint='EXIST1',
+                        demande.update(existing_mountpoint='EXIST1',
                                        existing_base='active', existing_bases=[
                             {'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
                         motifs = demande['auto_checks']['reasons']
                         if not motifs or motifs[0] != MOTIF_OCCUPE:
                             return a, ['liaison : motif de référence inattendu']
-                        del motifs[0]  # Un nouveau nom libre est proposé. Les autres motifs restent exigés.
         r = dict(a, corps=attendu)
         if 'texte' in a:
             r['texte'] = json.dumps(attendu, ensure_ascii=False, sort_keys=True, separators=(',', ':'))

@@ -36,7 +36,7 @@ const ESSAI_ORDRE = `Vigie.page({ onglet: "accueil.html", titre: { fr: "Essai", 
   contenu: function (lg, d, outils) { window.__outils = outils; return '<section class="p"><span id="valeur">' + d.v + '</span></section>'; } });`;
 let ordre = 0;
 const JSON_API = { '/api/v1/me': { id: 1, username: 'essai', role: 'admin', auth: 'session' }, '/api/v1/branding/name': { name: 'Hub' },
-  '/api/v1/branding': { tagline: '' }, '/api/v1/overview': { bases: {}, alerts_open: { warning: 3 }, alerts_unacked: { warning: 1 } } };
+  '/api/v1/branding': { tagline: '' }, '/api/v1/overview': { bases: { local: 1, remote: 2 }, bases_comptees: 1, alerts_open: { warning: 3 }, alerts_unacked: { warning: 1 } } };
 
 let deconnexions = 0, vuOverview = '';
 const srv = http.createServer((q, r) => {
@@ -112,6 +112,8 @@ const srv = http.createServer((q, r) => {
     await p.focus('#case');
     ok(await occ() === false, 'case à cocher avec le focus : pas occupé');
     ok(/[?&]unacked=true/.test(vuOverview), 'la coquille demande alerts_unacked au hub');
+    const entete = await p.locator('[data-lang="fr"] .app').first().innerText();
+    ok(/\b1 base\b/.test(entete) && !/\b3 bases\b/.test(entete), 'en-tête : 1 base, sans les 2 entrées absentes de la table des sources');
     const aria = await p.locator('.bar > div:last-child > button').nth(1).getAttribute('aria-label');
     ok(/\b1\b/.test(aria || '') && !/\b3\b/.test(aria || ''), `compteur des alertes = non acquittées (1, pas 3) : « ${aria} »`);
     // Panneau du compte : « Se déconnecter » appelle la déconnexion puis ouvre la page de connexion.

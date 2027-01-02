@@ -61,12 +61,14 @@ Mise en route, sur le serveur :
    orbites de départ (sortie combinée du hub par défaut). Donner les bases une à une (tiroir de la
    base → « Ginan ») : il faut l'antenne réelle et une position de référence ; une base qui ne les
    a pas est écartée, avec la raison, dans la carte Ginan.
-2. `COMPOSE_PROFILES=ginan` dans `.env` (x86 : image officielle `gnssanalysis/ginan:v4.1.4` ;
-   arm64 : `GINAN_IMAGE=rtkc/ginan:4.1.4` construite ici).
-3. Lecture seule d'abord : `GINAN_DRY_RUN=1 docker compose up ginan` (`pea --dry-run`), et
+2. Le programme est posé par `deploy/serveur-ginan.sh` à l'installation et aux mises à jour (x86-64, 16 Go de
+   mémoire, 30 Go libres ; image officielle `gnssanalysis/ginan:v4.1.4`). `HUB_GINAN` dans `.env` : `off` le
+   refuse, `on` l'installe aussi avec moins de mémoire ; arm64 : avec `GINAN_IMAGE=rtkc/ginan:4.1.4` construite
+   ici. `lanceur.sh` le garde au repos, base comprise, tant que Ginan est éteint dans le hub.
+3. Lecture seule d'abord : `GINAN_DRY_RUN=1 docker compose --profile ginan up ginan` (`pea --dry-run`), et
    `python3 tiers/ginan/verifier-config.py --ginan-src <sources de Ginan> tiers/ginan/reseau.yaml`
    avec le `stations.yaml` du volume `ginan-config`.
-4. `docker compose up -d ginan`, puis suivre `docker compose logs -f ginan` et le flux :
+4. Suivre `docker compose --profile ginan logs -f ginan` et le flux :
    `docker compose exec ssr gnss-sim rover caster 2101 GINAN0 46 2 30`.
 5. Contrôler le flux : la source SSR « ginan » est déclarée désactivée et de **poids 0**. Activée
    ainsi, elle est **comparée** au combiné sans y entrer (décalage d'horloge par constellation,

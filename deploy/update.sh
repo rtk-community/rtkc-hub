@@ -179,6 +179,7 @@ if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'r
       echo "Rien n'a été changé. Pour le dernier code, pas encore publié : sudo ./deploy/update.sh main"
       . deploy/serveur-meteo.sh; meteo_installer timeout
       . tiers/vbsd/installer.sh; vbs_installer timeout
+      . deploy/serveur-ginan.sh; ginan_installer timeout
       systeme_en_attente
       exit 0
     fi
@@ -242,6 +243,7 @@ if [ -n "$VERSION" ]; then
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
     . tiers/vbsd/installer.sh; vbs_installer borne
+    . deploy/serveur-ginan.sh; ginan_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -259,6 +261,7 @@ else
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
     . tiers/vbsd/installer.sh; vbs_installer borne
+    . deploy/serveur-ginan.sh; ginan_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -335,6 +338,17 @@ if ! grep -q '^HUB_LAN_ADDR=.' .env; then
     echo "!! adresse locale introuvable : régler HUB_LAN_ADDR dans .env, sinon l'administration n'est joignable que depuis la machine" >&2
   fi
 fi
+# --- Pare-feu attendu ? ---
+# Installation d'avant cette variable : « attendu » seulement si l'outil du pare-feu ou son unité est déjà
+# posé (ancien nom compris). Sinon rien n'est écrit : état inconnu, sans alerte.
+if ! grep -q '^HUB_FIREWALL_EXPECTED=' .env; then
+  . deploy/host/unites.sh
+  if [ -e /usr/local/sbin/rtkc-pare-feu ] || [ -e /etc/systemd/system/rtkc-pare-feu.service ] ||
+     [ -e "/etc/systemd/system/$(rtkc_ancien_nom rtkc-pare-feu.service)" ]; then
+    echo HUB_FIREWALL_EXPECTED=1 >> .env
+  fi
+fi
+# --- fin du pare-feu attendu ---
 if grep -q '^WG_ENABLE=1' .env && ! grep -q '^HUB_TLS_PUBLISH_TUNNEL=.' .env; then
   WG_NET="$(grep -E '^WG_SUBNET=' .env | tail -1 | cut -d= -f2-)"
   echo "HUB_TLS_PUBLISH_TUNNEL=${WG_NET:-10.88.0}.1" >> .env
@@ -430,6 +444,7 @@ attendre_hub
 maj_finie
 . deploy/serveur-meteo.sh; meteo_installer borne || true # un arrêt demandé ici ne défait pas la mise à jour
 . tiers/vbsd/installer.sh; vbs_installer borne || true
+. deploy/serveur-ginan.sh; ginan_installer borne || true
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
 docker image prune -f >/dev/null || true
 docker compose ps || true

@@ -171,6 +171,61 @@ static unsigned periode_ssr_annoncee(const char *texte)
 	return 0;
 }
 
+static bool repere_connu(const char *s, size_t n)
+{
+	return n == 8 && (!memcmp(s, "ETRF2000", n) || !memcmp(s, "ITRF2020", n));
+}
+
+static bool jeton_repere(const char *s, size_t n)
+{
+	static const char cle[] = "near-frame=";
+	const size_t l = sizeof cle - 1;
+	for (size_t a = 0, b; a < n; a = b + 1) {
+		b = a;
+		while (b < n && s[b] != ' ' && s[b] != '\t' && s[b] != '\r')
+			b++;
+		if (b - a > l && !memcmp(s + a, cle, l) && repere_connu(s + a + l, b - a - l))
+			return true;
+	}
+	return false;
+}
+
+/* Chercher la demande dans les seules lignes virtuelles de l'en-tête effectivement publié. */
+static bool virtuel_avec_repere(const char *s, size_t n)
+{
+	for (size_t a = 0; a < n;) {
+		const char *nl = memchr(s + a, '\n', n - a);
+		size_t b = nl ? (size_t)(nl - s) : n;
+		const char *f[19];
+		size_t fl[19];
+		if (b - a >= 4 && !memcmp(s + a, "STR;", 4) && split(s + a, b - a, f, fl, 19) == 19 &&
+		    fl[11] == 1 && f[11][0] >= '1' && f[11][0] <= '9' && jeton_repere(f[18], fl[18]))
+			return true;
+		a = b + 1;
+	}
+	return false;
+}
+
+/* Demande near-frame : le repère de la base complète le champ 19, sans réécrire les autres champs ni
+ * un repère déjà écrit. La ligne a ses 19 champs (ligne_gardee ou mh_str_line). */
+static void ajouter_repere(const char *repere, mh_buf *l)
+{
+	if (!repere || mh_buf_failed(l) || !l->data)
+		return;
+	const char *f[19];
+	size_t fl[19];
+	if (split(l->data, l->len, f, fl, 19) != 19 || jeton_repere(f[18], fl[18]))
+		return;
+	size_t fin = (size_t)(f[18] - l->data) + fl[18];
+	mh_buf n;
+	mh_buf_init(&n, 0);
+	mh_buf_put(&n, l->data, fin);
+	mh_buf_putf(&n, "%snear-frame=%s", fl[18] ? " " : "", repere);
+	mh_buf_put(&n, l->data + fin, l->len - fin);
+	mh_buf_free(l);
+	*l = n;
+}
+
 void mh_mark_ssr(const char *line, size_t n, mh_buf *out)
 {
 	const char *f[4096];
@@ -894,7 +949,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	int rc = -1;
 	bases = mh_q(db,
 		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password,"
-		     " EXISTS (SELECT 1 FROM bases_en_attente a WHERE a.mountpoint=b.mountpoint)\n"
+		     " EXISTS (SELECT 1 FROM bases_en_attente a WHERE a.mountpoint=b.mountpoint), ref_frame\n"
 		     "           FROM bases b WHERE origin = 'local' AND state IN ('validation', 'active', 'degraded') ORDER BY mountpoint",
 		     0, nullptr, nullptr);
 	if (!mh_db_ok(bases)) {
@@ -925,8 +980,12 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		snprintf(err, el, "lecture des réglages NEAR impossible");
 		goto out;
 	}
+	size_t debut_entete = st->len;
 	if (header)
 		mh_near_entete(header, trim_end_len(header, hl), near->actif, st);
+	/* Le repère des bases n'est publié que si un point virtuel de l'en-tête le demande. */
+	bool reperes = !mh_buf_failed(st) && st->len > debut_entete &&
+		       virtuel_avec_repere(st->data + debut_entete, st->len - debut_entete);
 	mh_buf_putc(st, '\n');
 	if (mh_vbs_actif(db, cfg) && cfg->vbs_mountpoint &&
 	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
@@ -970,6 +1029,9 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 					    PQgetvalue(bases, i, 2), la, lo, &l);
 			}
 			mh_buf_free(&want);
+			const char *repere = nullptr;
+			if (reperes && cell(bases, i, 10, &repere) && repere_connu(repere, strlen(repere)))
+				ajouter_repere(repere, &l);
 			if (chercher_nom(ssr, refs_ssr, mp) >= 0)
 				mh_mark_ssr(l.data ? l.data : "", l.len, st);
 			else

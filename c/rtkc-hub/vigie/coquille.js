@@ -1129,7 +1129,8 @@ var Vigie = (function () {
         if (r[1] && typeof r[1].tagline === "string") { etat.reseau = r[1].tagline; }
         if (r[2]) {
           var somme = function (o) { return Object.keys(o || {}).reduce(function (s, k) { return s + (Number(o[k]) || 0); }, 0); };
-          etat.bases = somme(r[2].bases);
+          // Même compte que l'accueil : sans les entrées absentes de la table des sources (bases_comptees, propre au hub C).
+          etat.bases = typeof r[2].bases_comptees === "number" ? r[2].bases_comptees : somme(r[2].bases);
           // « en cours » : ouvertes et pas encore acquittées, comme l'onglet « En cours » de la page
           // Alertes (alerts_unacked, propre au hub C ; alerts_open si le hub ne le donne pas).
           var enCours = r[2].alerts_unacked !== undefined ? r[2].alerts_unacked : r[2].alerts_open;

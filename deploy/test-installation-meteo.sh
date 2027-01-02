@@ -16,7 +16,7 @@ verifier() { n=$((n + 1)); if eval "$1"; then echo "ok    $2"; else echecs=$((ec
 ligne() { grep -nF -- "$1" "$racine/deploy/$2" | head -1 | cut -d: -f1; }
 
 mkdir -p "$t/bin" "$t/hub/deploy" "$t/hub/tiers/vbsd"
-cp "$racine/deploy/serveur-meteo.sh" "$t/hub/deploy/"
+cp "$racine/deploy/serveur-meteo.sh" "$racine/deploy/serveur-ginan.sh" "$t/hub/deploy/"
 cp "$racine/tiers/vbsd/installer.sh" "$t/hub/tiers/vbsd/"
 cat > "$t/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -35,7 +35,7 @@ echo 'flags : avx2' > "$METEO_CPUINFO"; echo 'MemTotal: 4000000 kB' > "$METEO_ME
 # 1. Ordre, puis arrêt pendant le téléchargement.
 meteo=$(ligne 'meteo_installer timeout' install.sh)
 for x in 'rtkc-pare-feu --hub "$HUB_DIR" installer' 'systemctl enable --now rtkc-hub-maintenance.timer' 'Compte : admin / $NEW_ADMIN' \
-         'docker compose --profile meteo-inclus --profile vbs-moteur down'; do
+         'docker compose --profile meteo-inclus --profile ginan --profile vbs-moteur down'; do
   verifier '[ "$(ligne "$x" install.sh)" -lt "$meteo" ]' "1. install.sh : le serveur météo passe après « $x »"
 done
 verifier '[ "$(ligne "Mot de passe admin :" install.ps1)" -lt "$(ligne "Write-Host (Install-Meteo)" install.ps1)" ] && [ "$(ligne "Hub de RTK Community prêt" install.ps1)" -lt "$(ligne "Write-Host (Install-Meteo)" install.ps1)" ]' \

@@ -135,6 +135,7 @@ typedef struct {
 	/* MH_BASCULE_DIR : dossier de reglages.conf et des relevés du contrôle de bascule
 	 * (deploy/bascule/controle-bascule.sh). Absent : routes /api/v1/bascule fermées. */
 	char *bascule_dir;
+	char *seuils_surveillance; /* MH_SEUILS_SURVEILLANCE (position_calculee.h) ; nullptr : rien d'éprouvé */
 	/* MH_SECOURS_CASTER_ETAT : fichier d'état écrit par caster-bascule (dépôt du caster,
 	 * docs/bascule.md), chemin absolu, relu en lecture seule par GET /api/v1/bascule/caster
 	 * (src/routes_secours_caster.c). Absent : route fermée (403 feature_disabled). */

@@ -486,11 +486,11 @@ function fauxCaster() {
     const compose = require('fs').readFileSync(require('path').join(__dirname, '..', 'docker-compose.yml'), 'utf8');
     const memG = /GINAN_MEMORY:-(\d+)g/.exec(compose), cpuG = /GINAN_CPUS:-(\d+)/.exec(compose);
     const memM = /\n  ginan-mongo:\n[\s\S]*?mem_limit: "?(\d+)g/.exec(compose);
-    ok(memG && cpuG && memM && t.includes(`jusqu’à ${memG[1]} Go de mémoire et ${cpuG[1]} cœurs`) && t.includes(`sa base de données ${memM[1]} Go de plus`) && /La place disque n’a pas été mesurée/.test(t),
-      '[ginan : éteint] mémoire et cœurs = limites de docker-compose.yml, place disque dite non mesurée');
+    ok(memG && cpuG && memM && t.includes(`jusqu’à ${memG[1]} Go de mémoire et ${cpuG[1]} cœurs`) && t.includes(`sa base de données ${memM[1]} Go de plus`) && /30 Go libres sur le disque/.test(t),
+      '[ginan : éteint] mémoire et cœurs = limites de docker-compose.yml, place demandée sur le disque');
     ok(/Programme À vérifier Relevé absent/.test(await etatG()), '[ginan : éteint] programme : inconnu sans relevé du serveur');
-    // La marche à suivre dite est celle qui agit : profil « ginan » de docker-compose.yml. L'installateur,
-    // lui, ne lit --ginan qu'avec --vps : la page et les manuels ne le conseillent jamais seul.
+    // La marche à suivre dite est celle qui agit : deploy/serveur-ginan.sh, lancé par update.sh. L'option --ginan,
+    // elle, n'est lue qu'avec --vps : la page et les manuels ne le conseillent jamais seul.
     {
       const lireF = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
       const service = (nom) => new RegExp('\\n  ' + nom + ':\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|\\n[a-z])').exec(compose)[1];
@@ -503,13 +503,13 @@ function fauxCaster() {
       ok(seulVps, '[ginan : installer] install.sh : --ginan n\'agit que dans la partie --vps (lignes ' + agit.map((i) => i + 1) + ')');
       const seul = inst.findIndex((l) => l === 'if [ "$VPS" = 0 ] && [ "$GINAN" = 1 ]; then');
       ok(seul > 0 && /^ {2}warn "--ginan n'agit qu'avec --vps/.test(inst[seul + 1]) && inst[seul + 2] === 'fi', '[ginan : installer] install.sh : --ginan sans --vps, un avertissement et rien d\'autre');
-      const juste = (x) => /ginan/.test(x) && /COMPOSE_PROFILES/.test(x) && /docker compose up -d ginan/.test(x) && /GINAN_IMAGE/.test(x) && /deploy\/ginan\/README\.md/.test(x) &&
+      const juste = (x) => /HUB_GINAN=on/.test(x) && /\.\/deploy\/update\.sh/.test(x) && /GINAN_IMAGE/.test(x) && /tiers\/ginan\/LISEZMOI\.md/.test(x) &&
         !/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(x);
-      ok(juste(t) && !/install\.sh/.test(t) && /gardant les profils déjà présents/.test(t), '[ginan : installer] la page donne le profil, la commande, l\'image ARM64 et le guide');
+      ok(juste(t) && !/install\.sh/.test(t) && /16 Go de mémoire/.test(t), '[ginan : installer] la page donne les conditions, le réglage, la commande, l\'image ARM64 et le guide');
       for (const f of ['docs/manuel/fr/manuel.md', 'docs/manuel/en/manual.md', 'c/rtkc-hub/vigie/ginan.js']) {
-        ok(!/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(lireF(f)) && /docker compose up -d ginan/.test(lireF(f)), '[ginan : installer] ' + f + ' : même marche à suivre, jamais --ginan sans --vps');
+        ok(!/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(lireF(f)) && /HUB_GINAN=on/.test(lireF(f)), '[ginan : installer] ' + f + ' : même marche à suivre, jamais --ginan sans --vps');
       }
-      ok(/docker compose up -d ginan/.test(lireF('deploy/ginan/README.md')) && /GINAN_IMAGE/.test(lireF('deploy/ginan/README.md')), '[ginan : installer] le guide cité donne la même commande');
+      ok(/`HUB_GINAN` dans `\.env`/.test(lireF('tiers/ginan/LISEZMOI.md')) && /GINAN_IMAGE/.test(lireF('tiers/ginan/LISEZMOI.md')), '[ginan : installer] le guide cité donne le même réglage');
     }
     await p.locator('[data-lang]:not([hidden]) #gn-installer > summary').click();
     ok(!/tourne sur le serveur|toutes les \d+ s/.test(await main(p).innerText()), '[ginan : éteint] à l\'écran, rien n\'affirme que Ginan tourne ni à quelle cadence il publie');
