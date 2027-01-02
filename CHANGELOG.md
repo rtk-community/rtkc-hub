@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Vigie, fiche d’une base. La position calculée par la Station est reçue et comparée à ce que les bases voisines mesurent. Rien n’est changé ; tant que le seuil n’est pas éprouvé, les écarts sont montrés sans verdict ni alerte.
 - Caster. Conversion `msm7_to_msm3` pour produire du MSM3. `msm7_3` donne toujours du MSM4, sans changement.
 - Caster. Clé `history_rover_csv` : chronologie des sessions rover sans adresse, compte ni position, gardée 30 jours au plus. Retirer la clé efface ses fichiers. Éteinte par défaut.
 - Caster, NEAR. Option `near-bands=L1+L2+…` : préférer une base dont ces bandes ont été vues depuis moins de 30 secondes. Éteinte par défaut.

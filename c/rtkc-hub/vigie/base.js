@@ -524,7 +524,7 @@
   }
   function neuve(mp) {
     var d = { mp: mp, b: null, me: {}, rc: [], ev: { events: [] }, stats: null, live: {}, casterUp: null, ext: {}, geoid: false, rx: { orders: [] }, sansOrdres: [],
-      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], iono: null, lu: {} };
+      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], iono: null, calculees: null, lu: {} };
     // Suivi des lectures : hors des données comparées d'une relecture à l'autre (non énumérable).
     Object.defineProperty(d, "suivi", { value: { parti: {}, p: [], moi: false, live: null, rx: null, autres: null } });
     return d;
@@ -615,6 +615,7 @@
       lot("offres", suit ? B + "/update-offers" : null, function (r) { d.offres = r && Array.isArray(r.offers) ? r.offers : []; });
       if (st.voulu.qualite) { lot("iono", staff ? B + "/iono?hours=24&detail=false" : null, function (r) { d.iono = r; }); }
       if (st.voulu.qualite) { lot("demandes", suit ? B + "/survey-requests" : null, function (r) { d.demandes = r && Array.isArray(r.requests) ? r.requests : []; }); }
+      if (st.voulu.qualite) { lot("calculees", suit ? B + "/computed-positions" : null, function (r) { d.calculees = r && Array.isArray(r.items) ? r.items : []; }); }
     }
     if (d.lu.rc) {
       var autres = autresRcv(d), adr = function (x) { return "/api/v1/bases/" + encodeURIComponent(x.mountpoint); };
@@ -2023,7 +2024,7 @@
     }
     return tete + '<div class="g">' + (!b.demo && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
-      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteCalculee(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
@@ -2101,6 +2102,71 @@
         VB.fermerDialogue(); VB.annonce("ok", oui ? x.acceptee(mp) : x.refusee); CTX.outils.rafraichir();
       }, function (e) { b.disabled = false; dlg.querySelector("#dm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
     });
+  }
+
+  // ---- position calculée par la Station (/api/v1/bases/{mp}/computed-positions, propre au hub C,
+  // contrat docs/contrat-api/24-position-calculee.md). Rien n'est changé ici, et tant que le seuil
+  // n'est pas éprouvé le hub montre les écarts sans les juger.
+  var TPC = {
+    fr: {
+      titre: "Position calculée par la Station",
+      etats: { pending: "comparaison en attente", measured: "écarts mesurés", agrees: "accord", disagrees: "désaccord",
+        not_checkable: "non vérifiable", reference_mismatch: "la base diffuse une autre position" },
+      raisons: { no_neighbour: "aucune base voisine mesurée", neighbour_unverified: "les voisines sont elles-mêmes à vérifier",
+        frame_unsupported: "repère ou point de mesure non convertible", too_far: "voisines trop éloignées" },
+      series: { not_enough: "pas encore assez de jours", stable: "stable", moved_suspected: "déplacement possible" },
+      pride: { agreed: "concordant", not_checked: "non fait", disagreed: "en désaccord", sans: "fait, sans avis" },
+      recue: "Envoi reçu", jour: "Jour mesuré", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Pourquoi",
+      plat: "Écart à plat", haut: "Écart en hauteur", voisines: "Bases voisines", second: "Second calcul de la Station", avis: "Avis de la Station",
+      confirmer: "à confirmer", surveillance: "Surveillance de la Station", jours: function (e, n) { return e + " (" + n + (n > 1 ? " jours)" : " jour)"); },
+      suivis: function (n) { return n + (n > 1 ? " jours suivis, sans avis" : " jour suivi, sans avis"); },
+      mesure: "Le hub montre ces écarts sans donner d’avis : ses essais ne sont pas terminés.",
+      note: "La Station calcule sa position et l’envoie ; le hub la compare à ce que les bases voisines mesurent. Aucune position n’est changée ici."
+    },
+    en: {
+      titre: "Position computed by the Station",
+      etats: { pending: "comparison pending", measured: "differences measured", agrees: "agreement", disagrees: "disagreement",
+        not_checkable: "cannot be checked", reference_mismatch: "the base broadcasts another position" },
+      raisons: { no_neighbour: "no neighbouring base measured", neighbour_unverified: "the neighbours themselves need checking",
+        frame_unsupported: "frame or measurement point cannot be converted", too_far: "neighbours too far away" },
+      series: { not_enough: "not enough days yet", stable: "stable", moved_suspected: "possible movement" },
+      pride: { agreed: "agrees", not_checked: "not done", disagreed: "disagrees", sans: "done, no opinion" },
+      recue: "Received", jour: "Day measured", heures: function (j, h) { return j + " (" + h + " h)"; }, raison: "Why",
+      plat: "Horizontal difference", haut: "Height difference", voisines: "Neighbouring bases", second: "Station’s second computation", avis: "Station’s opinion",
+      confirmer: "to be confirmed", surveillance: "Station monitoring", jours: function (e, n) { return e + " (" + n + (n > 1 ? " days)" : " day)"); },
+      suivis: function (n) { return n + (n > 1 ? " days followed, no opinion" : " day followed, no opinion"); },
+      mesure: "The hub shows these differences without giving an opinion: its trials are not finished.",
+      note: "The Station computes its position and sends it; the hub compares it with what the neighbouring bases measure. No position is changed here."
+    }
+  };
+  function carteCalculee(d, l) {
+    // Carte montrée seulement s'il y a un envoi.
+    var tous = manque(d, "calculees") ? [] : (d.calculees || []);
+    var a = tous.filter(function (p) { return p.kind === "applied"; })[0], s = tous.filter(function (p) { return p.kind === "monitoring" && p.series; })[0];
+    if (!a && !s) { return ""; }
+    var x = TPC[l], lignes = "", mal = !!a && (a.check === "disagrees" || a.check === "reference_mismatch");
+    var mm = function (v) { return VB.nb(Math.abs(v) * 1000, 0, l) + " mm"; };
+    if (a) {
+      // L'état est dit dans le titre de la carte (en orange s'il alerte) : pas de ligne qui le répète.
+      // Second calcul fait mais pas encore éprouvé : ni accord ni désaccord, ses écarts seulement.
+      var sans = a.pride === "not_checked" && a.pride_reason === "threshold_unproven";
+      lignes += (a.reason ? VB.kv(x.raison, esc(x.raisons[a.reason] || a.reason)) : "") +
+        (typeof a.horizontal_m === "number" ? VB.kv(x.plat, esc(mm(a.horizontal_m))) + VB.kv(x.haut, esc(mm(a.up_m))) + VB.kv(x.voisines, esc(String(a.neighbours_used))) : "") +
+        VB.kv(x.recue, esc(VB.quand(a.received_at_utc, l))) + VB.kv(x.jour, esc(x.heures(VB.quand(a.observed_day + "T12:00:00Z", l), VB.nb(a.duration_h, 0, l)))) +
+        VB.kv(x.second, esc(sans ? x.pride.sans + (typeof a.pride_horizontal_m === "number" && typeof a.pride_up_m === "number" ? " (" + mm(a.pride_horizontal_m) + " / " + mm(a.pride_up_m) + ")" : "") : x.pride[a.pride] || a.pride)) + (a.verdict === "confirm" ? VB.kv(x.avis, esc(x.confirmer)) : "");
+    }
+    // Avant l'épreuve de la surveillance, « stable » comme « déplacement possible » sont des avis : tus.
+    var suivi = "", titreSuivi = "";
+    if (s) {
+      var etat = s.series.state, tu = s.movement_proven !== true && (etat === "stable" || etat === "moved_suspected");
+      suivi = tu ? x.suivis(s.series.days) : x.jours(x.series[etat] || etat, s.series.days);
+      titreSuivi = tu ? suivi : x.series[etat] || "";
+      lignes += VB.kv(x.surveillance, esc(suivi), !tu && etat === "moved_suspected" ? "var(--warnt)" : null);
+    }
+    var droite = esc(a ? x.etats[a.check] || a.check : titreSuivi);
+    return VB.card("pin", x.titre, mal ? '<span style="color:var(--warnt)">' + droite + "</span>" : droite, lignes +
+      (a && a.check === "measured" ? '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)">' + esc(x.mesure) + "</p>" : "") +
+      '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.note) + "</p>", "c12", " data-position-calculee");
   }
 
   // ---- agitation de l'ionosphère (GET /api/v1/bases/{mp}/iono, propre au hub C, équipe seulement) : un bloc

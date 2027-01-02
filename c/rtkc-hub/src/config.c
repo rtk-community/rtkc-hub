@@ -729,6 +729,16 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 		if (!c->maintenance_dir)
 			goto bad;
 	}
+	/* Seuils de la surveillance des positions (position_calculee.h) ; absent : rien n'est éprouvé. */
+	if (var("MH_SEUILS_SURVEILLANCE")) {
+		if (var("MH_SEUILS_SURVEILLANCE")[0] != '/') {
+			fail(err, n, "MH_SEUILS_SURVEILLANCE : chemin absolu attendu");
+			goto bad;
+		}
+		c->seuils_surveillance = strdup(var("MH_SEUILS_SURVEILLANCE"));
+		if (!c->seuils_surveillance)
+			goto bad;
+	}
 	if (var("MH_BASCULE_DIR")) {
 		if (var("MH_BASCULE_DIR")[0] != '/') {
 			fail(err, n, "MH_BASCULE_DIR : chemin absolu attendu");
@@ -846,7 +856,7 @@ void mh_config_free(mh_config *c)
 			  &c->blocklist_base, &c->vbs_mountpoint, &c->vbs_config_dir, &c->vbsd_bin, &c->vbsd_etat,
 			  &c->vbs_frame, &c->vbs_tiles, &c->vrs_set_aside_file, &c->migrations_dir,
 			  &c->static_dir, &c->charte_css, &c->manuel_dir, &c->maintenance_dir,
-			  &c->bascule_dir, &c->secours_caster_etat, &c->srtm_dir, &c->alti_dir, &c->admin_password_file};
+			  &c->bascule_dir, &c->seuils_surveillance, &c->secours_caster_etat, &c->srtm_dir, &c->alti_dir, &c->admin_password_file};
 	for (size_t i = 0; i < sizeof plain / sizeof plain[0]; i++) {
 		free(*plain[i]);
 		*plain[i] = nullptr;
