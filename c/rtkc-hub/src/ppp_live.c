@@ -2536,6 +2536,19 @@ static void rtk_forget(mh_db *db, const char *mp, const char *reference)
 	PQclear(mh_q(db, "DELETE FROM base_hybrid_state WHERE mountpoint = $1", 1, v, nullptr));
 }
 
+/* Position d'une base corrigée pendant la liaison : sa référence se révèle sur le même site. */
+static bool rtk_too_close(const mh_rtk_target *b, const mh_rtk_target *link)
+{
+	double d2 = 0.0;
+	for (int k = 0; k < 3; k++) {
+		if (!b->has_ref[k] || !link->has_reference_xyz[k])
+			return false;
+		double d = link->reference_xyz[k] - b->ref[k];
+		d2 += d * d;
+	}
+	return d2 < MH_RTK_MIN_M * MH_RTK_MIN_M;
+}
+
 void mh_live_rtk_step(mh_live *l)
 {
 	l->n_tick++;
@@ -2585,10 +2598,12 @@ void mh_live_rtk_step(mh_live *l)
 	for (rtk_task **pp = &l->rtk; *pp;) {
 		rtk_task *t = *pp;
 		ssize_t w = -1;
-		bool enabled = false, has_wanted = false;
+		bool enabled = false, has_wanted = false, too_close = false;
 		for (size_t i = 0; i < nr; i++) {
 			if (!strcmp(rows[i].mountpoint, t->key_mp)) {
 				enabled = true;
+				if (!rows[i].reference)
+					too_close = rtk_too_close(&rows[i], &t->t);
 				if (is_wanted[i])
 					has_wanted = true;
 			}
@@ -2596,7 +2611,7 @@ void mh_live_rtk_step(mh_live *l)
 			    !strcmp(rows[i].reference, t->key_ref))
 				w = (ssize_t)i;
 		}
-		bool keep = !t->h.done && (w >= 0 || (enabled && !has_wanted));
+		bool keep = !t->h.done && (w >= 0 || (enabled && !has_wanted && !too_close));
 		if (!keep) {
 			*pp = t->next;
 			rtk_abort(t);
@@ -2639,7 +2654,7 @@ void mh_live_rtk_step(mh_live *l)
 		for (rtk_task *t = l->rtk; t && !any; t = t->next)
 			any = !strcmp(t->key_mp, rows[i].mountpoint);
 		if (!any)
-			rtk_status(l, &rows[i], "no_reference",
+			rtk_status(l, &rows[i], "no_reference", rows[i].same_site ? MH_RTK_SAME_SITE :
 				   "aucune base voisine avec position de référence et données récentes dans le rayon "
 				   "rtk_max_km");
 	}

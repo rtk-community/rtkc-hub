@@ -627,7 +627,8 @@ aussi.
 ### Contrôle RTK par les voisines et réseau
 
 **Contrôle RTK** : lignes de base continues depuis les voisines (éphémérides radiodiffusées,
-ambiguïtés fixées), écarts millimétriques sans SSR. L'**ajustement réseau** désigne la station
+ambiguïtés fixées), écarts millimétriques sans SSR. Une base à moins de 50 m, sur la même antenne par
+exemple, ne sert pas de voisine, sauf si l'administrateur l'impose par l'API (`rtk_reference`). L'**ajustement réseau** désigne la station
 déplacée (la base ou sa référence). **Aligner les références sur le réseau** rend les positions
 cohérentes entre elles ; une base dont la référence est au repère au sol est laissée de côté et nommée.
 

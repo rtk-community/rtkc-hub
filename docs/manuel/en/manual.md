@@ -625,7 +625,8 @@ as well.
 ### RTK check by neighbouring bases and network
 
 **RTK check**: continuous baselines from neighbouring bases (broadcast ephemerides,
-fixed ambiguities), millimetre-level offsets without SSR. The **network adjustment** identifies the
+fixed ambiguities), millimetre-level offsets without SSR. A base less than 50 m away, on the
+same antenna for example, is not used as a neighbour unless the administrator imposes it through the API (`rtk_reference`). The **network adjustment** identifies the
 station that moved (the base or its reference). **Align references with the network** makes the
 positions mutually consistent; a base whose reference is at the ground marker is left out and named.
 

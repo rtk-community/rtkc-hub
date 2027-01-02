@@ -11,7 +11,8 @@
     watch_stale:["La surveillance ne s’est pas mise à jour depuis plus de 10 min","Monitoring has not updated for over 10 min"],
     silent:["N’émet plus","Silent"], no_reference:["Aucune position enregistrée, rien à comparer","No recorded position, nothing to compare with"],
     split:["Mesures partagées, pas encore de verdict","Mixed measurements, no verdict yet"],
-    no_neighbour:["Aucune voisine à portée","No neighbour in range"],no_stream:["Le contrôle ne reçoit pas le flux de la base","The check does not receive the base’s stream"],
+    no_neighbour:["Aucune voisine à portée","No neighbour in range"],
+    same_site:["Pas de contrôle possible : les autres bases proches sont sur la même antenne, ou à moins de 50 m.","No check possible: the other nearby bases are on the same antenna, or less than 50 m away."],no_stream:["Le contrôle ne reçoit pas le flux de la base","The check does not receive the base’s stream"],
     no_corrections:["Aucune correction reçue pour le calcul par satellite","No correction received for the satellite computation"],
     computing:["Calcul en cours","Computing"]
   };
@@ -342,7 +343,7 @@
         switch (b.reason) {
         case "watch_off": lien="bases-moderation.html"; action=T("Modération","Moderation"); break;
         case "watch_stale": lien="serveur.html"; action=T("Serveur","Server"); break;
-        case "no_neighbour": lien="#ppp-voisines"; action=T("Voisines","Neighbours"); break;
+        case "no_neighbour": case "same_site": lien="#ppp-voisines"; action=T("Voisines","Neighbours"); break;
         case "no_corrections": lien="ssr.html"; action=T("Sources SSR","SSR sources"); break;
         case "split": case "computing": lien=""; break;
         }
