@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Version 1.0.0-rc.1 annoncée dans `deploy/versions-publiees.json` : `deploy/installer-debian.sh` peut l'installer.
 - Frontal. L’image Docker rend exécutable et démarre le fichier effectivement copié pendant la construction. Ses essais construisent maintenant l’image et la démarrent.
 - Commentaires du code et documents : il ne reste que ce qui explique le code ou sert au développeur. Les notes de suivi et les comparaisons avec d'autres produits sont retirées. Aucun changement de fonctionnement.
 - Installation. Le Hub confirme que son interface et sa base répondent avant d’annoncer la réussite. L’installation signée accepte aussi Ubuntu 24.04. Au démarrage, la veille peut relancer l’interface quand l’adresse attendue revient.
