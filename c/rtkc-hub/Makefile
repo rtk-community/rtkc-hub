@@ -82,6 +82,7 @@ reference-rust-check:
 .PHONY: sans-rust-check
 check: sans-rust-check
 sans-rust-check:
+	$(PYTHON) -I tools/essai_rejeu_seul.py
 	$(PYTHON) -I tools/sans_rust_check.py
 	$(PYTHON) -I tools/essai_sans_rust_check.py
 sauter_rust = echo "$(1) : SAUTÉ, hub Rust absent ($(RUST_HUB_DIR)) : pas de comparaison au Rust (dernier état comparé : $(INSTANTANE))"; \
@@ -333,7 +334,7 @@ check: essai-inspection-rtcm
 essai-inspection-rtcm: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_inspection_rtcm.py --c $(B)/mh-backoffice-san
 
-.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
+.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages-check sql-rust-check all check fuzz compare oracle clean banc routes-check sql-check normes essai-smtp-tls compare-transform compare-transform-service mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
 all: $(B)/mh-sauvegarde $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
 
@@ -710,7 +711,6 @@ $(B)/test-markdown-san: tests/test_markdown.c $(MD_SRC) src/http.c $(HUB_HDR) | 
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_markdown.c $(MD_SRC) src/http.c -o $@
 $(B)/md-cli-san: tools/md_cli.c $(MD_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/md_cli.c $(MD_SRC) -o $@
-
 
 # Deux parties, que la CI joue sur deux machines en même temps : les cibles qui se lancent en parallèle,
 # puis la suite, dont les essais se jouent l'un après l'autre. « make check » joue tout ;
@@ -1213,39 +1213,19 @@ compare-qc: $(B)/mh-qc-cli $(B)/mh-gnss
 	  --mh-gnss $(B)/mh-gnss --ciel $(QC_CIEL) --doublons $(QC_DOUBLONS) \
 	  --eph $(QC_EPH) --archive $(QC_ARCHIVE) --sonde $(QC_SONDE) --mesure $(QC_MESURE) --tmp $(QC_TMP)
 
-# Oracle du relais transformateur (oracle-transform/) et comparaison au bit près (TR_CAS cas).
-TR_ORACLE ?= $(or $(CARGO_TARGET_DIR),oracle-transform/target)/release/hub-transform-oracle
+# Rejouer les échanges publiés dans leur ordre d'origine. Le lanceur précise
+# le dossier des réponses à compare_transform.py, qui vide l'environnement.
 TR_CAS ?= 40000
-oracle-transform:
-	@$(call exiger_rust,oracle-transform)
-	cd oracle-transform && cargo build --release --offline --locked
-
-compare-transform: $(B)/mh-transform-cli
-	$(PYTHON) -I tools/compare_transform.py --oracle $(TR_ORACLE) --c $(B)/mh-transform-cli --n $(TR_CAS)
-# Oracle du relais figé (docs/hub-c/sortie-du-rust.md) : compare-transform-figer (Rust présent) fait
-# passer compare-transform par tools/oracle_fige.py, qui enregistre chaque échange avec
-# hub-transform-oracle dans $(REF_RUST)/oracle-transform ; compare-transform-fige (make check) rejoue
-# les mêmes cas (TR_CAS, même graine) contre ces enregistrements, sans le Rust : une ligne qui n'est
-# pas celle de l'enregistrement fait échouer la comparaison. compare_transform.py lance l'oracle
-# avec un environnement vide : un petit lanceur (build/) lui donne le dossier des enregistrements.
+compare-transform: compare-transform-fige
 TR_FIGE = $(abspath $(REF_RUST))/oracle-transform
 DIESE := \#
-lanceur_fige = printf '%s\nexec env ORACLE_FIGE=%s ORACLE_FIGE_NOM=$(2) %s %s -I %s "$$@"\n' '$(DIESE)!/bin/sh' '$(1)' \
-	'$(if $(3),ORACLE_FIGE_VRAI=$(3))' "$$(command -v $(PYTHON))" '$(CURDIR)/tools/oracle_fige.py' > $(4) && chmod +x $(4)
-.PHONY: compare-transform-fige compare-transform-figer
+lanceur_fige = printf '%s\nexec env ORACLE_FIGE=%s ORACLE_FIGE_NOM=$(2) %s -I %s "$$@"\n' '$(DIESE)!/bin/sh' '$(1)' \
+    "$$(command -v $(PYTHON))" '$(CURDIR)/tools/oracle_fige.py' > $(3) && chmod +x $(3)
+.PHONY: compare-transform-fige
 check: compare-transform-fige
 compare-transform-fige: $(B)/mh-transform-cli
-	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,,$(B)/oracle-transform-fige)
+	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,$(B)/oracle-transform-fige)
 	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-fige --c $(B)/mh-transform-cli --n $(TR_CAS)
-compare-transform-figer: $(B)/mh-transform-cli
-	@$(call exiger_rust,$@)
-	$(MAKE) oracle-transform
-	rm -rf $(TR_FIGE)
-	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,$(abspath $(TR_ORACLE)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-transform-figer)
-	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-figer --c $(B)/mh-transform-cli --n $(TR_CAS)
-	$(PYTHON) -I tools/reference_rust.py lisez-moi $(TR_FIGE) \
-	  --commande "make -C c/rtkc-hub compare-transform-figer" --commit "$$(git rev-parse HEAD)" \
-	  --note "Échanges de compare-transform (TR_CAS=$(TR_CAS), graine 2026 de tools/compare_transform.py) avec hub-transform-oracle (oracle-transform/), lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-transform-fige)."
 
 # Relais en service contre gnss-transform (RUST_TRANSFORM=binaire Rust), banc préparé (banc.py preparer).
 RUST_TRANSFORM ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/gnss-transform
@@ -1292,20 +1272,11 @@ essai-temoin-rtcm:
 # Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
 # enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.
 GNSS_FIGE = $(abspath $(REF_RUST))/oracle-gnss-compare
-.PHONY: compare-gnss-fige compare-gnss-figer
+.PHONY: compare-gnss-fige
 check: compare-gnss-fige
 compare-gnss-fige: $(B)/mh-gnss
-	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,,$(B)/oracle-gnss-fige)
+	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,$(B)/oracle-gnss-fige)
 	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-fige --c $(B)/mh-gnss
-compare-gnss-figer: $(B)/mh-gnss
-	@$(call exiger_rust,$@)
-	$(MAKE) oracle-gnss
-	rm -rf $(GNSS_FIGE)
-	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,$(abspath $(ORACLE_GNSS)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-gnss-figer)
-	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-figer --c $(B)/mh-gnss
-	$(PYTHON) -I tools/reference_rust.py lisez-moi $(GNSS_FIGE) \
-	  --commande "make -C c/rtkc-hub compare-gnss-figer" --commit "$$(git rev-parse HEAD)" \
-	  --note "Échanges de compare-gnss (graine 20261120, 20000 GGA, 20000 tirages du moteur de tools/compare_gnss.py) avec hub-gnss-oracle (oracle-gnss/) et ce qu'il écrit, lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-gnss-fige)."
 
 # Contrôle du banc lui-même, sans hub ni base : la comparaison de la table traffic (cumul des
 # minutes du scénario) ne voit pas d'écart dans un simple changement de minute, et en voit
@@ -1325,15 +1296,11 @@ banc-controle:
 banc-faux-controle:
 	$(PYTHON) -I banc/essai_faux_controle.py
 
-# Banc de comparaison : le hub C compilé avec les assainisseurs contre le hub Rust.
-# Sortie du Rust, étape 5 (docs/hub-c/sortie-du-rust.md) : le hub Rust a joué chaque scénario seul
-# et ses relevés sont figés dans tests/reference-rust/banc (banc-figer) ; make banc fait rejouer
-# les mêmes scénarios au hub C seul, contre cette référence, sans le Rust. Tant que le Rust est dans
-# le dépôt : banc-rust compare encore les deux hubs pas à pas, banc-temoin rejoue la référence avec
-# le hub Rust (contrôle des masques : 0 écart attendu), banc-figer refait le gel.
+# Le banc rejoue les relevés publiés contre le Hub C. Le témoin et la
+# comparaison pas à pas restent disponibles pour les contrôles sans relève.
 BANC_DEPS = banc-controle banc-faux-controle $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/faux-caster $(B)/mh-gnss
 BANC_PREPARER = $(PYTHON) -I banc/banc.py preparer $(if $(filter rust,$(BANC_MODELE)),--rust $(RUST))
-.PHONY: banc-rust banc-figer banc-temoin
+.PHONY: banc-rust banc-temoin
 banc: $(BANC_DEPS)
 	$(BANC_PREPARER)
 	BANC_ORACLE=$(wildcard $(ORACLE)) $(PYTHON) -I banc/banc.py rejouer --cote c --hub $(B)/mh-backoffice-san --reference $(REF_RUST)/banc $(SCENARIOS)
@@ -1345,11 +1312,6 @@ banc-temoin: $(BANC_DEPS)
 	@$(call exiger_rust,banc-temoin)
 	$(BANC_PREPARER)
 	BANC_ORACLE=$(wildcard $(ORACLE)) $(PYTHON) -I banc/banc.py rejouer --cote rust --hub $(RUST) --reference $(REF_RUST)/banc $(SCENARIOS)
-banc-figer: $(BANC_DEPS)
-	@$(call exiger_rust,banc-figer)
-	$(BANC_PREPARER)
-	BANC_ORACLE=$(wildcard $(ORACLE)) $(PYTHON) -I banc/banc.py enregistrer --rust $(RUST) --reference $(REF_RUST)/banc \
-	  --commit "$$(git rev-parse HEAD)" --commande "make banc-figer RUST=…/target/debug/backoffice" $(SCENARIOS)
 
 # Mot de passe généré au premier démarrage, de bout en bout (audit de conservation, décision D5) :
 # le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1 ; le mot de passe doit
@@ -1615,12 +1577,7 @@ essai-appels-sortants: $(B)/mh-backoffice $(B)/getaddrinfo-lent.so
 essai-fichiers-partages: $(B)/mh-backoffice
 	$(PYTHON) -I tools/essai_fichiers_partages.py --c $(B)/mh-backoffice $(if $(ESSAI_RUST),--rust $(RUST))
 
-# Vérification de bout en bout, étape 1 : les essais d'intégration du hub Rust (crates/hub/tests/)
-# rejoués contre le hub Rust et le hub C, dans un espace réseau privé (unshare, sans droits).
-# Tableau de correspondance : build/verif-integration/correspondance.md (TABLEAU=… pour le copier).
-# Sortie du Rust, étape 4 : le côté Rust est relu de tests/reference-rust/verif-integration (figé
-# par verif-integration-figer, le dernier rejeu vert avec le hub Rust) ; verif-integration-rust
-# rejoue encore le hub Rust vivant, tant qu'il est dans le dépôt.
+# Intégration du Hub C. Le pilote conserve aussi la lecture d'une référence.
 VI_DEPS = $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/mh-gnss
 ALL_C += tests/integration_ppk.c
 $(B)/integration-ppk: tests/integration_ppk.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
@@ -1633,14 +1590,9 @@ verif-integration-c: $(VI_DEPS) $(B)/integration-ppk
 contre-integration-c: $(VI_DEPS) $(B)/integration-ppk
 	$(PYTHON) -I tools/contre_integration_c.py
 
-.PHONY: verif-integration-rust verif-integration-figer
 verif-integration: $(VI_DEPS)
 	@$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/verif-integration
 	$(PYTHON) -I tools/verif_integration.py rejouer --reference $(REF_RUST)/verif-integration --c $(B)/mh-backoffice-san $(if $(TABLEAU),--tableau $(TABLEAU)) $(ESSAIS)
-verif-integration-rust:
-	@$(call exiger_rust,verif-integration-rust)
-	$(MAKE) $(VI_DEPS)
-	$(PYTHON) -I tools/verif_integration.py rejouer --rust $(RUST) --c $(B)/mh-backoffice-san $(if $(TABLEAU),--tableau $(TABLEAU)) $(ESSAIS)
 # Contre-épreuve des références figées en service (long : hors de check) : référence falsifiée ou hub
 # C changé → la preuve échoue (tools/essai_reference_dynamique.py).
 # essai-reference-banc : seulement les cas du banc (référence figée de make banc, cas 7 à 11).
@@ -1649,10 +1601,6 @@ essai-reference-dynamique: $(VI_DEPS) $(BANC_DEPS)
 	$(PYTHON) -I tools/essai_reference_dynamique.py --c $(B)/mh-backoffice-san --caster $(CASTER)
 essai-reference-banc: $(BANC_DEPS)
 	$(PYTHON) -I tools/essai_reference_dynamique.py --banc-seul --c $(B)/mh-backoffice-san
-verif-integration-figer:
-	@$(call exiger_rust,verif-integration-figer)
-	$(MAKE) $(VI_DEPS)
-	$(PYTHON) -I tools/verif_integration.py rejouer --rust $(RUST) --c $(B)/mh-backoffice-san --figer $(REF_RUST)/verif-integration $(if $(COMPLETER),--completer $(ESSAIS))
 
 # Politique de sécurité de contenu (audit F-09, propre au hub C) en service : hub Rust et deux hubs C
 # (mode rapport, mode bloquant) côte à côte dans l'espace réseau privé ; parité des pages, en-têtes,
@@ -1682,19 +1630,14 @@ essai-ppp-blq: $(B)/mh-ppp
 essai-image: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_image_fichiers.py --c $(B)/mh-backoffice-san
 
-# Sortie du Rust, étape 4 : réponses du hub Rust relues de tests/reference-rust/verif-csp (figées par
-# verif-csp-figer) ; verif-csp-rust fait encore tourner le hub Rust, tant qu'il est dans le dépôt.
-.PHONY: verif-csp-rust verif-csp-figer
+# Réponses du Hub Rust relues dans tests/reference-rust/verif-csp.
+.PHONY: verif-csp-rust
 verif-csp: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/faux-caster $(B)/mh-gnss
 	$(PYTHON) -I tools/verif_csp.py --reference $(REF_RUST)/verif-csp --c $(B)/mh-backoffice-san $(CSP_OPTS)
 verif-csp-rust:
 	@$(call exiger_rust,verif-csp-rust)
 	$(MAKE) $(B)/mh-backoffice-san $(B)/mh-poller-san
 	$(PYTHON) -I tools/verif_csp.py --rust $(RUST) --c $(B)/mh-backoffice-san $(CSP_OPTS)
-verif-csp-figer:
-	@$(call exiger_rust,verif-csp-figer)
-	$(MAKE) $(B)/mh-backoffice-san $(B)/mh-poller-san
-	$(PYTHON) -I tools/verif_csp.py --rust $(RUST) --c $(B)/mh-backoffice-san --figer $(REF_RUST)/verif-csp
 
 # Le profil réservé à une future page WebAssembly ('wasm-unsafe-eval') n'est servi par aucune route,
 # et aucune source du hub n'écrit 'unsafe-eval' dans une politique.
@@ -1720,11 +1663,9 @@ CASTER ?= $(CASTER_C23)
 .PHONY: caster-c23
 caster-c23:
 	$(if $(filter $(CASTER_C23),$(abspath $(CASTER))),../../scripts/caster-c23.sh >/dev/null)
-# Sortie du Rust, étape 4 : la pile Rust est relue de tests/reference-rust/verif-hub-complet (figée par
-# verif-hub-complet-figer, dernier passage vert avec le hub Rust) ; verif-hub-complet-rust (et TEMOIN=1)
-# fait encore tourner la pile Rust, tant qu'elle est dans le dépôt.
+# Le pilote rejoue le relevé publié de la pile, sans renouveler le témoin.
 VHC_DEPS = caster-c23 $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
-.PHONY: verif-hub-complet-rust verif-hub-complet-figer verif-hub-complet-c
+.PHONY: verif-hub-complet-rust verif-hub-complet-c
 # Les contre-épreuves démarrent aussi la pile complète, y compris depuis un build vide.
 essai-reference-dynamique: $(VHC_DEPS)
 .PHONY: essai-reference-pile essai-reference-pages
@@ -1744,15 +1685,6 @@ verif-hub-complet-rust:
 	$(MAKE) $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) $(if $(TEMOIN),--temoin)
 	$(if $(TEMOIN),,$(PYTHON) -I tools/essai_contrat_hub_complet.py)
-# Le premier renouvellement conserve le témoin de migration sous
-# tests/hub-complet-historique.json, à versionner avec le jeu renouvelé.
-# L'essai contrôle séparément cette archive et les sommes du jeu actif.
-verif-hub-complet-figer:
-	@$(call exiger_rust,verif-hub-complet-figer)
-	$(MAKE) $(VHC_DEPS)
-	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) --figer $(REF_RUST)/verif-hub-complet
-	$(PYTHON) -I tools/essai_contrat_hub_complet.py
-
 # Vérification de bout en bout, étape 3, premier volet : la Station autonome (sans hub ni caster
 # RTK Community), deux passages de la même Station comparés. STATION_C : son exécutable.
 # La Station C vient de son dépôt public, à la version choisie par scripts/station-c23.sh.
@@ -1997,7 +1929,6 @@ check: essai-export-journal
 essai-export-journal: $(B)/mh-export-journal-san
 	$(PYTHON) -I tests/essai_export_journal.py --c $(B)/mh-export-journal-san
 
-
 clean:
 	rm -rf $(B)
 
@@ -2078,24 +2009,13 @@ fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
 CIBLES_VALGRIND_ORACLE =
 # Côté Rust figé avec ses effets (étape 6, tools/rust_fige.py) : ces cibles comparent le C à ce que
 # le Rust a rendu ET écrit (fichiers, sorties, lignes en base, trames publiées), relevé cas par cas
-# dans $(REF_RUST)/oracle-effets/<cible>.json.gz ; sans le Rust, elles rejouent le gel (jamais
-# sautées). « make oracle-effets-figer » (Rust présent, oracle construit) refait le gel ; les
-# exemples Rust (EX_SSR_CORPUS, EX_DIAG_AR, EX_DIAG_BN : cargo build --release --examples) doivent
-# être construits avant. Un regel se fait deux fois (RUST_FIGE_JEU=autre dossier) : fichiers identiques.
+# dans $(REF_RUST)/oracle-effets/<cible>.json.gz.
 CIBLES_GEL_EFFETS = valgrind-gnss-sim valgrind-exemples valgrind-diag valgrind-gnss-ppp valgrind-survey \
   valgrind-ginan-sync valgrind-rtk valgrind-ssr valgrind-ppp-live valgrind-sim-flotte \
   valgrind-gnss-sim-net
 $(CIBLES_GEL_EFFETS): export RUST_FIGE_JEU = $(abspath $(REF_RUST))/oracle-effets
-.PHONY: oracle-effets-figer
-oracle-effets-figer:
-	@$(call exiger_rust,$@)
-	$(MAKE) oracle-gnss
-	rm -rf $(REF_RUST)/oracle-effets
-	set -e; for c in $(CIBLES_GEL_EFFETS); do $(MAKE) $$c RUST_FIGE_ENREGISTRER=1; done
-	$(PYTHON) -I tools/reference_rust.py lisez-moi $(REF_RUST)/oracle-effets \
-	  --commande "make -C c/rtkc-hub oracle-effets-figer" --commit "$$(git rev-parse HEAD)" \
-	  --note "Côté Rust (oracle GNSS, exemples Rust) de $(CIBLES_GEL_EFFETS) : codes, sorties et effets (fichiers, lignes, trames), rejoués par tools/rust_fige.py."
-export RUST_FIGE_ENREGISTRER
+override RUST_FIGE_ENREGISTRER :=
+unexport RUST_FIGE_ENREGISTRER
 .PHONY: rust-fige-check
 check: rust-fige-check
 rust-fige-check:
@@ -2106,25 +2026,15 @@ CIBLES_COMPARE_RUST = compare compare-exemples compare-diag compare-ginan-sync c
   compare-gnss-ppp compare-frontal-service compare-host compare-transform-service \
   compare-qc-service compare-gnss
 # valgrind-sim-scenarios relit les échanges publiés ligne par ligne avec tools/oracle_fige.py.
-# « make oracle-gnss-figer » (Rust présent, oracle construit) refait les enregistrements. Les autres
-# cibles qui parlent à l'oracle GNSS rejouent le gel de leurs effets (CIBLES_GEL_EFFETS).
-ORACLE_GNSS_REEL := $(ORACLE_GNSS)
 CIBLES_ORACLE_FIGE = valgrind-sim-scenarios
 $(CIBLES_ORACLE_FIGE): ORACLE_GNSS = $(CURDIR)/tools/oracle_fige.py
 $(CIBLES_ORACLE_FIGE): export ORACLE_FIGE = $(abspath $(REF_RUST))/oracle-gnss/$@
-export ORACLE_FIGE_VRAI
-.PHONY: oracle-gnss-figer oracle-fige-check
+override ORACLE_FIGE_VRAI :=
+unexport ORACLE_FIGE_VRAI
+.PHONY: oracle-fige-check
 check: oracle-fige-check
 oracle-fige-check:
 	$(PYTHON) -I tools/essai_oracle_fige.py
-oracle-gnss-figer:
-	@$(call exiger_rust,$@)
-	$(MAKE) oracle-gnss
-	rm -rf $(REF_RUST)/oracle-gnss
-	set -e; for c in $(CIBLES_ORACLE_FIGE); do $(MAKE) $$c ORACLE_FIGE_VRAI=$(abspath $(ORACLE_GNSS_REEL)); done
-	$(PYTHON) -I tools/reference_rust.py lisez-moi $(REF_RUST)/oracle-gnss \
-	  --commande "make -C c/rtkc-hub oracle-gnss-figer" --commit "$$(git rev-parse HEAD)" \
-	  --note "Échanges avec hub-gnss-oracle de $(CIBLES_ORACLE_FIGE), rejoués par tools/oracle_fige.py."
 ifeq ($(HUB_RUST_PRESENT),)
 ifeq ($(EXIGER_RUST),)
 $(CIBLES_VALGRIND_ORACLE): private SHELL := $(CURDIR)/tools/sans_oracle.sh

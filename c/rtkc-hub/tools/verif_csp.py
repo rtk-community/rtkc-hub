@@ -3,12 +3,11 @@
 # Copyright (C) 2024-2026 RTK Community
 """Politique de sécurité de contenu (CSP) du hub C, audit F-09 : preuve en service.
 
-    python3 -I tools/verif_csp.py --rust BIN --c BIN [--sans-navigateur] [--captures DOSSIER] [--figer DOSSIER]
+    python3 -I tools/verif_csp.py --rust BIN --c BIN [--sans-navigateur] [--captures DOSSIER]
     python3 -I tools/verif_csp.py --reference DOSSIER --c BIN [--sans-navigateur] [--captures DOSSIER]
 
-Sortie du Rust, étape 4 : --figer écrit, après un passage vert, chaque réponse du hub Rust (code,
-en-têtes comparés, taille et SHA-256 du corps) dans DOSSIER avec son LISEZ-MOI ; --reference relit
-ce jeu (vérifié par ses sommes) à la place du hub Rust. Les contrôles qui ne décrivent que le hub
+--reference relit les codes, en-têtes, tailles et empreintes des réponses publiées
+à la place du hub Rust. Les contrôles qui ne décrivent que le hub
 Rust dans le navigateur (F-09 non corrigée dans le Rust : injection libre, mise en cadre, onglet
 « Disponible avec le hub C ») ne comparent rien au C : faits au gel, ils ne sont plus rejoués.
 
@@ -460,15 +459,11 @@ def verifier(args):
     cadre.entrer_espace(__file__)
     fige = None
     if args.reference:
-        if args.figer:
-            sys.exit('--figer demande le hub Rust (--rust), pas une référence')
         ref = cadre.charger_reference(Path(args.reference).resolve())
         fige = json.loads((ref / 'reponses.json').read_text(encoding='utf-8'))
         args.rust = None
     else:
         args.rust = str(Path(args.rust).resolve())
-    if args.figer:
-        args.figer = str(Path(args.figer).resolve())
     args.c = str(Path(args.c).resolve())
     for x in (args.rust, args.c):
         if x and not Path(x).exists():
@@ -683,24 +678,6 @@ def verifier(args):
     print(f'TOTAL : {b.n} vérifications, {len(b.echecs)} échec(s)'
           + ('' if code_nav is not None else ' ; navigateur NON lancé (--sans-navigateur)')
           + (f' ; hub Rust : référence figée {args.reference}' if fige is not None else ''), flush=True)
-    if args.figer:
-        if b.echecs or code_nav is None:
-            print(f'GEL REFUSÉ : passage pas vert ou navigateur non lancé, rien n\'est écrit dans {args.figer}')
-            sys.exit(1)
-        import shutil
-        d = Path(args.figer)
-        if d.exists():
-            shutil.rmtree(d)
-        d.mkdir(parents=True)
-        (d / 'reponses.json').write_text(json.dumps(rust.vus, ensure_ascii=False, indent=1, sort_keys=True) + '\n',
-                                         encoding='utf-8')
-        cadre.signer_fige(d, 'make verif-csp-figer RUST=…/target/debug/backoffice',
-                          note=f'{len(rust.vus)} réponses du hub Rust (code, en-têtes lus par les contrôles, taille et '
-                               'SHA-256 du corps) : pages, fichiers communs, police, autres réponses, routes du '
-                               'réglage. Au gel, le navigateur a aussi vérifié ce qui ne décrit que le Rust (F-09 non '
-                               'corrigée : injection libre, mise en cadre, onglet « Disponible avec le hub C »). Relu '
-                               'par make verif-csp (--reference).')
-        print(f'GEL : {len(rust.vus)} réponses du hub Rust figées dans {d}')
     sys.exit(1 if b.echecs else 0)
 
 
@@ -709,7 +686,6 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument('--rust')
     g.add_argument('--reference', help='réponses figées du hub Rust (tests/reference-rust/verif-csp)')
-    ap.add_argument('--figer', help='après un passage vert, écrit les réponses du hub Rust dans ce dossier')
     ap.add_argument('--c', required=True)
     ap.add_argument('--sans-navigateur', action='store_true')
     ap.add_argument('--captures')

@@ -10,12 +10,6 @@ contre le hub Rust (référence) ET contre le hub C, en boîte noire.
         (k-ième assert!/assert_eq!/assert_ne!/.expect(/.expect_err( de la fonction ; ~n : n-ième
         fonction du même nom dans le fichier).
     python3 -I tools/verif_integration.py rejouer --rust BIN --c BIN [--tableau FICHIER.md] [essais…]
-    python3 -I tools/verif_integration.py rejouer --rust BIN --c BIN --figer DOSSIER [--completer essais…]
-        rejeu complet ; le côté Rust de chaque essai VERT (aucun écart, aucun échec, aucun défaut
-        des deux côtés) et l'inventaire des vérifications Rust sont écrits dans DOSSIER, avec son
-        LISEZ-MOI (sortie du Rust, étape 4) ; un essai qui n'est pas vert n'est pas figé et reste
-        nommé dans non-figes.json (code 1). --completer : rejoue les essais nommés et ajoute ceux
-        qui sont verts au jeu existant.
     python3 -I tools/verif_integration.py rejouer --reference DOSSIER --c BIN [essais…]
         le côté Rust est relu du jeu figé (vérifié par ses sommes) au lieu d'être rejoué
         chaque essai est rejoué des deux côtés (tools/verif_essais.py), chaque hub sur sa copie de
@@ -111,16 +105,7 @@ def rejouer(args):
     for b in (args.rust, args.c):
         if b and not Path(b).exists():
             sys.exit(f'{b} absent')
-    if args.figer and args.reference:
-        sys.exit('--figer demande le hub Rust (--rust), pas une référence')
-    if args.figer:
-        args.figer = str(Path(args.figer).resolve())
-    if args.figer and args.essais and not args.completer:
-        sys.exit('--figer : rejeu complet, ou --completer avec la liste des essais à ajouter')
-    if args.completer and not (args.figer and args.essais):
-        sys.exit('--completer : avec --figer DOSSIER (jeu existant) et la liste des essais')
     pil = cadre.ouvrir(args, essais.REGLES_BASES)
-    figes = {}
     if args.reference:
         # Le jeu figé dit si les pairs IPv6 ont été rejoués au gel : sinon, ils ne le sont pas ici non
         # plus (une machine sans IPv6 au gel ne peut pas servir de référence à ces échanges-là).
@@ -176,12 +161,6 @@ def rejouer(args):
                 except (KeyError, TypeError, ValueError):
                     cotes['c'].defauts.append('témoin de la version de plus de 16 Mio incomplet')
             ecarts = comparer(temoin, cadre.CoteRelu(cotes['c']) if args.reference else cotes['c'], banc)
-            vert = not ecarts and not any(not v[1] for e in cotes.values() for v in e.verifs) \
-                and not any(e.defauts for e in cotes.values())
-            if args.figer:
-                figes[nom] = cotes['rust'] if vert else ('; '.join(
-                    ecarts[:2] + [d for e in cotes.values() for d in e.defauts][:2]
-                    + [f'échec {v[0]}' for e in cotes.values() for v in e.verifs if not v[1]][:2])[:600] or 'pas vert')
             r = {'essai': nom, 'ecarts': ecarts, 'echanges': len(cotes['rust'].releve),
                  'verifs': {c: e.verifs for c, e in cotes.items()},
                  'defauts': {c: e.defauts for c, e in cotes.items()}}
@@ -223,55 +202,7 @@ def rejouer(args):
           f'{" (côté Rust : référence figée " + str(args.reference) + ")" if args.reference else ""}, '
           f'{len(manques)} défaut(s) de correspondance')
     code = 1 if (echec or manques) else 0
-    if args.figer:
-        return figer(args, pil, figes, manques) or code
     return code
-
-
-def figer(args, pil, figes, manques):
-    """Écrit le côté Rust des essais verts (voir l'en-tête) ; rend 1 si un essai n'est pas figé."""
-    import verif_cadre as cadre
-    if manques:
-        print(f'GEL REFUSÉ : défauts de correspondance, rien n\'est écrit dans {args.figer}')
-        return 1
-    d = Path(args.figer)
-    if args.completer:
-        cadre.charger_reference(d)
-        ctx = json.loads((d / 'contexte.json').read_text(encoding='utf-8'))
-        if bool(ctx.get('ipv6')) != bool(pil.ipv6):
-            print(f'GEL REFUSÉ : IPv6 {"oui" if pil.ipv6 else "non"} ici, {"oui" if ctx.get("ipv6") else "non"} au gel')
-            return 1
-        ctx.setdefault('communs', {}).update(cadre.en_json(pil.ports))
-        (d / 'contexte.json').write_text(json.dumps(ctx, ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
-        non = json.loads((d / 'non-figes.json').read_text(encoding='utf-8'))
-    else:
-        if d.exists():
-            shutil.rmtree(d)
-        d.mkdir(parents=True)
-        (d / 'contexte.json').write_text(json.dumps({'ipv6': bool(pil.ipv6), 'communs': cadre.en_json(pil.ports)},
-                                                    ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
-        (d / 'inventaire.json').write_text(json.dumps([list(x) for x in inventaire_complet()], ensure_ascii=False,
-                                                      indent=0) + '\n', encoding='utf-8')
-        non = {}
-    for nom, e in figes.items():
-        if isinstance(e, str):
-            if not args.completer or nom in non:
-                non[nom] = e
-            continue
-        cadre.ecrire_fige(d, nom, e)
-        non.pop(nom, None)
-    (d / 'non-figes.json').write_text(json.dumps(non, ensure_ascii=False, indent=1, sort_keys=True) + '\n',
-                                      encoding='utf-8')
-    n = len(list(d.glob('*__*.json')))
-    cadre.signer_fige(d, 'make verif-integration-figer RUST=…/target/debug/backoffice'
-                      + (' (puis --completer pour les essais pas verts au premier passage)' if args.completer else ''),
-                      note=f'Côté Rust de {n} essais d\'intégration (relevé masqué des échanges, état des bases, '
-                           'vérifications), et inventaire des vérifications des essais Rust (crates/hub/tests). '
-                           f'Essais pas figés : {len(non)} (non-figes.json, avec la raison). IPv6 au gel : '
-                           f'{"oui" if pil.ipv6 else "non (pairs IPv6 non rejoués)"}. Relu par make verif-integration '
-                           '(--reference).')
-    print(f'GEL : {n} essais figés dans {d} ; {len(non)} pas figé(s) : {", ".join(sorted(non)) or "aucun"}')
-    return 1 if non else 0
 
 
 def tableau(resultats, essais, complet=True):
@@ -342,8 +273,6 @@ def main(argv=None, *, rapport_c=None):
     g.add_argument('--c-seul', action='store_true', help='contrats du Hub C sans référence')
     g.add_argument('--rust')
     g.add_argument('--reference', help='jeu figé du côté Rust (tests/reference-rust/verif-integration)')
-    r.add_argument('--figer', help='écrit le côté Rust des essais verts dans ce dossier')
-    r.add_argument('--completer', action='store_true', help='avec --figer : ajoute les essais nommés au jeu existant')
     r.add_argument('--c', required=True)
     r.add_argument('--poller')
     r.add_argument('--sans-poller', action='store_true')
@@ -369,7 +298,7 @@ def main(argv=None, *, rapport_c=None):
         return 1 if manques else 0
     os.environ['BANC_DIR'] = os.environ.get('VERIF_DIR', '/var/tmp/hubc-verif')
     if args.c_seul:
-        if args.figer or args.completer or args.sans_poller or args.hubctl_rust or args.tableau:
+        if args.sans_poller or args.hubctl_rust or args.tableau:
             p.error('le mode C seul exige le suivi et ne compare ni ne produit de référence')
         import tempfile
         sys.path[:0] = [str(ICI.parent / 'banc'), str(ICI)]

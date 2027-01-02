@@ -692,8 +692,8 @@ class Essai:
 
 # Sortie du Rust, étape 4 :
 # le côté Rust de chaque essai (relevé des échanges, état des bases, vérifications)
-# est écrit une dernière fois dans tests/reference-rust/<preuve>/ (--figer, avec le hub Rust), puis
-# relu à la place du hub Rust (--reference). Le côté C est alors comparé à la référence exactement
+# est relu dans tests/reference-rust/<preuve>/ avec --reference.
+# Le côté C est alors comparé à la référence exactement
 # comme au hub Rust vivant, après le même passage par JSON.
 
 def en_json(v):
@@ -742,15 +742,6 @@ class CoteRelu:
         self.releve, self.bases = ramener(en_json(e.releve), eq), ramener(en_json(e.bases), eq)
 
 
-def ecrire_fige(dossier, nom, e, extra=None):
-    """Écrit le côté Rust `e` d'un essai dans `dossier` (un fichier JSON par essai)."""
-    d = {'essai': nom, 'releve': en_json(e.releve), 'bases': en_json(e.bases), 'verifs': en_json(e.verifs),
-         'defauts': list(e.defauts), 'extra': en_json(extra or {})}
-    Path(dossier).mkdir(parents=True, exist_ok=True)
-    (Path(dossier) / nom_fige(nom)).write_text(json.dumps(d, ensure_ascii=False, indent=0, sort_keys=True) + '\n',
-                                                 encoding='utf-8')
-
-
 def lire_fige(dossier, nom):
     """Le côté Rust figé de l'essai `nom` (CoteFige), ou None s'il n'a pas été figé."""
     f = Path(dossier) / nom_fige(nom)
@@ -764,23 +755,6 @@ def charger_reference(dossier):
     sys.path.insert(0, str(ICI))
     import reference_rust
     return reference_rust.charger(dossier)
-
-
-def commit_du_rust():
-    """Commit du dépôt au moment du gel ; refuse un gel fait avec des sources Rust modifiées."""
-    racine = ICI.parents[2]
-    sale = subprocess.run(['git', 'status', '--porcelain', '--', 'crates', 'Cargo.toml', 'Cargo.lock'],
-                          cwd=racine, capture_output=True, text=True).stdout.strip()
-    if sale:
-        raise SystemExit(f'gel refusé : sources Rust modifiées dans la copie de travail :\n{sale}')
-    return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=racine, capture_output=True, text=True).stdout.strip()
-
-
-def signer_fige(dossier, commande, note=''):
-    """LISEZ-MOI du jeu figé : commande, commit, date, sommes SHA-256 (tools/reference_rust.py)."""
-    sys.path.insert(0, str(ICI))
-    import reference_rust
-    reference_rust.lisez_moi(dossier, commande, commit_du_rust(), note=note)
 
 
 # ----------------------------------------------------------------------------- client Station
