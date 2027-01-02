@@ -9,7 +9,70 @@ propriétaire).
 Le dernier état comparé en direct avec le Rust est gardé dans
 [instantane-parite.md](instantane-parite.md).
 
-## En bref
+## État du retrait des générateurs
+
+Les onze jeux de référence publiés restent dans `c/rtkc-hub/tests/reference-rust`.
+Les anciennes commandes de production citées dans les mesures historiques ont été
+retirées. Pour vérifier le contenu, lancer `make reference-rust-check` depuis
+`c/rtkc-hub`. Le contrôle `make sans-rust-check` vérifie aussi la présence des
+commandes de rejeu et l’absence des anciennes commandes de génération.
+
+| Ce qui était produit | Contrôle conservé |
+| --- | --- |
+| SQL, gabarits HTML, outils MCP et routes | `sql-rust-check`, `pages-check`, `mcp-tools-check`, `routes-check` |
+| Commandes de transformation et calculs GNSS | `compare-transform-fige`, `compare-gnss-fige` |
+| Intégration du Hub | `verif-integration-c`, `contre-integration-c` et leurs 31 scénarios |
+| Relevés du banc, des pages et de la pile | `banc`, `verif-csp`, `verif-hub-complet` |
+| Effets des programmes et échanges enregistrés | `rust-fige-check`, `oracle-fige-check` et les cibles Valgrind correspondantes |
+
+## Comment vérifier les trois remplacements
+
+Le Hub utilise déjà les bibliothèques C. Une construction réussie ne suffit
+pas pour effacer les anciens programmes qui servent encore aux essais.
+
+| Bibliothèque | Preuve disponible en C | Condition à remplir avant retrait |
+| --- | --- | --- |
+| `crates/hub` | `c/rtkc-hub`, les 31 scénarios de `verif-integration-c` et les rejeux ci-dessus | Valider `essai-flotte-empreinte` et les [assertions du client Station](liaisons-station-c.md). Conserver les comparaisons directes d’authentification, de contrôle qualité et de services tant que leurs exigences ne sont pas toutes reprises. |
+| `gnss-engine` | `c_port/engine`, archive `libgnss_engine.a`, 298 611 cas vérifiés par `preuves-moteur` | Remplacer les usages de `station-core`, notamment RINEX et les données du récepteur. Couvrir aussi les deux comparaisons de `c/rtkc-net` (`parite`, `parite-gnss-net`) et les producteurs d’entrées. |
+| `gnss-vrs` | `c_port/vrs`, archive `libgnss_vrs.a`, 36 446 cas et contrôle réseau `banc-reseau-c` | Conserver `gv-jeux`, `gnss-vrs-ref`, les 265 cas de commandes, la comparaison exacte des réponses et journaux réseau et `banc-repetition` jusqu’à couverture équivalente. |
+
+Depuis `c_port`, `make controles-c` exécute les contrôles du codec, du moteur et
+de la station virtuelle sans archive. `make banc-reseau-c` démarre uniquement le
+programme C sur la boucle locale. Il vérifie les échanges NTRIP, les changements
+de tuile, les trames 1005, 1077 et 1097, la position calculée indépendamment à
+partir du centre de la tuile et les fichiers d’état du contrat 22. Quatre
+contre-épreuves altèrent le flux, dont une coordonnée avec CRC recalculé.
+La comparaison octet par octet avec le service Rust reste dans `banc-reseau`.
+
+### Comparer les calculs sans compilateur Rust
+
+Préparer les deux [archives d’entrées du moteur et de VRS](../../c_port/gel/LISEZ-MOI.md)
+une fois avec `make preparer-preuves`. Les conserver hors du dossier de construction.
+Elles ne contiennent aucune réponse. Le codec produit déjà ses entrées en C.
+Une fois les archives disponibles, exécuter dans `c_port`
+
+```sh
+make GEL_ENTREES=/chemin/des/entrees preuves-moteur
+```
+
+1. La copie de calcul dans `build/conventions` applique les conventions SSR du
+   témoin et l’ordre des lignes RINEX antérieur à `068580a6`. Le pilote exige
+   les empreintes publiées des entrées, des sorties, des blocs et du fichier
+   entier pour chaque corpus. Une différence arrête le rejeu de ce corpus.
+2. Les exécutables construits avec les sources courantes sont testés à leur tour.
+   Le banc exige les refus de version 7 et d’époque hors semaine des messages
+   IGS 4076 (`b7e8fa59`) et les erreurs d’ordre des lignes PGM en RINEX 4.
+   Les règles se déduisent des entrées. Elles ne lisent pas les réponses du
+   programme testé. Le banc direct avec Rust vérifie les mêmes empreintes
+   brutes avant d’appliquer ces règles.
+3. Le premier passage couvre les 631 937 cas. Le second contrôle 296 880 cas de
+   codec et 36 446 cas VRS. Le moteur passe deux fois, avec 296 569 cas dans les
+   conventions actuelles et 298 609 dans la variante C `test_engine-rust`.
+   Les 2 042 puis 2 cas non transposables du filtre SSR restent vérifiés lors
+   du premier passage. La répartition par fonction est exigée. Les deux
+   lectures ne s’additionnent pas.
+
+## Mesures et état initial
 
 - **Gain de temps attendu en retirant le Rust de la tâche « Hub C contre hub Rust » : 41 à 47 s
   par passage** (moyenne 43,8 s sur six passages réussis du 20 au 22/12/2026), sur 48 à 65 min,
@@ -100,7 +163,7 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | Cible | Ce qu'elle compare | Lance le Rust ? | Figée ? | Où elle tourne |
 | --- | --- | --- | --- | --- |
 | `banc` | 133 scénarios, 4 263 requêtes : réponses, bases, courriels, écritures du caster | non | oui (`banc`, 133 fichiers), **mais la référence ne suit plus cette copie** (voir plus bas) | tâche « Banc », chaque jour si `main` a changé ; en échec |
-| `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
+| `banc-rust`, `banc-temoin` | les deux hubs pas à pas et contrôle des masques | oui | — (ce sont les outils du gel) | à la main |
 | `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | à la main ; en échec, voir plus bas. `verif-hub-complet-c` (sans relevé du Rust) passe chaque dimanche |
 | `verif-integration-c` et `contre-integration-c` | 31 scénarios et quatre contre-épreuves, une par groupe | non | résultats attendus de `verif_essais.py` | tâche « suite » |
 | `valgrind-ppp` et `valgrind-ginan` | essais du C sous Valgrind | non | assertions du C | tâche « relevés » |
@@ -191,7 +254,7 @@ Ne peut pas se figer tel quel :
 Outil : `tools/oracle_fige.py` (déjà employé pour `valgrind-ginan` et `valgrind-sim-scenarios`),
 posé à la place de l'oracle par un petit lanceur que le Makefile écrit dans `build/`.
 
-- **Enregistrer** (Rust présent) : `make compare-transform-figer`, `make compare-gnss-figer`. La
+- **Enregistrement historique** (commandes retirées). La
   comparaison en direct tourne normalement ; chaque ligne envoyée à l'oracle Rust et sa réponse
   entière sont enregistrées, avec ce que l'oracle écrit dans les dossiers cités (fichiers RINEX,
   gzip, Hatanaka, PPK). Le `LISEZ-MOI` du jeu (commande, commit, date, sommes SHA-256) est écrit à la
@@ -286,8 +349,8 @@ graine).
    `HUB_STATIC` permettent de désigner une autre copie pour les essais. Le contrôle
    `scripts/migrations-figees.py` accepte aussi une référence Git antérieure au déplacement.
    `make essai-migrations-deplacees` vérifie la reprise d’une base et ses empreintes.
-5. Puis seulement retirer `crates/hub`, les oracles qui en dépendent et les cibles `-rust`,
-   `-figer`, `-temoin`.
+5. Les générateurs remplacés ont été retirés. Les contrôles croisés restants sont
+   conservés jusqu’à validation de leur remplacement, comme indiqué en tête du document.
 
 ## Changement de la CI
 

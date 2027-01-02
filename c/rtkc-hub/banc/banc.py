@@ -14,8 +14,7 @@ Principe (docs/hub-c/architecture.md, niveau 2) :
 Aucun secret n'est écrit dans le dépôt : mots de passe et clés sont tirés au hasard à la
 préparation et gardés dans le dossier du banc (droits 0600), hors de Git.
 
-Sortie du Rust, étape 5 (docs/hub-c/sortie-du-rust.md) : les deux côtés sont séparés. Le hub Rust
-joue chaque scénario SEUL (`enregistrer`) ; chacun de ses relevés est écrit dans la référence figée
+Chaque scénario a été enregistré une fois avec le hub Rust dans la référence figée
 (tests/reference-rust/banc, un fichier par scénario, LISEZ-MOI avec les sommes). Le hub C rejoue
 ensuite les mêmes scénarios seul (`rejouer`), sans le Rust, et chaque relevé est comparé à celui de
 la référence sous la même clé (classe Juge). Les valeurs propres au passage (ports, dossiers, base,
@@ -25,7 +24,6 @@ remplacées par leur nom des deux côtés ; le témoin (`rejouer --cote rust`) p
 Commandes :
   banc.py preparer [--rust BIN]      base jetable + modèle migré par mh-hubctl (BANC_MODELE=rust : par le hub Rust)
   banc.py comparer --rust BIN --c BIN [scénarios…]   (défaut : tous ceux de banc/scenarios) : pas à pas
-  banc.py enregistrer --rust BIN --reference DOSSIER [--commit SHA] [scénarios…]   Rust seul, gel
   banc.py rejouer --hub BIN [--cote c|rust] --reference DOSSIER [scénarios…]   un hub contre le gel
   banc.py fond --rust BIN            tables que le hub Rust modifie tout seul (calibrage)
   banc.py migrations --rust BIN --c BIN   le C migre une base vide, le Rust doit l'accepter
@@ -190,7 +188,7 @@ def espace_utilisateur():
 # rapport à l'heure (date_trunc('hour', now()), sessions ouvertes, statistiques par heure du jour)
 # donnent alors les mêmes réponses qu'à l'enregistrement, quel que soit le jour du rejeu.
 FAKETIME = Path(os.environ.get('BANC_FAKETIME', '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1'))
-HORLOGE_ACTIVE = False  # vrai pour enregistrer et rejouer (un seul hub)
+HORLOGE_ACTIVE = False  # vrai au rejeu (un seul hub)
 
 
 def env_asan_horloge():
@@ -3258,10 +3256,6 @@ def cadencer(J, i):
     Rust. Un rejeu plus lent que l'enregistrement n'est pas rattrapé. Une référence sans ces
     instants (scénario figé avant eux) se rejoue sans cadence."""
     cle = f'r{i}:t'
-    if J.mode == 'enregistrer':
-        if cle not in J.obs:
-            J.valeur(cle, round(time.time(), 3))
-        return
     t = J.valeur(cle, None)
     if isinstance(t, (int, float)) and not isinstance(t, bool):
         reste = t - time.time()
@@ -3270,7 +3264,7 @@ def cadencer(J, i):
 
 
 def trier_courriels(ms):
-    """Un seul hub (enregistrer, rejouer) : courriels comparés comme un ensemble. L'ordre d'arrivée
+    """Un seul hub (rejeu) : courriels comparés comme un ensemble. L'ordre d'arrivée
     au faux SMTP de deux courriels proches (alerte de sécurité envoyée pendant une requête, lien de
     la requête suivante) dépend de la charge, chez le Rust lui-même (témoin Rust contre Rust du
     17/12/2026) ; en pas à pas les deux hubs passaient en même temps. Chaque courriel reste comparé
@@ -4193,8 +4187,7 @@ def lancer_paire(st, args, n, scen, rg=None):
     # « ntrip » : objet = faux caster NTRIP de l'inspection ; true = mode NTRIP du faux caster
     # (passerelle des rovers, plus bas).
     ntrip = FauxNtrip(scen['ntrip']) if isinstance(scen.get('ntrip'), dict) else None
-    # Côtés lancés : les deux hubs (comparaison pas à pas, `comparer`) ou un seul (`enregistrer`,
-    # `rejouer` : args.cotes, voir Juge).
+    # Deux hubs pour la comparaison pas à pas, un seul pour le rejeu.
     cotes = getattr(args, 'cotes', None) or (('rust', args.rust), ('c', args.c))
     try:
         for k_cote, (cote, binaire) in enumerate(cotes):
@@ -4489,13 +4482,11 @@ class Juge:
 
     - `paire` (banc.py comparer) : les deux hubs tournent ensemble ; chaque point compare le
       relevé du Rust (rang 0) à celui du C (rang 1), comme toujours.
-    - `enregistrer` (banc.py enregistrer) : un seul hub, le Rust ; chaque relevé est écrit dans la
-      référence, sous une clé stable (« r12 », « bases:apres », « courriels »…).
     - `rejouer` (banc.py rejouer) : un seul hub (le C, ou le Rust pour le témoin) ; chaque relevé
       est comparé à celui de la référence sous la même clé. Une clé de la référence jamais
       rejouée, ou une clé absente de la référence, est un écart.
 
-    Dans les deux derniers modes, les valeurs propres au passage (ports, dossiers, base, secrets
+    En mode rejeu, les valeurs propres au passage (ports, dossiers, base, secrets
     du banc, valeurs tirées au hasard et instants communs que le banc a lui-même fabriqués) sont
     remplacées dans chaque relevé par leur nom, « ${NOM} », de la même façon des deux côtés
     (masquer). Rien d'autre n'est masqué en plus des règles du banc (regles.json, scénarios)."""
@@ -4556,9 +4547,6 @@ class Juge:
                     self.noter(nom, x)
         v = self.masquer(vals[0])
         self.vus.add(cle)
-        if self.mode == 'enregistrer':
-            self.obs[cle] = v
-            return v, v
         self.obs[cle] = v
         if cle not in self.ref:
             return '<absent de la référence figée>', v
@@ -4573,9 +4561,6 @@ class Juge:
         """Paramètre du déroulement relevé sur le Rust (nombre de passages d'une tâche de fond…) :
         écrit à l'enregistrement, relu au rejeu (None si absent)."""
         self.vus.add(cle)
-        if self.mode == 'enregistrer':
-            self.obs[cle] = v
-            return v
         if self.mode == 'rejouer':
             return self.ref.get(cle)
         return v
@@ -4593,7 +4578,7 @@ def somme_fichier(f):
 
 
 def juge_pour(args, scen, f):
-    """Juge du scénario selon la commande : `comparer` (paire), `enregistrer`, `rejouer` (référence
+    """Juge du scénario selon la commande : `comparer` (paire), `rejouer` (référence
     figée du scénario, lue dans args.reference/scenarios). Au rejeu, un scénario ou des règles du
     banc changés depuis le gel sont un défaut : la référence ne décrit plus ce qui est joué."""
     import gzip
@@ -5401,7 +5386,7 @@ def un_scenario(st, args, n, f, rg):
             nom = req.get('nom', f"{req.get('methode', 'GET')} {req.get('chemin', '(brut)')}")
             ordonne = ordre_declare(rg, scen.get('nom', ''), nom, req)
             a, b = (sans_ordre(x, ordonne) for x in J.paire(cle, reps))
-            if not hubs[-1].rust and 'preuves_versions' in rg and J.mode != 'enregistrer':
+            if not hubs[-1].rust and 'preuves_versions' in rg:
                 a = versions_station.reference(i, a)
             if req.get('chemin') in ('/api/v1/vbs', '/api/v1/vbs/coverage'):
                 a, b = couverture.ajuster(cle, a, b)
@@ -5587,7 +5572,7 @@ def un_scenario(st, args, n, f, rg):
                 if nx or ny:
                     dire_copie('ordre_egalites', [f'rapports d\'erreur à nombre égal remis dans l\'ordre de leur texte '
                                                   f'({nx} contexte(s) de la référence, {ny} du hub rejoué)'])
-            if not hubs[-1].rust and J.mode != 'enregistrer':
+            if not hubs[-1].rust:
                 ax, erreurs_ia = ecart_c_contexte_ia_textes(ax, rg)
                 # La fiche de la base est aussi dans le résumé envoyé : même règle que pour les réponses.
                 ax = ecart_c_repere_contexte(rg, ax)
@@ -5669,7 +5654,7 @@ def un_scenario(st, args, n, f, rg):
                  for k, h in enumerate(hubs)]
         aj_ref, aj = bases_rejouees(rg, scen)
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
-        if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
+        if any(not h.rust for h in hubs):
             if 'preuves_versions' in rg:
                 ref_apres = versions_station.reference_sql(ref_apres)
             ref_apres, erreurs_recu = comparer_fin_recu(rg.get('ecart_fin_recu', {}), scen['nom'],
@@ -5697,8 +5682,6 @@ def un_scenario(st, args, n, f, rg):
         rapport['ecarts'] += couverture.bilan()
         rapport['ecarts'] += comparer_bases(ref_apres, c_apres)
         rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
-        if J.mode == 'enregistrer':
-            rapport['releves'] = J.obs
     finally:
         if faux_st:
             faux_st.arreter()
@@ -5759,12 +5742,6 @@ def comparer(args):
             r = un_scenario(st, args, n, f, rg)
         finally:
             oublier_station()
-        if mode == 'enregistrer':
-            releves = r.pop('releves', None)
-            if r['ecarts'] or releves is None:
-                print(f'  NON FIGÉ : {len(r["ecarts"])} défaut(s) au passage du Rust')
-            else:
-                ecrire_reference(args.reference, f, releves)
         rapports.append(r)
         total_req += r['requetes']
         total_id += r['identiques']
@@ -5799,37 +5776,10 @@ def comparer(args):
     if args.json:
         Path(args.json).write_text(json.dumps(rapports, ensure_ascii=False, indent=1))
     nb = sum(len(r['ecarts']) for r in rapports)
-    if mode == 'enregistrer':
-        print(f'ENREGISTREMENT : {len(rapports)} scénarios, {total_req} relevés de requêtes, {nb} défauts'
-              f'{"" if not nb else " (scénarios en défaut non figés)"}')
-        if getattr(args, 'commit', None):
-            sys.path.insert(0, str(ICI.parent / 'tools'))
-            import reference_rust
-            reference_rust.lisez_moi(Path(args.reference), args.commande, args.commit, note=NOTE_REFERENCE)
-        return 1 if nb else 0
     quoi = 'Rust / C pas à pas' if mode == 'paire' else f'{args.cotes[0][0]} rejoué contre la référence figée'
     print(f'TOTAL ({quoi}) : {len(rapports)} scénarios, {total_req} requêtes, {total_id} identiques, {nb} écarts')
     return 1 if nb else 0
 
-
-NOTE_REFERENCE = (
-    'Banc de comparaison (banc/banc.py), un fichier par scénario (scenarios/<nom>.json.gz, JSON '
-    'compressé) : chaque relevé du hub Rust joué seul (réponses normalisées, commandes hubctl, '
-    'courriels, notifications, écritures et fichiers du caster, échanges NTRIP, fichiers des hubs, '
-    'état des bases avant et après), sous une clé stable, avec les SHA-256 du scénario et de '
-    'banc/regles.json au moment du gel. Valeurs propres au passage (ports, dossiers, base, secrets '
-    'du banc, valeurs tirées au hasard et instants communs) remplacées par « ${NOM} » (Juge.masquer). '
-    'Relu par make banc (banc.py rejouer --cote c).')
-
-
-def ecrire_reference(dossier, f, releves):
-    """Écrit la référence figée d'un scénario (JSON compressé, sans date dans l'en-tête gzip)."""
-    import gzip
-    d = Path(dossier) / 'scenarios'
-    d.mkdir(parents=True, exist_ok=True)
-    corps = json.dumps({'scenario': f.stem, 'sha256_scenario': somme_fichier(f), 'sha256_regles': somme_fichier(REGLES),
-                        'releves': releves}, ensure_ascii=False, indent=0) + '\n'
-    (d / REF_FICHIER.format(f.stem)).write_bytes(gzip.compress(corps.encode('utf-8'), compresslevel=9, mtime=0))
 
 
 def sur_horloge_du_passage():
@@ -5842,16 +5792,6 @@ def sur_horloge_du_passage():
     if str(FAKETIME) not in os.environ.get('LD_PRELOAD', ''):
         os.execve(sys.executable, [sys.executable, '-I'] + sys.argv, {**os.environ, **env_horloge()})
     HORLOGE_ACTIVE = True
-
-
-def enregistrer(args):
-    """Le hub Rust joue chaque scénario seul ; ses relevés deviennent la référence figée."""
-    sur_horloge_du_passage()
-    args.mode = 'enregistrer'
-    args.cotes = (('rust', args.rust),)
-    args.c = args.rust
-    args.json = getattr(args, 'json', None)
-    return comparer(args)
 
 
 def rejouer(args):
@@ -6160,19 +6100,6 @@ def main():
                         'signaler un écart (contrôle du banc lui-même, jamais en usage normal)')
     p.add_argument('scenarios', nargs='*')
     p.set_defaults(f=comparer)
-    p = sp.add_parser('enregistrer', help='le hub Rust seul : relevés écrits dans la référence figée')
-    p.add_argument('--rust', type=Path, required=True)
-    p.add_argument('--reference', required=True, help='dossier de la référence (tests/reference-rust/banc)')
-    p.add_argument('--commit', help='commit du Rust : écrit le LISEZ-MOI (sommes) à la fin')
-    p.add_argument('--commande', default='make banc-figer')
-    p.add_argument('--decalage', type=int, default=0, metavar='S',
-                   help='enregistrer avec l\'horloge du passage décalée de S secondes (contrôle de l\'horloge : '
-                        'le rejeu à l\'heure réelle doit donner 0 écart ; jamais pour le gel)')
-    p.add_argument('--hubctl-rust', help='hubctl Rust (défaut : à côté de --rust)')
-    p.add_argument('-v', '--verbeux', action='store_true')
-    p.add_argument('--json', help='rapport détaillé en JSON')
-    p.add_argument('scenarios', nargs='*')
-    p.set_defaults(f=enregistrer)
     p = sp.add_parser('rejouer', help='un hub seul rejoue la référence figée (le C ; le Rust pour le témoin)')
     p.add_argument('--hub', type=Path, required=True)
     p.add_argument('--cote', choices=('c', 'rust'), default='c')

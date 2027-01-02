@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Relais transformateur du hub C (src/transform.c) comparé à l'oracle Rust (oracle-transform),
-octet pour octet.
+"""Relais transformateur du hub C (src/transform.c) comparé aux échanges publiés.
 
-Les mêmes commandes partent vers l'oracle (le VRAI code du hub Rust : transform::Rules lu par
+Les commandes sont vérifiées dans leur ordre d'origine. Les réponses enregistrées
+proviennent du code Rust (transform::Rules lu par
 serde_json::from_value comme le relais relit le jsonb, Rules::validate, Transformer::new,
 with_transformation, apply, transformation_frames ; ppp::frame_of ; Framer de gnss-codec ;
-GrilleReguliere::charger) et vers `mh-transform-cli` (le C). Réponses comparées à l'octet près :
+GrilleReguliere::charger). Comparaison à l'octet près avec `mh-transform-cli` :
 trames émises après chaque morceau reçu, erreurs, compteurs, écart de la grille du 1023 (bits du
 f64), message d'erreur de serde, texte des règles réécrites.
 
@@ -20,7 +20,7 @@ Cas tirés au hasard (graine) :
   - messages de transformation : sans grille, grille texte couvrant la base ou non, grille
     illisible, repères ITRF2020/ETRF2000/inconnus, toutes les options d'essai.
 
-    python3 -I tools/compare_transform.py --oracle …/hub-transform-oracle --c build/mh-transform-cli [--n 20000]
+    make compare-transform-fige
 """
 import argparse
 import json

@@ -63,7 +63,7 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
-from mcp_tools import CORRIGES, RETIRES  # noqa: E402  (tables des écarts voulus, partagées avec la génération)
+from mcp_tools import CORRIGES, RETIRES  # noqa: E402  (écarts voulus de la référence)
 
 VOULUS = tuple(CORRIGES)  # outils corrigés en C : écarts voulus avec le Rust
 CHAMPS_PROPOSE = CORRIGES['propose']['c']['body']

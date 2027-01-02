@@ -14,3 +14,7 @@ mkdir -p "$dossier/c_port"
 tar -cf - --exclude=./build --exclude='./build-*' --exclude=target . | tar -xf - -C "$dossier/c_port"
 awk '/^diff --git /{garde = ($3 ~ /^a\/c_port\//)} garde' "$correctif" |
     patch -d "$dossier" -p1 --fuzz=0 --no-backup-if-mismatch -s
+# Le témoin précède le contrôle de l'ordre des lignes PGM (068580a6).
+# Seule cette copie retrouve l'ancien comportement. Le deuxième passage
+# de preuves-moteur exige les constats supplémentaires du C livré.
+patch -d "$dossier" -p1 --fuzz=0 --no-backup-if-mismatch -s < tools/rinex-historique.patch

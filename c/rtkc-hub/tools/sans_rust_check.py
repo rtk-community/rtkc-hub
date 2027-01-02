@@ -42,15 +42,7 @@ IMPORT = re.compile(r'^\s*(?:import|from)\s+([A-Za-z_]\w*)', re.M)
 # Ce contrôle et son essai citent les motifs qu'ils cherchent.
 SOI = {ICI / 'sans_rust_check.py', ICI / 'essai_sans_rust_check.py'}
 # Citations permises, une par une, avec leur raison (fichier relatif à c/rtkc-hub, texte exact).
-PERMIS = {
-    ('tools/verif_csp.py', "'make verif-csp-figer RUST=…/target/debug/backoffice'"):
-        'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-csp-figer)',
-    # (Lus parce que make essai-roles-station importe les outils de la chaîne, qui s'en servent.)
-    ('tools/verif_integration.py', "'make verif-integration-figer RUST=…/target/debug/backoffice'"):
-        'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-integration-figer)',
-    ('tools/verif_hub_complet.py', "f'make verif-hub-complet-figer RUST=…/target/debug/backoffice (--secondes {args.secondes})'"):
-        'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-hub-complet-figer)',
-}
+PERMIS = {}
 
 
 def lignes_seche(cibles, en_plus):

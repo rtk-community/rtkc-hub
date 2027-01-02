@@ -24,7 +24,6 @@ par les rovers (flux direct et flux du relais), les tables du contrôle qualité
 les sorties du serveur MCP. Tout est sur 127.0.0.1, dans l'espace privé de verif_cadre.py.
 
     python3 -I tools/verif_hub_complet.py --rust-dir …/target/debug --c-dir build --caster …/caster [--secondes 45]
-    python3 -I tools/verif_hub_complet.py --rust-dir … --c-dir build --caster … --figer DOSSIER
     python3 -I tools/verif_hub_complet.py --reference DOSSIER --c-dir build --caster …
     python3 -I tools/verif_hub_complet.py --c-seul --c-dir build --caster …
 
@@ -33,10 +32,8 @@ les sorties du serveur MCP. Tout est sur 127.0.0.1, dans l'espace privé de veri
 octets et trames comptés par le contrôle qualité, étapes menées à leur terme, octets reçus par le rover de la base et
 par celui du relais, arrêt propre de chaque programme, rapports d'assainisseur.
 
-Sortie du Rust, étape 4 : --figer écrit, après un passage vert, ce que la pile Rust a donné (relevé,
-bases, fichiers du caster, empreinte des octets reçus par les rovers, contrôle qualité) dans DOSSIER
-avec son LISEZ-MOI ; --reference relit ce jeu (vérifié par ses sommes) à la place de la pile Rust,
-et seule la pile C tourne.
+--reference vérifie et relit les relevés publiés de la pile Rust (bases, fichiers du
+caster, empreintes des octets reçus par les rovers, contrôle qualité). Seule la pile C tourne.
 """
 import argparse
 import base64
@@ -1131,26 +1128,6 @@ def jouer(pil, args, cadre, banc):
     print(f'TOTAL : {n_rep} relevés {"lus" if args.c_seul else "comparés"} (réponses de l\'API, fichiers du caster, sorties MCP, rovers, tables), '
           f'contrôle qualité {bilan}, {len(ecarts)} écart(s), {sum(len(p.defauts) for p in piles)} défaut(s)')
     code = 1 if ecarts or any(p.defauts for p in piles) or not piles else 0
-    if args.figer:
-        if code or len(piles) != 2:
-            print(f'GEL REFUSÉ : le passage n\'est pas vert, rien n\'est écrit dans {args.figer}')
-            return code or 1
-        import shutil
-        d = Path(args.figer)
-        if d.resolve() == REFERENCE.resolve():
-            conserver_historique(d / cadre.nom_fige(SCENARIO), ARCHIVE_HISTORIQUE)
-        if d.exists():
-            shutil.rmtree(d)
-        p = piles[0]
-        cadre.ecrire_fige(d, SCENARIO, p.e, extra={
-            'fx': fx[0], 'qc': qc_rust,
-            'rovers': {mp: [len(p.rov[mp].recu), hashlib.sha256(bytes(p.rov[mp].recu)).hexdigest()] for mp in ('B1', 'B1T')}})
-        cadre.signer_fige(d, f'make verif-hub-complet-figer RUST=…/target/debug/backoffice (--secondes {args.secondes})',
-                          note='Pile Rust complète (backoffice, gnss-qc, gnss-transform, hub-host, rtkc-mcp) avec le '
-                               'caster C23 : relevé masqué (API, fichiers du caster, MCP, rovers, tables stables), état '
-                               'de la base, fichiers du caster après la création, taille et SHA-256 des octets reçus '
-                               'par les deux rovers, contrôle qualité. Relu par make verif-hub-complet (--reference).')
-        print(f'GEL : pile Rust figée dans {d}')
     return code
 
 
@@ -1160,7 +1137,6 @@ def main():
     g.add_argument('--rust-dir', help='dossier des programmes Rust (target/debug)')
     g.add_argument('--reference', help='pile Rust figée (tests/reference-rust/verif-hub-complet)')
     g.add_argument('--c-seul', action='store_true', help='la pile C seule, jugée par ses propres contrôles')
-    ap.add_argument('--figer', help='après un passage vert, écrit la pile Rust dans ce dossier')
     ap.add_argument('--c-dir', required=True, help='dossier des programmes C (build)')
     ap.add_argument('--caster', required=True, help="le vrai caster (caster C23 : scripts/caster-c23.sh donne son chemin)")
     ap.add_argument('--secondes', type=int, default=45, help='durée des flux poussés (45 : le tour de la minute tombe pendant le flux)')
@@ -1173,15 +1149,11 @@ def main():
     cadre.entrer_espace(__file__)
     args.caster = str(Path(args.caster).resolve())
     if args.reference:
-        if args.temoin or args.figer:
-            sys.exit('--reference : ni --temoin ni --figer')
-        args.reference = cadre.charger_reference(Path(args.reference).resolve())
-    if args.c_seul and (args.temoin or args.figer):
-        sys.exit('--c-seul : ni --temoin ni --figer')
-    if args.figer:
         if args.temoin:
-            sys.exit('--figer : pas avec --temoin')
-        args.figer = str(Path(args.figer).resolve())
+            sys.exit('--reference incompatible avec --temoin')
+        args.reference = cadre.charger_reference(Path(args.reference).resolve())
+    if args.c_seul and args.temoin:
+        sys.exit('--c-seul incompatible avec --temoin')
     if args.temoin:
         PROGRAMMES['c'] = PROGRAMMES['rust']
         args.c_dir = args.rust_dir

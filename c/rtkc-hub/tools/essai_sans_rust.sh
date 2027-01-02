@@ -13,10 +13,8 @@
 #   - les comparaisons au Rust de make check lisent les références figées (tests/reference-rust,
 #     étape 4) et passent sans le Rust ; reference-rust-check vérifie leurs sommes ;
 #   - les preuves qui demandent le hub Rust vivant (make verif-hub-complet-rust,
-#     verif-integration-rust, oracle, compare-*) échouent clairement ; dans make valgrind, seules
-#     les lignes qui lancent l'oracle GNSS sont sautées (et le disent), les essais C sous valgrind
-#     tournent ; les cibles dont le côté Rust est figé avec ses effets (CIBLES_GEL_EFFETS, étape 6)
-#     le rejouent, sans rien sauter.
+#     banc-rust, oracle) échouent clairement. Sous Valgrind, les références
+#     publiées sont rejouées et les contrôles C de PPP et Ginan sont exécutés.
 #
 #   tools/essai_sans_rust.sh DOSSIER_VIDE [cibles…]       (défaut : normes check valgrind essai-image banc)
 set -euo pipefail
@@ -64,7 +62,8 @@ for c in "reference-rust-check : $JEUX jeux" "sql-rust-check : 587 requêtes ide
 	grep -qF "$c" <<<"$sortie"; controle "« $c »" $?
 done
 grep -q "routes-coherence : .* 0 écart(s)" <<<"$sortie"; controle "cohérence de la table des routes vérifiée sans le Rust" $?
-for c in verif-hub-complet-rust verif-integration-rust verif-csp-rust banc-rust banc-figer banc-temoin; do
+python3 -I "$H/tools/essai_rejeu_seul.py"; controle "anciens générateurs absents, rejeux disponibles" $?
+for c in verif-hub-complet-rust verif-csp-rust banc-rust banc-temoin; do
 	sortie=$(make -s -C "$H" $c 2>&1) && r=0 || r=$?
 	[ "$r" -ne 0 ] && grep -q "$c : impossible, hub Rust absent" <<<"$sortie"; controle "$c : échec clair" $?
 done
@@ -101,15 +100,13 @@ for c in "${CIBLES[@]}"; do
 		grep -a "\*\*\*" "$DEST/make-$c.log" | head -n 20 || true
 	fi
 done
-# make valgrind : plus aucune cible sautée (étape 7). Une cible dont le jeu figé manque à cette
-# copie (tests/reference-rust/LISEZ-MOI) échoue clairement, après son essai C sous valgrind.
+# Les deux essais C sans comparaison publiée doivent être passés eux aussi.
 if [ -f "$DEST/make-valgrind.log" ]; then
 	! grep -q "SAUTÉ" "$DEST/make-valgrind.log"; controle "make valgrind : aucune comparaison sautée" $?
-	for c in valgrind-ppp valgrind-ginan; do
-		if grep -q "^- \`oracle-[a-z]*/$c" "$H/tests/reference-rust/LISEZ-MOI" 2>/dev/null; then
-			grep -q "$c : jeu figé absent de cette copie" "$DEST/make-valgrind.log"
-			controle "make valgrind : $c, échec clair (jeu figé absent de cette copie)" $?
-		fi
+	for bilan in 'test_ppp : [1-9][0-9]* vérifications, 0 échecs' 'PPP PostgreSQL, [1-9][0-9]* contrôles réussis' \
+		'test_ginan : [1-9][0-9]* vérifications, 0 échecs'; do
+		grep -Eq "^$bilan$" "$DEST/make-valgrind.log"
+		controle "make valgrind : $bilan" $?
 	done
 fi
 echo "essai_sans_rust : $echecs échec(s)"

@@ -134,13 +134,13 @@ jobs:
           echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - name: Normes (gcc-14 et clang-18, -std=c23 -Werror)
         run: make -C c/rtkc-hub -j"$(nproc)" normes
-      # Une seconde d'essai : positions, code et phase contre un récepteur simulé au même endroit et des valeurs enregistrées.
-      - name: Station virtuelle, valeurs attendues (ASan, UBSan)
+      # Contrôles indépendants des corpus, dont les positions, codes et phases de la station virtuelle.
+      - name: Codec, moteur GNSS et station virtuelle, valeurs attendues (ASan, UBSan)
         run: |
           set -eu
           san='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
-          make -C c_port -j"$(nproc)" BUILD=build-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined build-asan/test_vrs
-          c_port/build-asan/test_vrs --c-seul
+          make -C c_port -j"$(nproc)" BUILD=build-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined controles-c
+          make -C c_port -j"$(nproc)" BUILD=build-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined banc-reseau-c
       - name: Suite des essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check-suite
       - name: Contrats d’intégration du Hub C et contre-épreuves des quatre groupes

@@ -11,7 +11,8 @@ cp -R src include tests gel Makefile "$tmp/"
 cp -R engine/{src,tests} "$tmp/engine/"
 cp -R vrs/{src,tests} "$tmp/vrs/"
 cp rover/rover.mk "$tmp/rover/"
-cp tools/{preuves,gel_sommes}.py tools/preuves_conventions.sh "$tmp/tools/"
+cp tools/{preuves,gel_sommes,contrats_c,corpus_igs_norme}.py tools/preuves_conventions.sh \
+    tools/rinex-historique.patch "$tmp/tools/"
 cd "$tmp"
 essai() {
     local fichier=$1 substitution=$2 corpus=$3
