@@ -9,7 +9,33 @@ propriétaire).
 Le dernier état comparé en direct avec le Rust est gardé dans
 [instantane-parite.md](instantane-parite.md).
 
-## En bref
+## État du retrait des générateurs
+
+Les onze jeux de référence publiés restent dans `c/rtkc-hub/tests/reference-rust`.
+Les anciennes commandes de production citées dans les mesures historiques ont été
+retirées. Pour vérifier le contenu, lancer `make reference-rust-check` depuis
+`c/rtkc-hub`. Le contrôle `make sans-rust-check` vérifie aussi la présence des
+commandes de rejeu et l’absence des anciennes commandes de génération.
+
+| Ce qui était produit | Contrôle conservé |
+| --- | --- |
+| SQL, gabarits HTML, outils MCP et routes | `sql-rust-check`, `pages-check`, `mcp-tools-check`, `routes-check` |
+| Commandes de transformation et calculs GNSS | `compare-transform-fige`, `compare-gnss-fige` |
+| Intégration du Hub | `verif-integration-c`, `contre-integration-c` et leurs 31 scénarios |
+| Relevés du banc, des pages et de la pile | `banc`, `verif-csp`, `verif-hub-complet` |
+| Effets des programmes et échanges enregistrés | `rust-fige-check`, `oracle-fige-check` et les cibles Valgrind correspondantes |
+
+Trois dépendances empêchent encore de retirer les programmes de référence.
+
+- Les [essais de liaison de la Station](liaisons-station-c.md) et
+  `crates/hub/tests/flotte_empreinte.rs` utilisent la bibliothèque du Hub.
+  Le contrôle de flotte en C doit être validé avant le retrait de son prédécesseur.
+- `crates/station-core` utilise `gnss-engine` notamment pour les données du
+  récepteur et les observations RINEX. Le banc de parité du moteur en dépend aussi.
+- `c_port/oracle-vrs` compile le service `gnss-vrs-ref` pour les comparaisons de
+  réseau et de répétition. Le contrôle numérique de VRS seul ne couvre pas ces échanges.
+
+## Mesures et état initial
 
 - **Gain de temps attendu en retirant le Rust de la tâche « Hub C contre hub Rust » : 41 à 47 s
   par passage** (moyenne 43,8 s sur six passages réussis du 20 au 22/12/2026), sur 48 à 65 min,
@@ -100,7 +126,7 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | Cible | Ce qu'elle compare | Lance le Rust ? | Figée ? | Où elle tourne |
 | --- | --- | --- | --- | --- |
 | `banc` | 133 scénarios, 4 263 requêtes : réponses, bases, courriels, écritures du caster | non | oui (`banc`, 133 fichiers), **mais la référence ne suit plus cette copie** (voir plus bas) | tâche « Banc », chaque jour si `main` a changé ; en échec |
-| `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
+| `banc-rust`, `banc-temoin` | les deux hubs pas à pas et contrôle des masques | oui | — (ce sont les outils du gel) | à la main |
 | `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | à la main ; en échec, voir plus bas. `verif-hub-complet-c` (sans relevé du Rust) passe chaque dimanche |
 | `verif-integration-c` et `contre-integration-c` | 31 scénarios et quatre contre-épreuves, une par groupe | non | résultats attendus de `verif_essais.py` | tâche « suite » |
 | `valgrind-ppp` et `valgrind-ginan` | essais du C sous Valgrind | non | assertions du C | tâche « relevés » |
@@ -191,7 +217,7 @@ Ne peut pas se figer tel quel :
 Outil : `tools/oracle_fige.py` (déjà employé pour `valgrind-ginan` et `valgrind-sim-scenarios`),
 posé à la place de l'oracle par un petit lanceur que le Makefile écrit dans `build/`.
 
-- **Enregistrer** (Rust présent) : `make compare-transform-figer`, `make compare-gnss-figer`. La
+- **Enregistrement historique** (commandes retirées). La
   comparaison en direct tourne normalement ; chaque ligne envoyée à l'oracle Rust et sa réponse
   entière sont enregistrées, avec ce que l'oracle écrit dans les dossiers cités (fichiers RINEX,
   gzip, Hatanaka, PPK). Le `LISEZ-MOI` du jeu (commande, commit, date, sommes SHA-256) est écrit à la
@@ -286,8 +312,8 @@ graine).
    `HUB_STATIC` permettent de désigner une autre copie pour les essais. Le contrôle
    `scripts/migrations-figees.py` accepte aussi une référence Git antérieure au déplacement.
    `make essai-migrations-deplacees` vérifie la reprise d’une base et ses empreintes.
-5. Puis seulement retirer `crates/hub`, les oracles qui en dépendent et les cibles `-rust`,
-   `-figer`, `-temoin`.
+5. Les générateurs remplacés ont été retirés. Les contrôles croisés restants sont
+   conservés jusqu’à validation de leur remplacement, comme indiqué en tête du document.
 
 ## Changement de la CI
 

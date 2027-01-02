@@ -8,14 +8,11 @@
 #                     code 99 à la moindre erreur)
 #   make fuzz         fuzzing libFuzzer (FUZZ_SECONDS par cible, 60 par défaut)
 #   make fuzz-flux    les quatre cibles des flux et fichiers GNSS reçus (CI, fuzz.yml)
-#   make banc         banc de comparaison Rust/C (RUST=binaire backoffice du hub Rust)
+#   make banc         comparaison du Hub C avec les relevés publiés
 #   make essai-corps  essais de sécurité de la lecture du corps des requêtes (banc préparé)
 #   make essai-bascule  routes du contrôle de bascule, hub C seul sur une base jetable
 #   make essai-secours-caster  état du décideur de bascule du caster (lecture seule), base jetable
-#   make routes-check cohérence de src/routes_table.c (source C éditée à la main) et, tant que le
-#                     hub Rust existe, parité avec son routeur
-#   (sans crates/hub : comparaisons au Rust de make check sautées avec « SAUTÉ », EXIGER_RUST=1 pour
-#    les exiger ; preuves de parité demandées à la main : échec clair. docs/hub-c/sortie-du-rust.md)
+#   make routes-check cohérence de src/routes_table.c et parité avec le routeur publié
 #   make sql-check    vérifie qu'aucune requête SQL n'est construite à l'exécution
 #   make compare      comparaison de mh_auth, du QR code et de l'adresse otpauth avec l'oracle
 #                     Rust (ORACLE=…/hub-auth-oracle)
@@ -46,11 +43,8 @@ MD_GRAINE ?= 2026
 PULLDOWN_SRC ?= $(firstword $(wildcard $(HOME)/.cargo/registry/src/*/pulldown-cmark-0.12.2/src))
 ORACLE_GNSS ?= $(or $(CARGO_TARGET_DIR),oracle-gnss/target)/release/hub-gnss-oracle
 RUST    ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/backoffice
-# Sortie du Rust (docs/hub-c/sortie-du-rust.md, étape 1). Le hub Rust (crates/hub) reste la
-# référence de parité tant qu'il existe (AGENTS.md § 1) ; le hub C se construit et s'essaie sans lui.
-#   - comparaisons au Rust de « make check » (routes, requêtes, pages, outils MCP) : sautées sans le
-#     Rust, avec un message « SAUTÉ » ; EXIGER_RUST=1 les rend obligatoires (échec sans le Rust) ;
-#   - preuves de parité demandées à la main (oracles, banc, verif-*) : échec clair sans le Rust.
+# Les contrôles courants relisent les références publiées. Un contrôle direct
+# qui exige le Hub Rust échoue si ses sources sont absentes.
 # Le Hub C fournit les migrations et les fichiers servis aux deux programmes.
 RUST_HUB_DIR := ../../crates/hub
 HUB_RUST_PRESENT := $(wildcard $(RUST_HUB_DIR)/src/api/mod.rs)
@@ -85,8 +79,6 @@ sans-rust-check:
 	$(PYTHON) -I tools/essai_rejeu_seul.py
 	$(PYTHON) -I tools/sans_rust_check.py
 	$(PYTHON) -I tools/essai_sans_rust_check.py
-sauter_rust = echo "$(1) : SAUTÉ, hub Rust absent ($(RUST_HUB_DIR)) : pas de comparaison au Rust (dernier état comparé : $(INSTANTANE))"; \
-	if [ -n "$(EXIGER_RUST)" ]; then echo "$(1) : EXIGER_RUST=1 : le hub Rust est exigé, échec"; exit 1; fi
 exiger_rust = if [ -z "$(HUB_RUST_PRESENT)" ]; then \
 	echo "$(1) : impossible, hub Rust absent ($(RUST_HUB_DIR)) ; dernier état comparé : $(INSTANTANE)"; exit 1; fi
 # Numéro du hub : fichier VERSION (MAJEUR.MINEUR.CORRECTIF), relevé par tools/paquet/nouvelle-version.sh
@@ -1729,7 +1721,7 @@ verif-chaine-corrections-c: caster-c23 station-c23 $(if $(filter $(B)/mh-gnss-si
 
 # Table des routes (src/routes_table.c) : source C éditée à la main. Cohérence propre au C toujours
 # (forme, motifs, gestionnaires tous définis dans mh-backoffice, contre-épreuve) ; parité avec le
-# routeur Rust tant qu'il existe. `make routes` n'existe plus : la table ne se régénère pas.
+# routeur Rust figé. `make routes` n'existe plus : la table ne se régénère pas.
 routes-check: $(B)/mh-backoffice-san
 	$(PYTHON) -I tools/routes_coherence.py src/routes_table.c --binaire $(B)/mh-backoffice-san
 	$(PYTHON) -I tools/essai_routes_coherence.py src/routes_table.c
@@ -1997,16 +1989,6 @@ include $(sort $(wildcard mk/*.mk))
 # Après les fragments : leurs cibles, ajoutées à FUZZ_TARGETS, sont construites aussi.
 fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
 
-# Sans hub Rust (sortie du Rust, étape 1 : docs/hub-c/sortie-du-rust.md). Les oracles Rust
-# (oracle*/Cargo.toml) dépendent de crates/hub : sans lui, ils ne se construisent pas.
-#  - Cibles de `make valgrind` qui comparent aussi à l'oracle GNSS : leurs lignes qui lancent
-#    l'oracle écrivent « SAUTÉ » (tools/sans_oracle.sh), les autres (essais C sous valgrind)
-#    tournent normalement. Avec EXIGER_RUST=1, rien n'est sauté : l'oracle manquant fait échouer.
-#  - Cibles qui ne font que comparer au Rust : échec clair, jamais de réussite muette.
-# « private » : les prérequis (programmes C à construire) gardent l'interpréteur normal.
-# Plus aucune depuis l'étape 7 (docs/hub-c/sortie-du-rust.md) : toutes rejouent le gel du Rust
-# (CIBLES_GEL_EFFETS) ; le mécanisme reste pour une cible future.
-CIBLES_VALGRIND_ORACLE =
 # Côté Rust figé avec ses effets (étape 6, tools/rust_fige.py) : ces cibles comparent le C à ce que
 # le Rust a rendu ET écrit (fichiers, sorties, lignes en base, trames publiées), relevé cas par cas
 # dans $(REF_RUST)/oracle-effets/<cible>.json.gz.
@@ -2036,12 +2018,8 @@ check: oracle-fige-check
 oracle-fige-check:
 	$(PYTHON) -I tools/essai_oracle_fige.py
 ifeq ($(HUB_RUST_PRESENT),)
-ifeq ($(EXIGER_RUST),)
-$(CIBLES_VALGRIND_ORACLE): private SHELL := $(CURDIR)/tools/sans_oracle.sh
-$(CIBLES_VALGRIND_ORACLE): private .SHELLFLAGS = sauter $@ $(ORACLE_GNSS) -c
-endif
 $(CIBLES_COMPARE_RUST): private SHELL := $(CURDIR)/tools/sans_oracle.sh
-$(CIBLES_COMPARE_RUST): private .SHELLFLAGS = exiger $@ - -c
+$(CIBLES_COMPARE_RUST): private .SHELLFLAGS = $@ -c
 endif
 
 # Interrupteur du VBS (propre au hub C ; éteint par défaut, VBS_ENABLE comme valeur de départ) :

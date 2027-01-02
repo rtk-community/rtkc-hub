@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Côté C de la comparaison du relais transformateur avec l'oracle Rust (oracle-transform) : même
- * protocole, une commande par ligne (voir oracle-transform/src/main.rs), avec src/transform.c et
+ * Côté C de la comparaison du relais transformateur avec la référence du relais : même
+ * protocole, une commande par ligne (voir tools/compare_transform.py), avec src/transform.c et
  * la boucle de src/transform_main.c (run) sur des morceaux reçus à des instants donnés.
  *
  *   mh-transform-cli < commandes > réponses
