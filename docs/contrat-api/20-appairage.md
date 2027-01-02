@@ -204,22 +204,14 @@ enregistre `{ "enabled": bool, "max_per_day": 1–500, "max_per_ip_per_day": 1�
 `max_pending` et `max_pending_per_ip` valent pour les demandes non révélées et pour la file révélée,
 séparément. Absents du PUT, les trois derniers nombres gardent leur valeur. La version précédente du hub
 ignore ces trois réglages et ramène les deux premiers à 10 et 3.
-À la révélation, chaque nouveau récepteur doit proposer un nom de base valable et
-**libre ou rendu libre par un suffixe**. Si une autre base porte déjà ce nom, le Hub
-utilise le premier suffixe libre (`-2`, `-3`, etc.), sans distinction de casse et archives
-comprises. Il crée alors une base distincte sans modifier ni relier la base existante.
-Les noms réservés aux services restent indisponibles.
-
-L’accord automatique exige aussi que toutes les conditions suivantes soient réunies.
-
-- Aucune exclusion ne s’applique (début d’adresse IP, partie du nom de la Station ou nom de base, sans distinction de casse).
-- Aucun accès n’a été retiré à cette clé (Station déliée ou remplacée, jeton révoqué).
-  Un seul retrait, même ancien et suivi d’accords pour d’autres bases, suffit pour que
-  chaque récepteur ajouté attende un opérateur, sauf si la même base a été rendue à la Station.
-- La position est dans la zone si une zone est définie.
-- Les plafonds sur 24 h sont respectés en tout, par adresse et par réseau. Une validation annulée compte toujours.
-
-La base est créée « en validation », le jeton émis comme par un
+À la révélation, une demande est acceptée sans humain si tous les critères tiennent : nom de base
+proposé valable et **libre** (une base existante ne se relie jamais automatiquement), aucune
+exclusion (début d'adresse IP, morceau du nom de la Station, nom de base ; sans casse), aucun accès
+retiré à cette clé (Station déliée ou remplacée, jeton révoqué ; un seul retrait suffit, même ancien
+et suivi d'accords pour d'autres bases, sauf si la même base lui a été rendue : chaque récepteur
+ajouté attend alors un opérateur), position
+dans la zone si une zone est réglée, et plafonds sur 24 h (en tout, par adresse et par réseau ; une validation
+annulée compte toujours). La base est créée « en validation », le jeton émis comme par un
 opérateur ; le journal de modération reçoit `pairing_auto_accepted`, et une alerte
 `pairing-auto:<id>` (avertissement) « validée automatiquement : … » prévient l'administrateur.
 Sinon la demande attend, et `GET /pairing` donne les critères manqués (`auto_checks.reasons`).
