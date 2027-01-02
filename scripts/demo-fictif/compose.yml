@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Projet autonome. Aucune extension du Compose d'exploitation, aucun port publié.
+x-local: &local
+  profiles: [demo]
+  network_mode: service:pilote
+  restart: "no"
+  pull_policy: never
+  security_opt: [no-new-privileges:true]
+  cpuset: ${DEMO_CPUSET:-}
+  logging:
+    options: {max-size: 1m, max-file: "2"}
+
+x-hub: &hub
+  <<: *local
+  image: ${DEMO_HUB:-rtkc-hub/hub:local}
+  volumes:
+    - etat:/fictif
+  environment:
+    DATABASE_URL: postgres://postgres@127.0.0.1:5432/fictif
+    HUB_BIND: 127.0.0.1:8080
+    CASTER_HOST: 127.0.0.1
+    CASTER_PORT: "2101"
+    CASTER_ADM_PORT: "2101"
+    CASTER_CONFIG_DIR: /fictif/gen
+    SOURCETABLE_HEADER: /fictif/entete
+    BLOCKLIST_BASE: /fictif/bloc
+    UPSTREAM_HOST: 127.0.0.1
+    UPSTREAM_PORT: "2101"
+    MH_MODE_DEMO: "0"
+    MH_RUN_DIR: /tmp/rtkc-fictif
+    HUB_ARCHIVE_DIR: /tmp/archive
+    MAPI_USER: admin
+    WG_ENABLE: "0"
+
+services:
+  pilote:
+    profiles: [demo]
+    environment:
+      DEMO_BASES: "${DEMO_BASES:-6}"
+      DEMO_ROVERS: "${DEMO_ROVERS:-3}"
+    image: python:3.13-alpine@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
+    pull_policy: never
+    cpuset: ${DEMO_CPUSET:-}
+    networks: [fictif]
+    dns: [127.0.0.1]
+    user: "10001:999"
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - etat:/fictif
+      - ./pilote.py:/pilote.py:ro
+    command: ["python", "-I", "-B", "-u", "/pilote.py"]
+    healthcheck:
+      test: ["CMD", "test", "-s", "/fictif/config"]
+      interval: 1s
+      timeout: 2s
+      retries: 15
+    logging:
+      driver: "none"
+
+  donnees:
+    <<: *local
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    environment:
+      POSTGRES_DB: fictif
+      # Serveur uniquement sur la boucle locale partagée, sans mot de passe persistant.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    tmpfs:
+      - /var/lib/postgresql:size=512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "fictif"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  caster:
+    <<: *local
+    image: ${DEMO_CASTER:-rtkc-hub/caster:local}
+    depends_on:
+      pilote: {condition: service_healthy}
+    volumes:
+      - etat:/fictif:ro
+    entrypoint: ["/usr/local/sbin/caster"]
+    command: ["-c", "/fictif/caster.yaml"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/2101"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  hub:
+    <<: *hub
+    depends_on:
+      caster: {condition: service_healthy}
+      donnees: {condition: service_healthy}
+    command: ["sh", "-ec", "mkdir -m 700 /tmp/rtkc-fictif /tmp/archive; . /fictif/config; exec backoffice"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/fictif/banc"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  suivi:
+    <<: *hub
+    volumes:
+      - etat:/fictif:ro
+    depends_on:
+      hub: {condition: service_healthy}
+    command: ["sh", "-ec", ". /fictif/config; exec gnss-qc"]
+
+  simulation:
+    <<: *hub
+    depends_on:
+      hub: {condition: service_healthy}
+    volumes:
+      - etat:/fictif
+      - ./simulation.sh:/simulation.sh:ro
+    init: true
+    command: ["bash", "/simulation.sh"]
+
+networks:
+  fictif:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+volumes:
+  etat:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=32m,uid=10001,gid=999,mode=0700"

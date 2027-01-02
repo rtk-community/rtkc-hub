@@ -208,6 +208,7 @@ clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh
 
 | Sujet | Page |
 | --- | --- |
+| Caster fictif sur réseau isolé, éteint par défaut | [Essayer six bases, trois rovers et un banc](scripts/demo-fictif/README.md) |
 | Manuel complet (hub, Station, API) | [`docs/manuel/fr/manuel.md`](docs/manuel/fr/manuel.md) ([en anglais](docs/manuel/en/manual.md)) |
 | Guide du propriétaire de base | [`docs/manuel/fr/guide-proprietaire.md`](docs/manuel/fr/guide-proprietaire.md) |
 | Installer le VBS (station virtuelle) | [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) |
