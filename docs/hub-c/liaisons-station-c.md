@@ -5,7 +5,7 @@ Les numéros désignent les lignes dans les sources de départ. Le fichier
 `crates/hub/tests/liaison_station.rs` donne les contrôles d’origine.
 Les fonctions du Hub sont dans `c/rtkc-hub/tools/`. « Chaîne » désigne
 `verif_station_chaine.py` et « Appairage » désigne `essai_appairage_station.py`.
-« Durable » renvoie à `c_port/station/controle/appairage-durable.py` de la Station,
+« Durable » renvoie à [appairage-durable.py](https://github.com/rtk-community/rtkc-station/blob/76cf42a4756a6d9fc7f16985fb43987338fe918c/c_port/station/controle/appairage-durable.py) de la Station,
 révision `76cf42a4`.
 
 Les neuf cas réunissent 70 assertions. Il faut rejouer les essais sur la Station retenue et vérifier
@@ -39,7 +39,7 @@ correspondent à la colonne Station du [tableau d’intégration](integration-c.
 
 ## Comment lire les résultats
 
-Dans le dépôt Station, `c_port/station-appairage/tests/c_appairage.c` vérifie
+Dans le dépôt Station, [c_appairage.c](https://github.com/rtk-community/rtkc-station/blob/76cf42a4756a6d9fc7f16985fb43987338fe918c/c_port/station-appairage/tests/c_appairage.c) vérifie
 notamment le nom tiré de l’annonce. Le lancer avec
 `test_station_appairage -q --c-seul` contrôle les fonctions de la bibliothèque.
 Il faut également tester la découverte sur la boucle locale, le dialogue avec
