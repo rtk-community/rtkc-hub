@@ -25,8 +25,8 @@ CONTRATS = {
     'liaison_station': {
         'admin_8443': 9, 'garde_dev': 3, 'ac_etrangere': 12, 'certificat_renouvele': 7,
         'appairage_complet': 39, 'appairage_refuse': 11, 'annulation': 24, 'rejeux': 17,
-        'base_sans_flux': 4, 'appairage_auto': 50, 'annonce_du_hub': 10,
-        'trois_recepteurs': 37, 'plusieurs_recepteurs': 27,
+        'base_sans_flux': 4, 'appairage_auto': 60, 'annonce_du_hub': 10,
+        'trois_recepteurs': 37, 'plusieurs_recepteurs': 36,
     },
     'complement': {'pairs_projetes': 3, 'lectures_longues': 5, 'grosse_version': 4},
 }

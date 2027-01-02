@@ -1094,17 +1094,38 @@ def base_sans_flux(e):
 
 def appairage_homonyme(e, b, ici):
     avant = b.temoin_essai54('#34')
+    for nom, mp in (('Base existante', 'ESSAI54'), ('Autre casse', 'essai54'), ('Archive', 'lussas')):
+        st = Brute(e, b.h)
+        ident, v, _ = open_reveal(e, st, {'name': nom, 'mountpoints': [mp], **ici})
+        b.temoin_essai54('#35', avant)
+        e.v('#51', (v.g('state'), v.g('decided_by')) == ('pending', None), 'nom pris : demande en attente')
+        carte = b.pending(nom)
+        motifs = (carte.get('auto_checks') or {}).get('reasons') or []
+        e.v('#52', len(motifs) == 1 and 'déjà pris' in motifs[0], 'motif unique : nom déjà pris', motifs)
+        e.v('#53', 'suggested_mountpoints' not in carte, 'aucune suggestion de nom')
+        r = b.operator('POST', f'/pairing/{ident}/accept', {'mountpoints': [mp], 'create': True})
+        b.temoin_essai54('#54', avant)
+        e.v('#55', r.statut == 409, 'nom occupé sans remplacement explicite : 409', r.statut)
+        etat = poll(e, st, ident)
+        e.v('#56', etat.g('state') == 'pending' and etat.g('hub') is None, 'aucune liaison remise')
+        e.v('#57', e.sql(b.h, """SELECT mountpoint, state FROM bases ORDER BY mountpoint""")
+            == 'ESSAI54|active\nLUSSAS|archived', 'aucune création ni réactivation')
+        e.v('#58', b.scalar('SELECT count(*) FROM station_tokens') == 1, 'aucun jeton supplémentaire')
+        e.v('#59', b.operator('GET', '/pairing/auto').g('auto_today') == 1, 'plafond inchangé')
+        e.v('#60', b.operator('POST', f'/pairing/{ident}/refuse').statut == 200, 'demande en attente refusée')
+
+    # Le refus ne crée rien. Utiliser une base libre distincte pour éprouver
+    # la confirmation, le retrait réel de l'accès et la demande suivante.
     st = Brute(e, b.h)
-    ident, v, _ = open_reveal(e, st, {'name': 'Base existante', 'mountpoints': ['ESSAI54'], **ici})
-    b.temoin_essai54('#35', avant)
-    e.v('#36', (v.g('state'), v.g('decided_by')) == ('accepted', 'auto'), 'homonyme validé automatiquement')
-    e.v('#37', poll(e, st, ident).g('hub', 'mountpoint') == 'ESSAI54-2', 'premier suffixe libre remis')
-    e.v('#38', e.sql(b.h, "SELECT state, origin FROM bases WHERE mountpoint = 'ESSAI54-2'") == 'validation|local',
+    ident, v, _ = open_reveal(e, st, {'name': 'Accès temporaire', 'mountpoints': ['TEMPORAIRE'], **ici})
+    e.v('#36', (v.g('state'), v.g('decided_by')) == ('accepted', 'auto'), 'nom libre validé automatiquement')
+    e.v('#37', poll(e, st, ident).g('hub', 'mountpoint') == 'TEMPORAIRE', 'nom de la Station repris exactement')
+    e.v('#38', e.sql(b.h, "SELECT state, origin FROM bases WHERE mountpoint = 'TEMPORAIRE'") == 'validation|local',
         'nouvelle base locale en validation')
-    e.v('#39', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'ESSAI54-2' AND revoked_at IS NULL") == 1,
+    e.v('#39', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NULL") == 1,
         'un jeton actif sur la nouvelle base')
     e.v('#40', b.scalar("""SELECT count(*) FROM moderation_log m JOIN pairing_requests p ON p.id = m.details->>'id'
-        WHERE m.action = 'pairing_auto_accepted' AND m.target = 'ESSAI54-2' AND p.name = 'Base existante'
+        WHERE m.action = 'pairing_auto_accepted' AND m.target = 'TEMPORAIRE' AND p.name = 'Accès temporaire'
         AND p.decided_how = 'auto'""") == 1, 'accord automatique journalisé pour la bonne demande')
     # La clé du récepteur n'est mémorisée qu'à la confirmation.
     confirmation = st.signee(st.cle, 'POST', f'/api/v1/pairing/{ident}/confirm', {})
@@ -1112,12 +1133,12 @@ def appairage_homonyme(e, b, ici):
     b.temoin_essai54('#42', avant)
     e.v('#43', b.operator('POST', f'/pairing/{ident}/cancel', {}).statut == 200, 'annulation de la nouvelle base')
     b.temoin_essai54('#44', avant)
-    e.v('#45', e.sql(b.h, "SELECT state FROM bases WHERE mountpoint = 'ESSAI54-2'") == 'archived',
-        'seule la nouvelle base est archivée parmi les deux homonymes')
-    e.v('#46', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'ESSAI54-2' AND revoked_at IS NOT NULL") == 1,
+    e.v('#45', e.sql(b.h, "SELECT state FROM bases WHERE mountpoint = 'TEMPORAIRE'") == 'archived',
+        'la base temporaire est archivée')
+    e.v('#46', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NOT NULL") == 1,
         'jeton de la nouvelle base révoqué')
     e.v('#47', b.operator('GET', '/pairing/auto').g('auto_today') == 2, 'les deux annulations comptent encore pour la journée')
-    e.v('#48', b.scalar("SELECT count(*) FROM station_cles WHERE mountpoint = 'ESSAI54-2' AND revoked_at IS NOT NULL") == 1,
+    e.v('#48', b.scalar("SELECT count(*) FROM station_cles WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NOT NULL") == 1,
         'accès de la Station effectivement retiré avant sa nouvelle demande')
     return st, avant
 
@@ -1170,7 +1191,7 @@ def appairage_auto(e):
     e.v('#24', b.scalar("SELECT count(*) FROM moderation_log WHERE action = 'pairing_auto_cancelled'") == 1, 'annulation journalisée')
     e.v('#25', b.operator('POST', f'/pairing/{auto_id}/cancel').statut == 409, 'déjà annulée : 409')
     # Conserver les requêtes historiques du comparateur. Le contrat du C seul
-    # attribue le premier suffixe libre et exige un accord après un retrait.
+    # vérifie aussi le conflit de nom et l'accord requis après un retrait.
     seul = getattr(e.pil.args, 'c_seul', False)
     retrait = None
     if seul:
@@ -1379,12 +1400,27 @@ def plusieurs_recepteurs(e):
     if seul:
         b.temoin_essai54('#18', avant)
         etat, liaison, meta = s3.poll_meta()
-        e.v('#13', (etat, meta['decided_by']) == ('accepted', 'auto'), 'deux noms attribués automatiquement')
-        e.v('#19', [l['mountpoint'] for l in (liaison or {}).get('bases', [])] == ['AUTO3', 'ESSAI54-2'],
-            'nom libre et premier suffixe remis dans l’ordre des récepteurs')
-        e.v('#20', b.scalar("""SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','ESSAI54-2')
+        e.v('#13', (etat, liaison, meta['decided_by']) == ('pending', None, None), 'lot en attente sans liaison')
+        carte = b.pending('Nom pris')
+        motifs = (carte.get('auto_checks') or {}).get('reasons') or []
+        e.v('#28', len(motifs) == 1 and 'déjà pris' in motifs[0], 'motif unique : nom déjà pris', motifs)
+        e.v('#29', 'suggested_mountpoints' not in carte, 'aucun nom suggéré')
+        r = b.operator('POST', f'/pairing/{s3.id}/accept', {'mountpoints': ['AUTO3', 'ESSAI54'], 'create': True})
+        b.temoin_essai54('#30', avant)
+        e.v('#31', r.statut == 409, 'un nom occupé bloque tout le lot : 409', r.statut)
+        e.v('#32', e.sql(b.h, 'SELECT mountpoint FROM bases ORDER BY mountpoint') == 'AUTO1\nAUTO2\nESSAI54',
+            'ni base partielle ni nom suffixé')
+        e.v('#33', b.scalar('SELECT count(*) FROM station_tokens') == 2, 'seul le premier lot a reçu ses jetons')
+        e.v('#34', s3.poll_meta()[:2] == ('pending', None), 'le lot reste en attente')
+        e.v('#35', b.operator('POST', f'/pairing/{s3.id}/refuse').statut == 200, 'refus du lot entier')
+        s3 = Session(e, b.h, 'Autre lot', {'pipelines': ['a', 'b'], 'mountpoints': ['AUTO3', 'AUTO4']})
+        etat, liaison, meta = s3.poll_meta()
+        e.v('#36', (etat, meta['decided_by']) == ('accepted', 'auto'), 'deux noms libres validés ensemble')
+        e.v('#19', [l['mountpoint'] for l in (liaison or {}).get('bases', [])] == ['AUTO3', 'AUTO4'],
+            'deux noms libres remis dans l’ordre des récepteurs')
+        e.v('#20', b.scalar("""SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','AUTO4')
             AND state = 'validation' AND origin = 'local'""") == 2, 'deux nouvelles bases locales en validation')
-        e.v('#21', b.pending('Nom pris').get('decided_how') == 'auto', 'décision automatique sur la carte du lot')
+        e.v('#21', b.pending('Autre lot').get('decided_how') == 'auto', 'décision automatique sur la carte du lot')
         s3.confirm()
         b.temoin_essai54('#27', avant)
     else:
@@ -1397,11 +1433,11 @@ def plusieurs_recepteurs(e):
     if seul:
         b.temoin_essai54('#22', avant)
         e.v('#16', e.sql(b.h, """SELECT mountpoint, revoked_at IS NOT NULL FROM station_tokens
-            ORDER BY mountpoint""") == 'AUTO1|t\nAUTO2|t\nAUTO3|f\nESSAI54-2|f',
+            ORDER BY mountpoint""") == 'AUTO1|t\nAUTO2|t\nAUTO3|f\nAUTO4|f',
             'seuls les deux jetons du premier lot sont révoqués')
         e.v('#23', b.operator('POST', f'/pairing/{s3.id}/cancel', {}).statut == 200, 'annulation du second lot')
         b.temoin_essai54('#24', avant)
-        e.v('#25', b.scalar("SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','ESSAI54-2') AND state = 'archived'") == 2,
+        e.v('#25', b.scalar("SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','AUTO4') AND state = 'archived'") == 2,
             'les deux bases du second lot sont archivées')
         e.v('#26', b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NOT NULL') == 4
             and b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NULL') == 0, 'les quatre jetons sont révoqués')
