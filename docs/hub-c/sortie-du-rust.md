@@ -102,8 +102,9 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | `banc` | 133 scénarios, 4 263 requêtes : réponses, bases, courriels, écritures du caster | non | oui (`banc`, 133 fichiers), **mais la référence ne suit plus cette copie** (voir plus bas) | tâche « Banc », chaque jour si `main` a changé ; en échec |
 | `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
 | `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | à la main ; en échec, voir plus bas. `verif-hub-complet-c` (sans relevé du Rust) passe chaque dimanche |
-| `verif-integration` | 33 essais d'intégration du Rust rejoués contre le C | non | **jeu absent de cette copie** (voir « À faire ») | à la main |
-| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | tâche « relevés » de `c23-preuves.yml` (dimanche, si `main` a changé depuis huit jours), les 12 cibles qui ont leur relevé ; les deux autres échouent (relevé non publié) et n'y sont pas |
+| `verif-integration-c` et `contre-integration-c` | 31 scénarios et quatre contre-épreuves, une par groupe | non | résultats attendus de `verif_essais.py` | tâche « suite » |
+| `valgrind-ppp` et `valgrind-ginan` | essais du C sous Valgrind | non | assertions du C | tâche « relevés » |
+| 12 autres cibles `valgrind-*` avec enregistrement | programmes C sous Valgrind contre les relevés GNSS et les exemples | non | `oracle-effets` et `oracle-gnss` | tâche « relevés » |
 | `compare` (9 outils : jetons, MFA, courriel, JSON, caster, rovers, mises à jour, rapports, surveillance) | au bit près contre `oracle/` | oui | non | à la main |
 | `compare-qc`, `compare-qc-service` | contrôle qualité | oui | non | à la main |
 | `compare-transform` | relais transformateur | oui | **oui : `compare-transform-fige`** (même nombre de cas) | à la main ; le figé dans `make check` |
@@ -266,20 +267,20 @@ graine).
 
 ## À faire avant la PR qui retire `crates/hub`
 
-1. **Refaire les jeux figés absents de cette copie**, depuis le Rust de ce dépôt (sur une machine
-   avec de la place, ou par un lancement à la main de la CI) : `make verif-integration-figer`
-   (jeu `verif-integration`, absent : `make verif-integration` ne peut pas tourner ici),
-   `make oracle-effets-figer` (fichier `valgrind-ppp.json.gz`) et `make oracle-gnss-figer`
-   (enregistrement de `valgrind-ginan`). Sans eux, `make valgrind` échoue sur ces deux cibles
-   (« absent : relevés du Rust non figés »), et `make essai-sans-rust`, qui attend 10 jeux, en
-   trouve 9.
+1. **Vérifier le contrat C.** `make verif-integration-c` exécute les 31 scénarios
+   sans relevé externe. Chaque appel à `e.v` compte, y compris les répétitions.
+   `make contre-integration-c` exige que le pilote détecte une attente volontairement
+   fausse par groupe. [Correspondance des contrôles](integration-c.md).
+   Les assertions qui nécessitent le client Station restent à vérifier sur ce client
+   avant de retirer leurs essais.
 2. **Remettre le banc figé d'accord avec cette copie** (paragraphe « Le banc figé ne suit plus
    cette copie ») : témoin de `make essai-reference-banc` à 0 écart, tâche « Banc » verte.
-3. **Figer les autres oracles qui dépendent de `crates/hub`** (`compare` avec `oracle/`,
-   `compare-qc`, les grands `compare-…` GNSS) comme `compare-transform` et `compare-gnss`, en
-   gardant au moins le nombre de cas actuel de chaque comparaison, puis ajouter leur rejeu à
-   `make check` ou `make valgrind`. Pour les services côte à côte, la méthode de
-   `verif-hub-complet`.
+3. **Garder les preuves publiées.** Les jeux publiés et leur rejeu restent intacts.
+   Les contrôles `valgrind-ppp` et `valgrind-ginan` exécutent les programmes C
+   sous Valgrind avec leurs assertions. Aucun nouvel enregistrement Rust à produire.
+   Pour les contre-épreuves, `make essai-reference-pile` lance le cas 5,
+   `make essai-reference-pages` le cas 6 et `make essai-reference-banc` les cas
+   7 à 11. Les cas 7 à 10 reprennent respectivement le mécanisme des cas 1 à 4.
 4. **Déplacer les données du hub hors de `crates/hub`** : `HUB_MIGRATIONS` et `HUB_STATIC` les
    cherchent encore dans `crates/hub/migrations` et `crates/hub/static` (aucun
    `c/rtkc-hub/migrations` ni `c/rtkc-hub/static` dans cette copie) ;

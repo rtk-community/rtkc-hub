@@ -15,6 +15,7 @@ vérification n'est affaiblie pour passer.
 import base64
 import hashlib
 import json
+import secrets
 import subprocess
 import time
 import uuid
@@ -278,6 +279,13 @@ def hub_ppk(e):
     return h, r.g('token')
 
 
+def mesurer_journal(mode):
+    cmd = [str(cadre.BUILD / 'integration-ppk'), mode]
+    lignes = subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE, timeout=120).stdout
+    nombre, duree = lignes.split()
+    return int(nombre), float(duree)
+
+
 @essai('audit_exterieur', 'f06_journal_ppk_forge_refuse')
 def f06_forge(e):
     # L'essai Rust appelle ppk::decode_bounded sur un journal forgé (20 000 époques à 500 Hz, un
@@ -291,6 +299,10 @@ def f06_forge(e):
     e.v('#2', r.statut == 202 and etat is not None and etat.g('state') == 'failed',
         'journal à 500 Hz déposé (202) : calcul refusé', (r.statut, etat.j if etat else None))
     e.v('#3', 'cadence' in refus, 'raison du refus : la cadence', refus)
+    if getattr(e.pil.args, 'c_seul', False):
+        nombre, duree = mesurer_journal('brut')
+        e.v('#4', nombre >= 19999, 'lecture brute des 20 000 époques à un satellite', nombre)
+        e.v('#5', 0 <= duree < 60, 'moins de 60 s entre première et dernière époque', duree)
 
 
 @essai('audit_exterieur', 'f06_journal_ordinaire_accepte_et_trop_long_refuse')
@@ -304,6 +316,9 @@ def f06_ordinaire(e):
         e.v(k, r.statut == 202 and 'aucune donnée archivée de la base' in refus,
             'journal ordinaire (1 Hz pendant 10 min, 20 Hz pendant 30 s) : passe les bornes, le calcul '
             'atteint la recherche de l\'archive de la base', (r.statut, refus))
+        if getattr(e.pil.args, 'c_seul', False):
+            n, _ = mesurer_journal('1hz' if k == '#1' else '20hz')
+            e.v('#2' if k == '#1' else '#4', n >= 599, 'au moins 599 époques sur 600', n)
     r, etat = calcul_ppk(e, h, rv, journal_rover(e, '7h-30s', 7 * 3600, 30), 4)
     refus = (etat.g('error') or '') if etat else ''
     e.v('#5', r.statut == 202 and etat is not None and etat.g('state') == 'failed',
@@ -749,9 +764,13 @@ class Liaison:
     """`Banc` de l'essai : hub complet sur une base jetable où existe la base ESSAI54, HTTPS des
     stations et HTTP de l'administration (opérateur : jeton d'administrateur « essai »)."""
 
-    def __init__(self, e):
+    def __init__(self, e, *, auto=False):
         self.e = e
         self.h = hub_liaison(e, sql=["INSERT INTO bases (mountpoint, origin) VALUES ('ESSAI54', 'local')"])
+        if auto and e.hub_c():
+            # Comme banc.py, scénario appairage. La validation automatique exige
+            # le contrôle des comptes des rovers, dans le dossier du Hub jetable.
+            (self.h.racine / 'caster' / 'caster.yaml').write_text('rover_auth_file: ./rover.auth\n')
         self.jwt = e.jeton_admin()
 
     def operator(self, methode, chemin, corps=None, **kw):
@@ -770,6 +789,17 @@ class Liaison:
 
     def scalar(self, q):
         return self.e.scalaire(self.h, q)
+
+    def temoin_essai54(self, numero, avant=None):
+        # xmin change à chaque réécriture, même si les valeurs finissent par redevenir identiques.
+        etat = self.e.sql(self.h, """SELECT state, origin,
+            (SELECT count(*) FROM station_cles WHERE mountpoint = 'ESSAI54'),
+            (SELECT count(*) FROM station_tokens WHERE mountpoint = 'ESSAI54'), xmin
+            FROM bases WHERE mountpoint = 'ESSAI54'""")
+        intacte = etat.split('|')[:4] == ['active', 'local', '0', '0'] and (avant is None or etat == avant)
+        if not self.e.v(numero, intacte, 'ESSAI54 active, locale, sans clé ni jeton et sans réécriture'):
+            raise SystemExit('Arrêt du banc : vérifier la base témoin ESSAI54')
+        return etat
 
     def station(self, jeton, methode, chemin, **kw):
         """Requête de la Station reliée (`LienHub`) : HTTPS, AC du hub épinglée, jeton st1."""
@@ -1062,9 +1092,60 @@ def base_sans_flux(e):
     e.v('#3', r.statut == 200 and isinstance(r.j, dict), 'part du hub : /meta lu avec le jeton (ressource « meta » de la liaison)', (r.statut, r.j))
 
 
+def appairage_homonyme(e, b, ici):
+    avant = b.temoin_essai54('#34')
+    for nom, mp in (('Base existante', 'ESSAI54'), ('Autre casse', 'essai54'), ('Archive', 'lussas')):
+        st = Brute(e, b.h)
+        ident, v, _ = open_reveal(e, st, {'name': nom, 'mountpoints': [mp], **ici})
+        b.temoin_essai54('#35', avant)
+        e.v('#51', (v.g('state'), v.g('decided_by')) == ('pending', None), 'nom pris : demande en attente')
+        carte = b.pending(nom)
+        motifs = (carte.get('auto_checks') or {}).get('reasons') or []
+        e.v('#52', len(motifs) == 1 and 'déjà pris' in motifs[0], 'motif unique : nom déjà pris', motifs)
+        e.v('#53', 'suggested_mountpoints' not in carte, 'aucune suggestion de nom')
+        r = b.operator('POST', f'/pairing/{ident}/accept', {'mountpoints': [mp], 'create': True})
+        b.temoin_essai54('#54', avant)
+        e.v('#55', r.statut == 409, 'nom occupé sans remplacement explicite : 409', r.statut)
+        etat = poll(e, st, ident)
+        e.v('#56', etat.g('state') == 'pending' and etat.g('hub') is None, 'aucune liaison remise')
+        e.v('#57', e.sql(b.h, """SELECT mountpoint, state FROM bases ORDER BY mountpoint""")
+            == 'ESSAI54|active\nLUSSAS|archived', 'aucune création ni réactivation')
+        e.v('#58', b.scalar('SELECT count(*) FROM station_tokens') == 1, 'aucun jeton supplémentaire')
+        e.v('#59', b.operator('GET', '/pairing/auto').g('auto_today') == 1, 'plafond inchangé')
+        e.v('#60', b.operator('POST', f'/pairing/{ident}/refuse').statut == 200, 'demande en attente refusée')
+
+    # Le refus ne crée rien. Utiliser une base libre distincte pour éprouver
+    # la confirmation, le retrait réel de l'accès et la demande suivante.
+    st = Brute(e, b.h)
+    ident, v, _ = open_reveal(e, st, {'name': 'Accès temporaire', 'mountpoints': ['TEMPORAIRE'], **ici})
+    e.v('#36', (v.g('state'), v.g('decided_by')) == ('accepted', 'auto'), 'nom libre validé automatiquement')
+    e.v('#37', poll(e, st, ident).g('hub', 'mountpoint') == 'TEMPORAIRE', 'nom de la Station repris exactement')
+    e.v('#38', e.sql(b.h, "SELECT state, origin FROM bases WHERE mountpoint = 'TEMPORAIRE'") == 'validation|local',
+        'nouvelle base locale en validation')
+    e.v('#39', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NULL") == 1,
+        'un jeton actif sur la nouvelle base')
+    e.v('#40', b.scalar("""SELECT count(*) FROM moderation_log m JOIN pairing_requests p ON p.id = m.details->>'id'
+        WHERE m.action = 'pairing_auto_accepted' AND m.target = 'TEMPORAIRE' AND p.name = 'Accès temporaire'
+        AND p.decided_how = 'auto'""") == 1, 'accord automatique journalisé pour la bonne demande')
+    # La clé du récepteur n'est mémorisée qu'à la confirmation.
+    confirmation = st.signee(st.cle, 'POST', f'/api/v1/pairing/{ident}/confirm', {})
+    e.v('#41', (confirmation.statut, confirmation.g('state')) == (200, 'done'), 'liaison confirmée')
+    b.temoin_essai54('#42', avant)
+    e.v('#43', b.operator('POST', f'/pairing/{ident}/cancel', {}).statut == 200, 'annulation de la nouvelle base')
+    b.temoin_essai54('#44', avant)
+    e.v('#45', e.sql(b.h, "SELECT state FROM bases WHERE mountpoint = 'TEMPORAIRE'") == 'archived',
+        'la base temporaire est archivée')
+    e.v('#46', b.scalar("SELECT count(*) FROM station_tokens WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NOT NULL") == 1,
+        'jeton de la nouvelle base révoqué')
+    e.v('#47', b.operator('GET', '/pairing/auto').g('auto_today') == 2, 'les deux annulations comptent encore pour la journée')
+    e.v('#48', b.scalar("SELECT count(*) FROM station_cles WHERE mountpoint = 'TEMPORAIRE' AND revoked_at IS NOT NULL") == 1,
+        'accès de la Station effectivement retiré avant sa nouvelle demande')
+    return st, avant
+
+
 @essai('liaison_station', 'appairage_valide_automatiquement_selon_les_criteres')
 def appairage_auto(e):
-    b = Liaison(e)
+    b = Liaison(e, auto=True)
     ici = {'lat': 44.6123, 'lon': 4.4712}
     r = b.operator('GET', '/pairing/auto')
     e.v('#1', (r.statut, r.g('policy', 'enabled')) == (200, False), 'validation automatique désactivée par défaut', (r.statut, r.j))
@@ -1109,29 +1190,43 @@ def appairage_auto(e):
     e.v('#23', b.scalar("SELECT count(*) FROM bases WHERE mountpoint = 'LUSSAS' AND state = 'archived'") == 1, 'base archivée')
     e.v('#24', b.scalar("SELECT count(*) FROM moderation_log WHERE action = 'pairing_auto_cancelled'") == 1, 'annulation journalisée')
     e.v('#25', b.operator('POST', f'/pairing/{auto_id}/cancel').statut == 409, 'déjà annulée : 409')
+    # Conserver les requêtes historiques du comparateur. Le contrat du C seul
+    # vérifie aussi le conflit de nom et l'accord requis après un retrait.
+    seul = getattr(e.pil.args, 'c_seul', False)
+    retrait = None
+    if seul:
+        retrait, avant = appairage_homonyme(e, b, ici)
+        retrait.alea = secrets.token_bytes(16)  # Même Station, nouvelle demande.
+    cas = ('Accès retiré', {'mountpoints': ['RETOUR']}, 'accès de cette Station a été retiré') if seul else (
+        'Base existante', {'mountpoints': ['ESSAI54']}, 'déjà pris')
     for nom, extra, pourquoi in (('Hors zone', {'mountpoints': ['PARIS1'], 'lat': 48.85, 'lon': 2.35}, 'hors de la zone'),
                                  ('Sans position', {'mountpoints': ['NOPOS']}, 'position approchée absente'),
-                                 ('Base existante', {'mountpoints': ['ESSAI54']}, 'déjà pris'),
+                                 cas,
                                  ('Station exclue', {'mountpoints': ['NOUVELLE2']}, 'exclue par la règle'),
                                  ('Sans nom de base', {}, 'nom de base')):
         extra = dict(extra, name=nom)
         if 'lat' not in extra and nom != 'Sans position':
             extra.update(ici)
-        st = Brute(e, b.h)
+        st = retrait if retrait and nom == cas[0] else Brute(e, b.h)
         ident, v, _ = open_reveal(e, st, extra)
         e.v('#26', v.g('state') == 'pending', 'hors critères : la demande attend l\'administrateur', f'{nom} : {v.j}')
         raisons = json.dumps((b.pending(nom).get('auto_checks') or {}).get('reasons'), ensure_ascii=False)
         e.v('#27', pourquoi in raisons, 'le critère manqué est dit à l\'administrateur', f'{nom} : {raisons}')
         e.v('#28', b.operator('POST', f'/pairing/{ident}/refuse').statut == 200, 'refus sans motif : 200')
         e.v('#29', poll(e, st, ident).g('message') == 'refusée : sans motif donné', 'message : refusée, sans motif donné')
-    r = b.operator('PUT', '/pairing/auto', {'enabled': True, 'max_per_day': 1, 'max_per_ip_per_day': 5})
-    e.v('#30', r.statut == 200, 'plafond du jour à 1 : 200', (r.statut, r.j))
+    plafond = 2 if seul else 1
+    r = b.operator('PUT', '/pairing/auto', {'enabled': True, 'max_per_day': plafond, 'max_per_ip_per_day': 5})
+    e.v('#30', r.statut == 200, f'plafond du jour à {plafond} : 200', (r.statut, r.j))
     st = Brute(e, b.h)
     _, v, _ = open_reveal(e, st, {'name': 'Au-delà du plafond', 'mountpoints': ['NOUVELLE3'], **ici})
     e.v('#31', v.g('state') == 'pending', 'au-delà du plafond : la demande attend', v.j)
     raisons = json.dumps((b.pending('Au-delà du plafond').get('auto_checks') or {}).get('reasons'), ensure_ascii=False)
     e.v('#32', 'plafond du jour' in raisons, 'raison : plafond du jour (la validation annulée compte toujours)', raisons)
-    e.v('#33', b.scalar('SELECT count(*) FROM station_tokens') == 1, 'un seul jeton émis en tout')
+    e.v('#33', b.scalar('SELECT count(*) FROM station_tokens') == plafond, f'{plafond} jeton(s) émis en tout')
+    if seul:
+        e.v('#49', b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NULL') == 0,
+            'aucun jeton actif après les deux annulations et les refus')
+        b.temoin_essai54('#50', avant)
 
 
 # ---- 11/11 : le hub s'annonce ; plusieurs récepteurs d'une seule démarche
@@ -1271,7 +1366,7 @@ def trois_recepteurs(e):
 
 @essai('liaison_station', 'plusieurs_recepteurs_validation_automatique_ou_refus')
 def plusieurs_recepteurs(e):
-    b = Liaison(e)
+    b = Liaison(e, auto=True)
     s1 = Session(e, b.h, 'Refusee', {'pipelines': ['a', 'b'], 'mountpoints': ['REF1', 'REF2']})
     ident = b.pending('Refusee')['id']
     e.v('#1', b.operator('POST', f'/pairing/{ident}/refuse', {'reason': 'essai'}).statut == 200, 'refus motivé : 200')
@@ -1298,14 +1393,56 @@ def plusieurs_recepteurs(e):
     e.v('#11', [l['mountpoint'] for l in liaison['bases']] == ['AUTO1', 'AUTO2'], 'deux bases remises', liaison['bases'])
     e.v('#12', bool(liaison['bases']) and all(l['source'] for l in liaison['bases']), 'identifiants de source pour chacune')
     s2.confirm()
-    Session(e, b.h, 'Nom pris', {'pipelines': ['a', 'b'], 'mountpoints': ['AUTO3', 'ESSAI54']})
-    v = b.pending('Nom pris')
-    e.v('#13', v.get('state') == 'pending', 'un des noms est pris : la demande attend l\'administrateur', v)
+    seul = getattr(e.pil.args, 'c_seul', False)
+    if seul:
+        avant = b.temoin_essai54('#17')
+    s3 = Session(e, b.h, 'Nom pris', {'pipelines': ['a', 'b'], 'mountpoints': ['AUTO3', 'ESSAI54']})
+    if seul:
+        b.temoin_essai54('#18', avant)
+        etat, liaison, meta = s3.poll_meta()
+        e.v('#13', (etat, liaison, meta['decided_by']) == ('pending', None, None), 'lot en attente sans liaison')
+        carte = b.pending('Nom pris')
+        motifs = (carte.get('auto_checks') or {}).get('reasons') or []
+        e.v('#28', len(motifs) == 1 and 'déjà pris' in motifs[0], 'motif unique : nom déjà pris', motifs)
+        e.v('#29', 'suggested_mountpoints' not in carte, 'aucun nom suggéré')
+        r = b.operator('POST', f'/pairing/{s3.id}/accept', {'mountpoints': ['AUTO3', 'ESSAI54'], 'create': True})
+        b.temoin_essai54('#30', avant)
+        e.v('#31', r.statut == 409, 'un nom occupé bloque tout le lot : 409', r.statut)
+        e.v('#32', e.sql(b.h, 'SELECT mountpoint FROM bases ORDER BY mountpoint') == 'AUTO1\nAUTO2\nESSAI54',
+            'ni base partielle ni nom suffixé')
+        e.v('#33', b.scalar('SELECT count(*) FROM station_tokens') == 2, 'seul le premier lot a reçu ses jetons')
+        e.v('#34', s3.poll_meta()[:2] == ('pending', None), 'le lot reste en attente')
+        e.v('#35', b.operator('POST', f'/pairing/{s3.id}/refuse').statut == 200, 'refus du lot entier')
+        s3 = Session(e, b.h, 'Autre lot', {'pipelines': ['a', 'b'], 'mountpoints': ['AUTO3', 'AUTO4']})
+        etat, liaison, meta = s3.poll_meta()
+        e.v('#36', (etat, meta['decided_by']) == ('accepted', 'auto'), 'deux noms libres validés ensemble')
+        e.v('#19', [l['mountpoint'] for l in (liaison or {}).get('bases', [])] == ['AUTO3', 'AUTO4'],
+            'deux noms libres remis dans l’ordre des récepteurs')
+        e.v('#20', b.scalar("""SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','AUTO4')
+            AND state = 'validation' AND origin = 'local'""") == 2, 'deux nouvelles bases locales en validation')
+        e.v('#21', b.pending('Autre lot').get('decided_how') == 'auto', 'décision automatique sur la carte du lot')
+        s3.confirm()
+        b.temoin_essai54('#27', avant)
+    else:
+        v = b.pending('Nom pris')
+        e.v('#13', v.get('state') == 'pending', "un des noms est pris : la demande attend l'administrateur", v)
     id2 = e.sql(b.h, "SELECT id FROM pairing_requests WHERE name = 'Auto'")
     r = b.operator('POST', f'/pairing/{id2}/cancel', {})
     e.v('#14', r.statut == 200, 'annulation de la validation automatique : 200', (r.statut, r.j))
     e.v('#15', b.scalar("SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO1','AUTO2') AND state = 'archived'") == 2, 'deux bases archivées')
-    e.v('#16', b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NULL') == 0, 'deux jetons révoqués')
+    if seul:
+        b.temoin_essai54('#22', avant)
+        e.v('#16', e.sql(b.h, """SELECT mountpoint, revoked_at IS NOT NULL FROM station_tokens
+            ORDER BY mountpoint""") == 'AUTO1|t\nAUTO2|t\nAUTO3|f\nAUTO4|f',
+            'seuls les deux jetons du premier lot sont révoqués')
+        e.v('#23', b.operator('POST', f'/pairing/{s3.id}/cancel', {}).statut == 200, 'annulation du second lot')
+        b.temoin_essai54('#24', avant)
+        e.v('#25', b.scalar("SELECT count(*) FROM bases WHERE mountpoint IN ('AUTO3','AUTO4') AND state = 'archived'") == 2,
+            'les deux bases du second lot sont archivées')
+        e.v('#26', b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NOT NULL') == 4
+            and b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NULL') == 0, 'les quatre jetons sont révoqués')
+    else:
+        e.v('#16', b.scalar('SELECT count(*) FROM station_tokens WHERE revoked_at IS NULL') == 0, 'deux jetons révoqués')
 
 
 # ----------------------------------------------------------------------------- complément
@@ -1331,15 +1468,25 @@ def pairs_projetes(e):
                nom=f'API des stations en HTTP depuis {pair} (écouteur [::])')
         e.http(h, 'GET', '/api/v1/station/update', pair=pair, jeton=jeton, tls=True,
                nom=f'mise à jour de la Station en HTTPS depuis {pair} (écouteur [::])')
-    for n, pair in enumerate(('10.88.0.9', '127.0.0.1', '::1')):
+    pairs = ('10.88.0.9', '127.0.0.1', '::1')
+    for n, pair in enumerate(pairs):
         st = Brute(e, h)
         st.h = h
         r = e.http(h, 'POST', '/api/v1/pairing', tls=True, pair=pair, json=st.corps_ouverture({'name': f'Projetée {n}'}),
                    masques=('station_pub', 'commit'), nom=f'demande d\'appairage depuis {pair} (écouteur [::])')
-    e.note('adresses gardées avec les demandes d\'appairage',
-           e.sql(h, "SELECT name || ' ' || peer_ip FROM pairing_requests ORDER BY name").split('\n'))
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v('#1', r.statut == 201, 'demande enregistrée sur l’écouteur double pile', r.statut)
+    gardees = e.sql(h, "SELECT name || ' ' || peer_ip FROM pairing_requests ORDER BY name").split('\n')
+    e.note('adresses gardées avec les demandes d\'appairage', gardees)
+    if getattr(e.pil.args, 'c_seul', False):
+        # Une connexion IPv4 arrivée sur [::] porte son adresse projetée en IPv6.
+        projetes = [ip if ':' in ip else '::ffff:' + ip for ip in pairs]
+        e.v('#2', gardees == [f'Projetée {i} {ip}' for i, ip in enumerate(projetes)],
+            'les adresses gardées correspondent aux pairs, dans le même ordre', gardees)
     r = e.http(h, 'POST', '/api/v1/auth/login', pair='192.168.1.50', json={'username': 'admin', 'password': e.st['admin_password']})
-    e.http(h, 'GET', '/api/v1/me/sessions', jeton=r.g('token'), pair='192.168.1.50', masques=('id',))
+    sessions = e.http(h, 'GET', '/api/v1/me/sessions', jeton=r.g('token'), pair='192.168.1.50', masques=('id',))
+    if getattr(e.pil.args, 'c_seul', False):
+        e.v('#3', sessions.statut == 200, 'la liste des sessions est disponible en double pile', sessions.statut)
     dev = hub_liaison(e, 'sans-connexion', bind='[::]', tls='[::]', auth_off=True, tls_admin='vpn', env=env, sans_base=True)
     for pair in ('127.0.0.1', '::1', '192.168.1.50', '10.88.0.7', '203.0.113.9', '2001:db8::7'):
         e.http(dev, 'GET', '/api/v1/me', pair=pair, nom=f'mode sans connexion, HTTP depuis {pair} (écouteur [::])')
@@ -1368,11 +1515,15 @@ def lectures_longues(e):
     r = e.http(h, 'POST', '/api/v1/rover/devices', jeton=r.g('token'), json={'name': 'engin'}, masques=('id', 'user', 'password'))
     rover = r.g('token')
 
+    controles = iter(('#1', '#2', '#3', '#4', '#5'))
+
     def controle(quoi, ok, detail):
         """Contrôle du pilote (aucun essai Rust ne porte là-dessus) : relevé et comparé entre les
         deux hubs comme une réponse, et compté comme un défaut du côté où il échoue."""
         e.note(quoi, bool(ok))
-        if not ok:
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v(next(controles), ok, quoi, detail)
+        elif not ok:
             e.defauts.append(f'{quoi} — {str(detail)[:600]}')
 
     def curseur(chemin, jeton):
@@ -1501,6 +1652,8 @@ def grosse_version(e):
                masques=('signature', 'signing_key', 'published_at_utc', 'hub_instance_id'))
     url = r.g('release', 'url') or '/api/v1/station/update/1/binary'
 
+    numeros = iter(('#1', '#2', '#3'))
+
     def telechargement(quoi, chemin, jeton, attendu, entetes=None):
         """Téléchargement relevé par son statut, ses en-têtes utiles, sa longueur et son empreinte
         (comparés entre les deux hubs) ; défaut du côté où le contenu n'est pas celui déposé."""
@@ -1509,7 +1662,10 @@ def grosse_version(e):
         e.note(quoi, {'statut': x.statut, 'longueur': len(corps), 'sha256': hashlib.sha256(corps).hexdigest(),
                       'en-têtes': {k: x.h(k) for k in ('content-type', 'content-length', 'accept-ranges', 'etag',
                                                        'content-range', 'content-disposition')}})
-        if corps != attendu:
+        if getattr(e.pil.args, 'c_seul', False):
+            e.v(next(numeros), corps == attendu and x.statut == (206 if entetes else 200),
+                quoi, (x.statut, len(corps)))
+        elif corps != attendu:
             e.defauts.append(f'{quoi} : {x.statut}, {len(corps)} octets reçus au lieu de {len(attendu)} — {corps[:200]!r}')
 
     telechargement('la Station télécharge sa nouvelle version (20 Mio)', url, station, binaire)
@@ -1517,6 +1673,8 @@ def grosse_version(e):
                    entetes={'Range': 'bytes=17000000-'})
     telechargement('l\'opérateur télécharge la version déposée', f'/api/v1/updates/releases/{version}/binary', admin, binaire)
     e.note('empreinte annoncée à la Station', r.g('release', 'sha256') == empreinte)
+    if getattr(e.pil.args, 'c_seul', False):
+        e.v('#4', r.g('release', 'sha256') == empreinte, 'empreinte annoncée à la Station')
     if e.hub_c() and r.g('release', 'manifest', 'project') != doc:
         e.defauts.append('la Station ne retrouve pas la preuve du dépôt dans son offre')
 

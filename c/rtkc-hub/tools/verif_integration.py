@@ -3,6 +3,8 @@
 (crates/hub/tests/{liaison_station,audit_exterieur,securite_comptes,flotte_empreinte}.rs) rejoués
 contre le hub Rust (référence) ET contre le hub C, en boîte noire.
 
+    python3 -I tools/verif_integration.py rejouer --c-seul --c BIN [essais…]
+        contrôle le hub C sur ses résultats attendus, sans référence externe
     python3 -I tools/verif_integration.py inventaire
         liste des vérifications des quatre essais Rust, une clé « fichier::fonction[~n]#k » chacune
         (k-ième assert!/assert_eq!/assert_ne!/.expect(/.expect_err( de la fonction ; ~n : n-ième
@@ -329,7 +331,7 @@ def tableau(resultats, essais, complet=True):
     return tete + '\n'.join(out) + '\n', manques
 
 
-def main():
+def main(argv=None, *, rapport_c=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest='cmd', required=True)
     sp.add_parser('inventaire')
@@ -337,6 +339,7 @@ def main():
     tb.add_argument('fichier')
     r = sp.add_parser('rejouer')
     g = r.add_mutually_exclusive_group(required=True)
+    g.add_argument('--c-seul', action='store_true', help='contrats du Hub C sans référence')
     g.add_argument('--rust')
     g.add_argument('--reference', help='jeu figé du côté Rust (tests/reference-rust/verif-integration)')
     r.add_argument('--figer', help='écrit le côté Rust des essais verts dans ce dossier')
@@ -348,7 +351,7 @@ def main():
     r.add_argument('--hubctl-c')
     r.add_argument('--tableau')
     r.add_argument('essais', nargs='*')
-    args = p.parse_args()
+    args = p.parse_args(argv)
     if args.cmd == 'inventaire':
         inv = inventaire_complet()
         for cle, ligne, texte in inv:
@@ -365,6 +368,19 @@ def main():
             print(f'CORRESPONDANCE : {m}')
         return 1 if manques else 0
     os.environ['BANC_DIR'] = os.environ.get('VERIF_DIR', '/var/tmp/hubc-verif')
+    if args.c_seul:
+        if args.figer or args.completer or args.sans_poller or args.hubctl_rust or args.tableau:
+            p.error('le mode C seul exige le suivi et ne compare ni ne produit de référence')
+        import tempfile
+        sys.path[:0] = [str(ICI.parent / 'banc'), str(ICI)]
+        import verif_cadre as cadre
+        cadre.entrer_espace(__file__)
+        import integration_c
+        os.environ['BANC_MODELE'] = 'c'
+        with tempfile.TemporaryDirectory(prefix='integration-c-', dir='/var/tmp') as d:
+            Path(d).chmod(0o711)  # traversée pour le PostgreSQL jetable sous son compte dédié
+            cadre.banc.BANC_DIR = Path(d) / 'banc'
+            return integration_c.rejouer(args, rapport_c)
     return rejouer(args)
 
 
