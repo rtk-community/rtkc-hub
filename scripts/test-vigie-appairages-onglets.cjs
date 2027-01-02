@@ -168,7 +168,9 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   await aller('appairages.html');
   await verifier('demandes');
   const nomBase = main.locator('.demande-station').nth(1).locator('[data-pa-mp]');
-  await nomBase.fill('SABLONS');
+  // Le point de montage vient de la Station : il ne se change pas ici.
+  const nomDonne = await nomBase.inputValue();
+  assert(nomDonne && !(await nomBase.isEditable()), 'nom de la base en lecture seule');
   await onglet('auto').click(); await verifier('auto');
   await main.locator('#pa-max').fill('7');
   await onglet('invitations').click(); await verifier('invitations');
@@ -229,7 +231,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   assert.equal(await main.locator('#pa-lots').evaluate(e => e.files.length), 1, 'fichiers gardés à la relecture');
   api['/api/v1/station-invitations'] = invitations;
   await onglet('demandes').click(); await verifier('demandes');
-  assert.equal(await nomBase.inputValue(), 'SABLONS');
+  assert.equal(await nomBase.inputValue(), nomDonne);
   ok('saisies gardées, onglet gardé pendant les relectures et les échecs');
 
   // Champ modifié puis quitté, sans enregistrer : la page suit toujours le hub. Une demande qui arrive se voit,
@@ -243,12 +245,17 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
     await page.waitForFunction(n => new RegExp(n).test(document.querySelector('[data-lang]:not([hidden]) .base-onglets a').textContent), String(total));
     assert.deepEqual([await champ.inputValue(), await marque(champ)], [texte, true], 'saisie quittée gardée et marquée');
   };
-  await arrive(nomBase, 'SABLON2', 4);
-  assert.equal(await main.locator('.demande-station').count(), 4, 'demande arrivée affichée malgré une saisie en cours');
+  suivi.requests.push({ ...modele, id: 'arrivee4', name: 'Arrivée 4' });
+  await relire();
+  await page.waitForFunction(() => /4/.test(document.querySelector('[data-lang]:not([hidden]) .base-onglets a').textContent));
+  assert.equal(await main.locator('.demande-station').count(), 4, 'demande arrivée affichée');
   await onglet('auto').click(); await verifier('auto');
   await arrive(main.locator('#pa-max'), '6', 5);
   await onglet('demandes').click(); await verifier('demandes');
-  assert.deepEqual([await nomBase.inputValue(), await marque(nomBase)], ['SABLON2', true], 'marque « modifié » gardée d’un onglet à l’autre');
+  await onglet('auto').click(); await verifier('auto');
+  const max = main.locator('#pa-max');
+  assert.deepEqual([await max.inputValue(), await marque(max)], ['6', true], 'marque « modifié » gardée d’un onglet à l’autre');
+  await onglet('demandes').click(); await verifier('demandes');
   suivi.requests = suivi.requests.filter(r => !/^arrivee/.test(r.id));
   await relire();
   await page.waitForFunction(() => /3/.test(document.querySelector('[data-lang]:not([hidden]) .base-onglets a').textContent));

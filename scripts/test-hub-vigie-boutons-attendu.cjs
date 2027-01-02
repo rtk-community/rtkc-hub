@@ -64,11 +64,10 @@ module.exports = {
     // ESSC1 est déjà une base : pas d'accord avant d'avoir coché le remplacement.
     'Accepter#3': { rien: true, inactif: true },
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
-    // Deux bases déjà prises : rien ne part avant le choix du remplacement.
-    'Accepter#4': { rien: true, inactif: true },
+    // Deux récepteurs, noms libres ici ; noms déjà pris : groupe « appairages ».
+    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#4': { dlg: /Refuser « Station essai E »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/refuse$/ },
-    // Une base prise et une nouvelle : la demande se refuse.
-    'Accepter#5': { rien: true, inactif: true },
+    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ }
   },
   'appairages.html#auto': {

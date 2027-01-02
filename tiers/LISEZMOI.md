@@ -48,7 +48,7 @@ Pour `vbsd` et Ginan, le `Dockerfile` récupère la source entière à un commit
 leur manifeste ne garde que la licence, plutôt que des milliers d'empreintes qui ne diraient rien de plus.
 `vbsd` n'a pas d'étiquette chez son auteur (`etiquette=aucune`) : il est pris au commit. Leurs chemins
 d'avant le rangement gardent un relais (`deploy/vbsd/installer.sh`, pour la mise à jour des hubs installés)
-et un renvoi (`deploy/ginan/README.md`, cité par Vigie).
+et un renvoi (`deploy/ginan/README.md`, pour les liens d'avant).
 
 À côté : `tiers.sh` (téléchargement vérifié, compilation, jeux d'essai, bac à sable), `comparer.py`
 (différences entre deux versions), `fiches/` (ce qui ne se range pas ici) et `rapports/` (bacs à sable qui
