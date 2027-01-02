@@ -253,6 +253,9 @@ function ok(cond, quoi) {
     await p.waitForFunction(() => document.querySelector('.base-entete h1').textContent.trim() === 'Base du <toit>');
     b1 = (await api('GET', '/api/v1/bases/VGB1')).j;
     eq([b1.mountpoint, b1.identifier, b1.antenna_real], ['VGB1', 'Base du <toit>', 'TRM59800.00 NONE'], 'nom : titre changé, point de montage et antenne gardés');
+    await p.fill('#rg-nom', 'Essai Vigie renommé'); // nom attendu par la suite de l'essai
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-nom').getByRole('button', { name: 'Enregistrer' }).click());
+    await p.waitForFunction(() => document.querySelector('.base-entete h1').textContent.trim() === 'Essai Vigie renommé');
     await p.fill('#rg-x', '1');
     await p.fill('#rg-y', '2');
     await p.fill('#rg-z', '3');
