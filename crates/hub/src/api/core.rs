@@ -904,7 +904,10 @@ pub async fn rover_manifest() -> axum::response::Response {
 }
 
 pub async fn rover_icon() -> axum::response::Response {
-    rover_static(include_str!("../../../../c/rtkc-hub/static/rover-icon.svg"), "image/svg+xml")
+    rover_static(
+        include_str!("../../../../c/rtkc-hub/static/rover-icon.svg"),
+        "image/svg+xml",
+    )
 }
 
 pub async fn rover_sw() -> axum::response::Response {
@@ -946,7 +949,9 @@ pub async fn vendor_leaflet(Path(name): Path<String>) -> axum::response::Respons
             "image/png",
         ),
         "images/marker-icon-2x.png" => (
-            include_bytes!("../../../../c/rtkc-hub/static/vendor/leaflet/images/marker-icon-2x.png"),
+            include_bytes!(
+                "../../../../c/rtkc-hub/static/vendor/leaflet/images/marker-icon-2x.png"
+            ),
             "image/png",
         ),
         "images/marker-shadow.png" => (

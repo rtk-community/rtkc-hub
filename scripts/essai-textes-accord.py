@@ -178,6 +178,11 @@ def pages_citees(racine, fichiers):
                                    for d in ("", ici, "docs", "c/rtkc-hub"))]
             absents += [c for c in nom.findall(ligne) if c not in noms and c not in HORS_DEPOT]
             for c in absents:
+                # La notice géographique décrit la fabrication historique du fond.
+                # Déplacée octet pour octet, elle cite encore le chemin de cette version.
+                if (f == "c/rtkc-hub/static/geo/SOURCES.md" and c == "crates/hub/static/index.html"
+                        and "c/rtkc-hub/static/index.html" in fichiers):
+                    continue
                 if (f, c) in ABSENTS_DITS:
                     servies.add((f, c))
                 else:
