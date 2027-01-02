@@ -5,6 +5,7 @@
 #include "horloge.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <sys/timex.h>
 
@@ -50,4 +51,20 @@ json_t *mh_horloge_lire(void)
 	int r = adjtimex(&tx);
 	int e = errno;
 	return mh_horloge_decoder(r, e, tx.status, tx.maxerror, tx.esterror, tx.offset);
+}
+
+void mh_horloge_suivre(json_t *releve, double maintenant, mh_suivi_horloge *suivi)
+{
+	if (!json_is_false(json_object_get(releve, "synchronized")) || !isfinite(maintenant) || maintenant < 0) {
+		*suivi = (mh_suivi_horloge){0};
+		json_object_del(releve, "unsynced_s");
+		return;
+	}
+	if (!suivi->en_cours || maintenant < suivi->precedent) {
+		suivi->debut = maintenant;
+		suivi->en_cours = true;
+	}
+	suivi->precedent = maintenant;
+	double duree = maintenant - suivi->debut;
+	json_object_set_new(releve, "unsynced_s", json_integer((int)fmin(duree, INT_MAX)));
 }

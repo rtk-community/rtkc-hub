@@ -165,7 +165,7 @@ courriel), Diagnostics de la Station.
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
 | `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
 | `PPP_SSR_SAT_PCV` | `1` : le PPP en direct des bases applique aussi la variation du centre de phase des antennes de satellite (à l'essai, défaut `0`) ; les levés l'appliquent toujours quand la table d'antennes la donne |
-| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
+| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM`, `ALERT_WATCH_EMAIL`, `HUB_PUBLIC_URL` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
 | `HUB_SOURCE_URL` | adresse du code source de la version servie, à changer si vous modifiez le hub (voir [§ 24](#remerciements)) ; `https` seulement, défaut : le dépôt public du projet |
@@ -247,8 +247,10 @@ Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché 
 cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
 affiche qu'aucun Hub ne répond.
 
-- Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
-  utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
+- Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. C’est le point de
+  montage donné par la Station : le Hub ne le change pas. Si ce nom est déjà pris, cochez le
+  remplacement quand c’est la même base. Sinon, changez le point de montage dans la Station,
+  puis refaites la demande. Pour une base de cette Station
   qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
   d’accepter. Si la Station demande un autre nom, l’accord crée une nouvelle base.
   Le remplacement d’une ancienne Station peut demander le code affiché par celle-ci.
@@ -261,8 +263,8 @@ affiche qu'aucun Hub ne répond.
 Dans **Stations reliées** ou dans la fiche de la base, les opérateurs et administrateurs
 peuvent choisir **Délier**. Vérifiez la liste des bases avant de confirmer. Le Hub retire
 les accès et coupe les sources. Les noms et l’historique restent disponibles. La même
-Station peut retrouver ses bases après votre accord. Vous pouvez aussi lui donner un autre
-nom : le Hub crée alors une nouvelle base. Si le récepteur a changé de nom,
+Station peut retrouver ses bases après votre accord. Avec un autre point
+de montage, réglé dans la Station, l’accord crée une nouvelle base. Si le récepteur a changé de nom,
 proposez le nom de base conservé. Le Hub reconnaît la Station par sa clé.
 
 Pour une ancienne liaison sans clé enregistrée, le retrait concerne la seule base
@@ -579,16 +581,16 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 
 ### Ginan : SSR régional
 
-**Éteint par défaut.** Pour l'allumer : l’installer d’abord sur le serveur, dans le dossier du
-hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
-présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
-(Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
-`tiers/ginan/LISEZMOI.md`. Sur un serveur loué,
-`sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
-fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
-Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Allumer l’interrupteur n’installe pas le programme : sans lui,
-la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
-(`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.
+**Installé avec le hub, éteint par défaut.** Le programme est téléchargé à l’installation et aux mises à jour
+sur un serveur x86-64 d’au moins 16 Go de mémoire, avec 30 Go libres sur le disque ; ailleurs, le hub marche
+sans lui. Tant qu’il est éteint, il reste au repos : ni calcul, ni base de données. Pour l’allumer :
+l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
+Dans `.env`, `HUB_GINAN=off` ne l’installe pas et `HUB_GINAN=on` l’installe aussi avec moins de mémoire, à la
+prochaine mise à jour. Sur Windows, l’installer à la main : `docker compose --profile ginan up -d`.
+Sur ARM64 (Raspberry Pi), il faut d’abord construire l’image et donner son nom dans
+`GINAN_IMAGE` ; le pas à pas est dans `tiers/ginan/LISEZMOI.md`.
+Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Limites d’origine : 8 Go de
+mémoire et 4 cœurs pour le calcul (`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données.
 Tant que rien n’est choisi pour les orbites de départ, le réglage vaut « sortie combinée » ; si la
 combinaison SSR est éteinte, Ginan part des éphémérides seules (la page dit la valeur utilisée). Ginan, en mode réseau sur le serveur du hub
 (profil compose `ginan`), estime horloges et biais de code et de phase à partir de nos bases et
@@ -625,7 +627,8 @@ aussi.
 ### Contrôle RTK par les voisines et réseau
 
 **Contrôle RTK** : lignes de base continues depuis les voisines (éphémérides radiodiffusées,
-ambiguïtés fixées), écarts millimétriques sans SSR. L'**ajustement réseau** désigne la station
+ambiguïtés fixées), écarts millimétriques sans SSR. Une base à moins de 50 m, sur la même antenne par
+exemple, ne sert pas de voisine, sauf si l'administrateur l'impose par l'API (`rtk_reference`). L'**ajustement réseau** désigne la station
 déplacée (la base ou sa référence). **Aligner les références sur le réseau** rend les positions
 cohérentes entre elles ; une base dont la référence est au repère au sol est laissée de côté et nommée.
 
@@ -689,7 +692,7 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
   `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
   `frontal:…`…). Quand la base de données ou le hub s'arrêtent, c'est la machine qui prévient, par le canal
-  réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram) ; la page Alertes dit si cette veille est active. Pour
+  réglé dans `.env` (`ALERT_WEBHOOK_URL`, Telegram ou `ALERT_WATCH_EMAIL` avec le courriel configuré) ; la page Alertes dit si cette veille est active. Pour
   la machine elle-même, et sous Windows, régler un veilleur extérieur (`docs/exploitation/veille.md`).
   Beaucoup de bases muettes en même temps (caster arrêté, réseau coupé) : un seul message
   les résume et un seul dit « résolu » ; le détail reste dans la page Alertes. Une base qui se tait ensuite,
@@ -720,13 +723,17 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
     Elle liste aussi ce qu'elle n'a pas pu voir. « J'ai vu » fait la même chose qu'« Acquitter », pour les
     alertes que le bouton annonce. Un dossier déjà vu reste affiché tant que la panne dure, et redevient « à
     voir » si une alerte s'aggrave ou s'ouvre.
-  - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
-    `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
-    (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
-    sa base, et vers les administrateurs, pour les alertes de sécurité et l'arrêt des tâches de fond
-    du hub (`hub:poller`, qu'il relance seul). La fin d'une alerte est envoyée aussi, sauf le
-    courriel aux administrateurs : elle se lit alors dans l'onglet. Sans aucun de ces réglages, rien
-    ne part : les alertes restent dans l'onglet.
+  - **Envois**. Pour les alertes du réseau au-dessus du niveau « information », le hub utilise
+    le webhook (`ALERT_WEBHOOK_URL`), Telegram (`TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`)
+    et le courriel (`SMTP_URL` et `SMTP_FROM`) selon les canaux configurés. Chaque administrateur
+    actif ayant une adresse reçoit le courriel, y compris au retour à la normale. Les propriétaires
+    gardent les notifications des bases qui leur appartiennent. Sans canal, consultez les alertes dans Vigie.
+    Un administrateur peut choisir **Envoyer un courriel d’essai** dans **Alertes**.
+    Vérifiez la réception, y compris dans les indésirables. Pour la panne du hub ou de sa base,
+    indiquez aussi une adresse dans `ALERT_WATCH_EMAIL` et faites l’essai de la veille du serveur.
+    Pour les liens « Mot de passe oublié », indiquez dans `HUB_PUBLIC_URL` l’adresse HTTPS qui
+    ouvre Vigie. Le nom de l’API publique peut conduire à une autre page. Sans ce réglage,
+    le hub tente de retrouver l’adresse depuis la demande reçue.
     Le webhook personnel d'un compte ne peut viser qu'une adresse publique ; pour un service
     du réseau local, poser `ALERT_WEBHOOK_PRIVE=1` dans `.env`.
     `SMTP_URL` s'écrit `smtp://compte:motdepasse@serveur:587?tls=required`, ou

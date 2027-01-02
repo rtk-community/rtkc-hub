@@ -140,6 +140,7 @@ function lotInvitations(id, nb, debut) {
     ok(!(await p.content()).includes('K7Q2') && !(await p.content()).includes('P0QZ'), 'code des demandes jamais dans la page (contrat 20, § 20.5)');
     eq(await A.locator('[data-pa-code]').count(), 0, 'pas de code pour une nouvelle base');
     eq(await A.locator('[data-pa-mp]').inputValue(), 'ESSA1', 'nom proposé directement dans la carte');
+    eq(await A.locator('[data-pa-mp][readonly]').count(), 1, 'le nom vient de la Station : non modifiable dans le hub');
     const det = main(p).locator('section', { has: p.locator('h2', { hasText: /^Demandes en attente : détails$/ }) });
     eq(await det.locator('tbody tr').count(), attente.length, 'détails : une ligne par demande en attente');
     ok((await det.locator('tbody tr', { hasText: 'Station essai A' }).textContent()).includes('non : validation automatique désactivée'), 'détails : raison de la validation automatique (auto_checks)');
@@ -148,6 +149,11 @@ function lotInvitations(id, nb, debut) {
     // 2. Une ancienne Station peut aussi remplacer une base déjà connue.
     const C = carte(p, 'Station essai C');
     eq(await C.locator('[data-pa-code]').count(), 0, 'pas de remplacement implicite');
+    const accC = C.getByRole('button', { name: 'Accepter' });
+    ok(await accC.isDisabled(), 'nom pris : accord impossible sans choix');
+    ok((await C.locator('[data-pa-pris]').textContent()).includes('Nom déjà pris dans le Hub : ESSC1.'), 'nom pris : dit dans la carte');
+    ok(!(await C.textContent()).includes('ESSC1-2'), 'nom pris : aucun nom inventé');
+    await capt(p, 'nom-pris');
     await C.locator('[data-pa-remplacer]').check();
     await C.getByRole('button', { name: 'Accepter' }).click();
     ok(await attendreTexte(p, 'Tapez le code affiché sur la Station.'), 'remplacement ancien : code vide signalé');
@@ -171,32 +177,32 @@ function lotInvitations(id, nb, debut) {
     eq((await api(p, 'GET', '/api/v1/bases/ESSA1')).s, 200, 'accepter : base ESSA1 créée dans le hub');
     eq(await carte(p, 'Station essai A').count(), 0, 'accepter : la carte disparaît');
 
-    // 3. Deux récepteurs : un nom de base par récepteur, le second changé.
+    // 3. Deux récepteurs : les deux noms de la Station repris tels quels.
     const noms = B.locator('[data-pa-mp]');
     eq([await noms.nth(0).inputValue(), await noms.nth(1).inputValue()], ['ESSB1', 'ESSB2'], 'deux noms pré-remplis');
     eq(await B.getByLabel('Récepteur r2 → nom de la base').count(), 1, 'récepteur identifiable');
-    await noms.nth(1).fill('ESSB9');
+    eq(await B.locator('[data-pa-mp][readonly]').count(), 2, 'deux noms non modifiables');
     await B.getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'ESSB1, ESSB9'), 'deux récepteurs acceptés en un clic');
-    eq((await api(p, 'GET', '/api/v1/bases/ESSB9')).s, 200, 'deux récepteurs : base ESSB9 créée');
+    ok(await attendreTexte(p, 'Nouvelle base reliée : ESSB1, ESSB2.'), 'deux récepteurs acceptés en un clic');
+    eq((await api(p, 'GET', '/api/v1/bases/ESSB2')).s, 200, 'deux récepteurs : base ESSB2 créée');
 
     // 3 bis. Mélange d'une base existante et d'un nouveau nom : message, aucun doublon créé.
     const F = carte(p, 'Station essai F');
     eq(await valeur(F, 'Bases proposées'), 'ESSE1 (base existante), ESSF2 · 2 récepteurs', 'mélange : base existante signalée');
     eq(await F.locator('[data-pa-remplacer]').count(), 0, 'mélange : pas de remplacement');
     ok(/Déjà dans le Hub : ESSE1\./.test(await F.locator('[data-pa-melange]').textContent()), 'mélange : expliqué avant l’accord');
-    await F.getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'Rien n’a été accepté : le nom ESSE1 est celui d’une base existante.'), 'mélange : accord arrêté');
+    ok(await F.getByRole('button', { name: 'Accepter' }).isDisabled(), 'mélange : accord impossible');
     eq([(await demande(p, 'pr1.essaiF')).state, (await api(p, 'GET', '/api/v1/bases/ESSE1-2')).s], ['pending', 404], 'mélange : aucun doublon');
-    await F.locator('[data-pa-mp]').first().fill('ESSF1');
-    await F.getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'Nouvelle base reliée : ESSF1, ESSF2.'), 'mélange : accepté avec des noms libres');
+    await F.getByRole('button', { name: 'Refuser' }).click();
+    await dlg(p).waitFor();
+    await dlg(p).getByRole('button', { name: 'Refuser' }).click();
+    ok(await attendreTexte(p, 'Demande refusée.'), 'mélange : demande refusée, la Station reprend la main');
 
     // 3 ter. Deux récepteurs dont toutes les bases existent : une seule case les remplace.
     const E = carte(p, 'Station essai E');
     eq(await valeur(E, 'Bases proposées'), 'ESSE1 (base existante), ESSE2 (base existante) · 2 récepteurs', 'carte E : état de chaque base');
     eq(await E.getByLabel('Remplacer les bases existantes').count(), 1, 'une seule case');
-    ok((await E.textContent()).includes('le Hub crée de nouvelles bases avec des noms libres'), 'effet de l’accord sans remplacement, dit');
+    ok((await E.locator('[data-pa-pris]').textContent()).includes('ESSE1, ESSE2') && await E.getByRole('button', { name: 'Accepter' }).isDisabled(), 'sans remplacement : expliqué, accord impossible');
     await capt(p, 'remplacer');
     await E.getByLabel('Remplacer les bases existantes').check();
     eq(await E.locator('[data-pa-mp][readonly]').evaluateAll((l) => l.map((x) => x.value)), ['ESSE1', 'ESSE2'], 'noms des bases existantes');

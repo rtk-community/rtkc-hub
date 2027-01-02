@@ -338,6 +338,27 @@ static void clock_state_is_decoded_without_inventing_precision(void)
 	CHECK(json_is(json_object_get(o, "synchronized"), "null"));
 	CHECK(json_is(json_object_get(o, "reason"), "\"adjtimex_denied\""));
 	json_decref(o);
+	/* Quinze minutes continues, sans utiliser l’heure civile que l’on surveille. */
+	mh_suivi_horloge suivi = {0};
+	o = mh_horloge_decoder(TIME_ERROR, 0, 0, 0, 0, 0);
+	mh_horloge_suivre(o, 0.0, &suivi);
+	CHECK(json_is(json_object_get(o, "unsynced_s"), "0"));
+	mh_horloge_suivre(o, 899.999, &suivi);
+	CHECK(json_is(json_object_get(o, "unsynced_s"), "899"));
+	mh_horloge_suivre(o, 900.0, &suivi);
+	CHECK(json_is(json_object_get(o, "unsynced_s"), "900"));
+	mh_horloge_suivre(o, 1.0, &suivi);
+	CHECK(json_is(json_object_get(o, "unsynced_s"), "0"));
+	json_decref(o);
+	o = mh_horloge_decoder(-1, EPERM, 0, 0, 0, 0);
+	mh_horloge_suivre(o, 2.0, &suivi);
+	CHECK(!suivi.en_cours && !json_object_get(o, "unsynced_s"));
+	json_decref(o);
+	suivi = (mh_suivi_horloge){.debut = 2.0, .precedent = 2.0, .en_cours = true};
+	o = mh_horloge_decoder(TIME_OK, 0, 0, 0, 0, 0);
+	mh_horloge_suivre(o, 910.0, &suivi);
+	CHECK(!suivi.en_cours && !json_object_get(o, "unsynced_s"));
+	json_decref(o);
 	o = mh_horloge_lire();
 	CHECK(o && json_object_get(o, "state"));
 	json_decref(o);

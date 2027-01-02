@@ -532,6 +532,7 @@ int main(void)
 	mh_ha_prev prev = {0};
 	/* Instant::now() - 3600 s : premier tour avec l'inventaire */
 	double last_inventory = mono() - 3600.0;
+	mh_suivi_horloge suivi_heure = {0};
 	char demande_ecrite[48] = ""; /* identifiant de la dernière demande écrite pour l'hôte */
 	size_t rn = 0;
 	char *rootn = mh_hf_norm(p.root, &rn);
@@ -591,7 +592,9 @@ int main(void)
 		}
 		json_object_set_new(data, "storage", storage);
 		/* propre au hub C : état NTP de l'horloge du serveur */
-		json_object_set_new(data, "clock", mh_horloge_lire());
+		json_t *ntp = mh_horloge_lire();
+		mh_horloge_suivre(ntp, mono(), &suivi_heure);
+		json_object_set_new(data, "clock", ntp);
 		json_object_set_new(report, "data", data);
 		/* propre au hub C : l'agent sait suivre l'état de la demande (annulation comprise) */
 		json_object_set_new(report, "demande_v", json_integer(1));

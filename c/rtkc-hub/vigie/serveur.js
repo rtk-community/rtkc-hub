@@ -134,6 +134,19 @@
     return { bouton:bouton, ad:ad, T: T, n: n, o: o, h: h, l: l, data: data, st: st, inv: inv, up: up, vieux: vieux, dep: dep, duree: duree, ilya: ilya, mes: mes, svc: svc, sauv: sauv, bride: bride, manque: manque, muetteMaj: muetteMaj, enMaj: enMaj, lg: lg };
   }
 
+  // Le relevé du pare-feu a sa propre date. L’agent peut continuer à répondre sans inventaire récent.
+  function pareFeu(x) {
+    var T = x.T, age = (Date.now() - Date.parse(x.up.at)) / 1000;
+    var etat = !x.vieux && age >= -300 && age <= 3600 && x.up.firewall;
+    switch (etat) {
+      case "enabled": return ["ok", T("chargé et confirmé", "loaded and confirmed"), etat];
+      case "absent": return ["warn", T("non chargé", "not loaded"), etat];
+      case "temporary": return ["warn", T("à confirmer", "awaiting confirmation"), etat];
+      case "unmanaged": return ["inc", T("géré hors du hub", "not managed by the hub"), etat];
+      default: return ["inc", T("inconnu", "unknown"), "unknown"];
+    }
+  }
+
   // ---- ce qu'il y a à faire : une carte par constat, la plus grave d'abord.
   function constats(x) {
     var T = x.T, l = [], cmd = function (t) { return '<code class="cmd">' + t + "</code>"; };
@@ -167,6 +180,20 @@
     if (x.bride) { l.push({ k: "bride", n: "err", ic: IC.temp, t: T("La machine se bride.", "The machine is slowing itself down."), d: T("Alimentation trop faible ou trop de chaleur. Utiliser l’alimentation officielle, un câble court, et dégager le boîtier.", "Weak power supply or too much heat. Use the official power supply, a short cable, and clear the case."), a: "" }); }
     if (!x.svc.length) { l.push({ k: "svc", n: "warn", ic: IC.host, t: T("L’état des services est inconnu.", "The state of the services is unknown."), d: T("L’agent de la machine n’a pas pu lire Docker.", "The machine agent could not read Docker."), a: "" }); }
     if (x.data.clock && x.data.clock.synchronized === false) { l.push({ k: "heure", n: "warn", ic: VR.I.horloge, t: T("La machine n’est pas à l’heure.", "The machine’s clock is not in sync."), d: T("Les dates des mesures et des alertes peuvent être fausses.", "Dates of measurements and alerts may be wrong."), a: "" }); }
+    var feu = pareFeu(x)[2];
+    if (feu === "absent" || feu === "temporary") {
+      var absent = feu === "absent";
+      l.push({ k: "pare-feu", n: "warn", ic: IC.host,
+        t: absent ? T("Le pare-feu du hub n’est pas chargé.", "The hub firewall is not loaded.") :
+          T("Vérifiez la confirmation du pare-feu.", "Check the firewall confirmation."),
+        d: T("Vérifiez les règles sur le serveur.", "Check the rules on the server.") +
+          cmd("sudo rtkc-pare-feu etat") +
+          (absent ? T("Si les règles manquent, appliquez-les.", "If the rules are missing, apply them.") +
+            cmd("sudo rtkc-pare-feu appliquer") : "") +
+          T("Gardez la première session SSH ouverte. Testez une nouvelle connexion. Si elle réussit, confirmez dans les deux minutes après l’application.",
+            "Keep the first SSH session open. Test a new connection. If it succeeds, confirm within two minutes of applying the rules.") +
+          cmd("sudo rtkc-pare-feu confirmer"), a: "" });
+    }
     // Conseils du hub non repris au-dessus : rien n'est perdu. « category » existe pour les disques ; ailleurs, seul le titre distingue.
 
     function seuil(m) { return m.n==="warn" || m.n==="err"; }
@@ -304,7 +331,8 @@
     // Tâches de fond : dites par le hub lui-même, pas par l'agent de la machine (à jour même si x.vieux).
     var f = x.h.background_tasks, signe = f && Date.parse(f.last_sign_at), vu = Number.isFinite(signe) ? T(", dernier signe de vie ", ", last sign of life ") + x.ilya(Math.max(0, (Date.now() - signe) / 1000)) : "";
     var fond = f && [f.ok ? "ok" : "err", (f.ok ? T("en marche", "running") : T("arrêtées", "stopped")) + vu + (f.stops ? T(" ; arrêts depuis le démarrage du hub : ", "; stops since the hub started: ") + x.n(f.stops) : "")];
-    return '<section class="p">' + VR.tete("reglages", T("Autour de la machine", "Around the machine")) + '<div class="aut">' + (fond ? L("s", IC.relancer, T("Tâches de fond", "Background tasks"), fond, "alertes.html") : "") + L("b", IC.backup, T("Sauvegarde", "Backup"), [x.sauv.n, x.sauv.t], x.ad ? "sauvegarde.html" : "") + L("m", IC.maj, T("Mises à jour", "Updates"), paq, "mises-a-jour.html") + L("s", IC.secours, T("Machine de secours", "Standby machine"), sec, "secours.html#etat") + L("h", VR.I.horloge, T("Heure", "Clock"), heu) + "</div></section>";
+    return '<section class="p">' + VR.tete("reglages", T("Autour de la machine", "Around the machine")) + '<div class="aut">' + (fond ? L("s", IC.relancer, T("Tâches de fond", "Background tasks"), fond, "alertes.html") : "") + L("b", IC.backup, T("Sauvegarde", "Backup"), [x.sauv.n, x.sauv.t], x.ad ? "sauvegarde.html" : "") + L("m", IC.maj, T("Mises à jour", "Updates"), paq, "mises-a-jour.html") + L("s", IC.secours, T("Machine de secours", "Standby machine"), sec, "secours.html#etat") + L("h", VR.I.horloge, T("Heure", "Clock"), heu) +
+      L("s", IC.host, T("Pare-feu", "Firewall"), pareFeu(x)) + "</div></section>";
   }
 
 

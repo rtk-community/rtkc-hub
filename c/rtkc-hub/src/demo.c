@@ -812,6 +812,9 @@ int mh_demo_overview(json_t *doc, int64_t t)
 	    compter(doc, "bases_by_state", "degraded", degradees) ||
 	    compter(doc, "sessions_open", "client", nb_r))
 		return -1;
+	json_t *bc = json_object_get(doc, "bases_comptees");
+	if (json_is_integer(bc) && poser(doc, "bases_comptees", json_integer(json_integer_value(bc) + nb_b)))
+		return -1;
 	json_t *qm = json_object_get(doc, "qc_monitored");
 	json_int_t q0 = json_is_integer(qm) ? json_integer_value(qm) : 0;
 	if (poser(doc, "qc_monitored", json_integer(q0 + nb_b)))

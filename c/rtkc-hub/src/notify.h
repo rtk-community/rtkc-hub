@@ -67,6 +67,9 @@ typedef enum {
 } mh_http_issue;
 NODISCARD mh_http_issue mh_http_demander(const mh_http_demande *d, int *status, mh_buf *resp);
 
+/* Adresses des administrateurs qui reçoivent les alertes générales du réseau. */
+#define MH_DEST_ADMIN "role='admin' AND NOT disabled AND kind='human' AND email LIKE '%@%'"
+
 /* Un message aux administrateurs sans passer par la base (alertes_directes.h) : webhook, Telegram et courriel ;
  * `note` finit le texte. Vrai si un canal au moins l'a pris. */
 bool mh_notifier_administrateurs(const mh_config *cfg, const char *level, const char *source, const char *mp, const char *message,

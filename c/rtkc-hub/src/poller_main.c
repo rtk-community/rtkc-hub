@@ -34,6 +34,7 @@
 #include "notify.h"
 #include "poller.h"
 #include "poller_vie.h"
+#include "position_calculee_db.h"
 #include "prive.h"
 #include "rapport_qualite_db.h"
 #include "rover_fond.h"
@@ -132,6 +133,20 @@ static void *loop_surveillance(void *arg)
 	return nullptr;
 }
 
+/* Positions calculées par les Stations : purge et contrôle par les voisines (propre au hub C). */
+static void positions_calculees(mh_poller *p)
+{
+	mh_db *db = mh_db_acquire(p->pool, 10000);
+	if (!db) {
+		mh_warn("positions calculées : base injoignable");
+		return;
+	}
+	char err[256];
+	if (mh_pc_tour(db, p->cfg, err, sizeof err) != 0)
+		mh_warn("%s", err);
+	mh_db_release(p->pool, db);
+}
+
 static void *loop_minute(void *arg)
 {
 	mh_poller *p = arg;
@@ -150,6 +165,7 @@ static void *loop_minute(void *arg)
 			pthread_cond_broadcast(&cv);
 			pthread_mutex_unlock(&mu);
 		}
+		positions_calculees(p);
 		next += 60000;
 	} while (tour_fini(B_MINUTE, next));
 	return nullptr;

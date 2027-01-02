@@ -48,7 +48,7 @@ services:
       - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases:ro
   ginan:
     user: ${RTKC_STORAGE_EXTERNAL_USER:?set the controller UID and GID}
-    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/bin/bash", "/opt/rtkc/lanceur.sh"]
+    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/bin/bash", "/opt/rtkc/lanceur.sh", "/bin/bash", "/opt/rtkc/moteur.sh"]
     environment:
       RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
       RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
@@ -57,7 +57,7 @@ services:
       - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases:ro
   ginan-mongo:
     user: ${RTKC_STORAGE_EXTERNAL_USER:?set the controller UID and GID}
-    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/usr/local/bin/docker-entrypoint.sh", "mongod"]
+    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/bin/bash", "/opt/rtkc/lanceur.sh", "/usr/local/bin/docker-entrypoint.sh", "mongod", "--quiet", "--wiredTigerCacheSizeGB", "0.5"]
     environment:
       RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
       RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}

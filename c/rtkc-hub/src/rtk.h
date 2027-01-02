@@ -23,6 +23,10 @@
 #define MH_RTK_PAIR_TOLERANCE_S 0.02
 #define MH_RTK_MOTION_TOL_MS 120000
 
+/* Plus près, une base suit le même mât ou le même bâtiment : elle ne contrôle rien. */
+#define MH_RTK_MIN_M 50.0
+#define MH_RTK_SAME_SITE "les autres bases proches sont sur la même antenne, ou à moins de 50 m"
+
 /* RtkTarget ; textes nullptr : None. Tous possédés (mh_rtk_targets_free). */
 typedef struct {
 	char *mountpoint, *origin;
@@ -42,6 +46,7 @@ typedef struct {
 	char *ref_point, *reference_ref_point;
 	bool has_arp_height, has_reference_arp_height;
 	double arp_height_m, reference_arp_height_m;
+	bool same_site; /* une base en direct est à moins de MH_RTK_MIN_M */
 } mh_rtk_target;
 
 void mh_rtk_targets_free(mh_rtk_target *t, size_t n);

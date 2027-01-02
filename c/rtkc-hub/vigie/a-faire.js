@@ -96,6 +96,8 @@
     "host:archive_days:*": ["L’enregistrement des bases va s’arrêter, faute de place", "Base recording is about to stop for lack of space", "donnees", "systeme-donnees.html", "disque-plein"],
     "host:mem": ["Mémoire du hub presque pleine", "Hub memory almost full", "exploitation", "serveur.html", "hub-lent"],
     "host:temp": ["Processeur du hub trop chaud", "Hub processor too hot", "alertes", "serveur.html", ""],
+    "host:clock": ["Horloge du serveur non synchronisée", "Server clock out of sync", "alertes", "serveur.html", ""],
+    "host:firewall": ["Pare-feu du hub non chargé", "Hub firewall not loaded", "alertes", "serveur.html", ""],
     "host:throttled": ["Processeur du hub bridé", "Hub processor throttled", "alertes", "serveur.html", ""],
     "host:container:*": ["Service du hub arrêté ou malade", "Hub service stopped or unhealthy", "exploitation", "serveur.html", ""],
     "host:container:caster": ["Service « caster » arrêté ou malade", "“caster” service stopped or unhealthy", "exploitation", "serveur.html", "rovers-sans-correction"],

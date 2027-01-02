@@ -17,7 +17,7 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
     items.push({mountpoint:'TARBES2',state:'moved',source:'rtk',de:0.142,dn:0.06,horizontal_m:0.154,up_m:-0.21},
       {mountpoint:'PLESTIN',state:'moved',source:'rtk',de:-0.007,dn:0.004,horizontal_m:0.008,up_m:-0.075});
     for (const [i,mountpoint] of ['AUCH3','BREST7','DOLE','GAP2','MORLAIX','EVRON','MAYENNE','RENNES','FOUGERES'].entries())
-      items.push({mountpoint,state:'stopped',reason:['silent','no_neighbour','no_reference','watch_off','watch_stale','no_corrections','no_stream','no_reference','silent'][i]});
+      items.push({mountpoint,state:'stopped',reason:['silent','no_neighbour','no_reference','watch_off','watch_stale','no_corrections','no_stream','same_site','silent'][i]});
     for (const mountpoint of ['LAVAL','CRAON','GORRON','ERNEE','FERME','VAIGES']) items.push({mountpoint,state:'pending'});
   }
   const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);

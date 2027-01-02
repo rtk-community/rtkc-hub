@@ -239,6 +239,23 @@ function ok(cond, quoi) {
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-nom').getByRole('button', { name: 'Enregistrer' }).click());
     let b1 = (await api('GET', '/api/v1/bases/VGB1')).j;
     eq([b1.identifier, b1.antenna_real], ['Essai Vigie renommé', 'TRM59800.00 NONE'], 'réglages : nom et antenne réelle relus par l\'API');
+    await bouton('Modifier le nom').click();
+    ok(/se connectent toujours avec « VGB1 »/.test(await voile().innerText()), 'nom : le nom de connexion ne change pas, et le dialogue le dit');
+    await p.fill('#nm-nom', 'x'.repeat(101));
+    await voile().getByRole('button', { name: 'Enregistrer' }).click();
+    ok(/100 caractères au plus/.test(await voile().innerText()), 'nom : 101 caractères refusés dans le dialogue');
+    await p.fill('#nm-nom', '');
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => voile().getByRole('button', { name: 'Enregistrer' }).click());
+    await p.waitForFunction(() => document.querySelector('.base-entete h1').textContent.trim() === 'VGB1');
+    await bouton('Modifier le nom').click();
+    await p.fill('#nm-nom', 'Base du <toit>');
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => voile().getByRole('button', { name: 'Enregistrer' }).click());
+    await p.waitForFunction(() => document.querySelector('.base-entete h1').textContent.trim() === 'Base du <toit>');
+    b1 = (await api('GET', '/api/v1/bases/VGB1')).j;
+    eq([b1.mountpoint, b1.identifier, b1.antenna_real], ['VGB1', 'Base du <toit>', 'TRM59800.00 NONE'], 'nom : titre changé, point de montage et antenne gardés');
+    await p.fill('#rg-nom', 'Essai Vigie renommé'); // nom attendu par la suite de l'essai
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-nom').getByRole('button', { name: 'Enregistrer' }).click());
+    await p.waitForFunction(() => document.querySelector('.base-entete h1').textContent.trim() === 'Essai Vigie renommé');
     await p.fill('#rg-x', '1');
     await p.fill('#rg-y', '2');
     await p.fill('#rg-z', '3');

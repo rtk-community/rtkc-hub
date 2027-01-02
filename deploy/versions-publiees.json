@@ -1,1 +1,7 @@
-{"format": 1, "versions": []}
+{"format": 1, "versions": [
+  {"version": "1.0.0-rc.1", "etiquette": "v1.0.0-rc.1", "publiee_le": "2027-01-02T04:46:21Z",
+   "gravite": "normale",
+   "resume": {"fr": "Première version candidate du hub, pour essais.", "en": "First release candidate of the hub, for testing."},
+   "etalement": [[0, 100]],
+   "suspendue": false}
+]}

@@ -4,6 +4,7 @@
 #include "positions.h"
 #include "query.h"
 #include "routes.h"
+#include "rtk.h"
 
 #define OBSERVATIONS \
 	"WITH clients AS (SELECT mountpoint,count(*) n FROM sessions WHERE kind='client' AND ended_at IS NULL GROUP BY mountpoint), " \
@@ -18,7 +19,7 @@
 	" CASE WHEN r.fixed AND r.at>now()-interval '10 minutes' AND r.at<=now() THEN sqrt(r.de*r.de+r.dn*r.dn) END rtk_horizontal_m, " \
 	" CASE WHEN p.sigma_e>=0 AND p.sigma_n>=0 THEN sqrt(p.sigma_e*p.sigma_e+p.sigma_n*p.sigma_n) END ppp_sigma_h, " \
 	" CASE WHEN r.sigma_u>=0 THEN r.sigma_u END rtk_sigma_u, " \
-	" p.status ppp,r.status rtk, " \
+	" p.status ppp,r.status rtk,r.status='no_reference' AND r.detail='" MH_RTK_SAME_SITE "' same_site, " \
 	" p.fixed AND p.at>now()-interval '10 minutes' AND p.at<=now() ppp_live, " \
 	" r.fixed AND r.at>now()-interval '10 minutes' AND r.at<=now() rtk_live, " \
 	" p.detail LIKE 'aucune correction SSR reçue sur %' OR NOT EXISTS " \

@@ -86,6 +86,8 @@ COPY docs/manuel /usr/share/rtkc-hub/manuel
 COPY docs/exploitation/incidents /usr/share/rtkc-hub/exploitation/incidents
 # Licence du hub et inventaire des composants extérieurs, avec leurs mentions de licence.
 COPY LICENSE THIRD_PARTY.md /usr/share/doc/rtkc-hub/
+# COPY garde les droits des sources : avec un umask strict, le compte rtkc ne pourrait pas les lire.
+RUN chmod -R a+rX /usr/share/rtkc-hub /usr/share/doc/rtkc-hub
 USER rtkc
 # Tâches de fond (collecte des sessions, sourcetables) : programme à part lancé par le back-office.
 ENV MH_POLLER=/usr/local/bin/mh-poller

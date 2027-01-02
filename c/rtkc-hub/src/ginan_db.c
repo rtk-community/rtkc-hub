@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "chrono.h"
 #include "comptes.h"
@@ -511,6 +512,26 @@ static int write_files(const char *dir, const char *stations, size_t ns, const c
 	return rc;
 }
 
+/* Dit au moteur (tiers/ginan/lanceur.sh) de s'arrêter ou de repartir. Les fichiers de configuration restent :
+ * sans eux, il est déjà au repos. 0, ou -1 et errno. */
+static int mark_off(const char *dir, bool off)
+{
+	char *mark = join(dir, MH_GINAN_OFF_FILE), *stations = join(dir, MH_GINAN_STATIONS_FILE);
+	int rc = -1, e = ENOMEM;
+	if (mark && stations) {
+		struct stat sb;
+		if (!off)
+			rc = unlink(mark) == 0 || errno == ENOENT ? 0 : -1;
+		else
+			rc = stat(stations, &sb) != 0 || mh_ginan_write_if_changed(mark, "", 0, 0644) >= 0 ? 0 : -1;
+		e = errno;
+	}
+	free(mark);
+	free(stations);
+	errno = e;
+	return rc;
+}
+
 /* ---- génération ---- */
 
 /* Notes jointes par « ; » ; `front` : insérée en tête. */
@@ -592,6 +613,8 @@ int mh_ginan_sync(mh_db *db, const char *dir, const char *caster, const ge_antex
 			mh_buf_puts(err, "mémoire");
 			goto out;
 		}
+		if (dir && mark_off(dir, true) != 0)
+			mh_warn("Ginan : arrêt non transmis au moteur, %s : %s", dir, strerror(errno));
 		store(db, r);
 		(void)mh_alert_resolve(db, MH_GINAN_SILENT_ALERT);
 		rc = 0;
@@ -699,6 +722,8 @@ int mh_ginan_sync(mh_db *db, const char *dir, const char *caster, const ge_antex
 		goto out;
 	}
 	int w = write_files(dir, files.data ? files.data : "", files.len, secret.data ? secret.data : "", secret.len);
+	if (w >= 0 && mark_off(dir, false) != 0)
+		w = -1;
 	if (w >= 0) {
 		r->written = w == 1;
 		r->status = strdup(w == 1 ? "written" : "unchanged");

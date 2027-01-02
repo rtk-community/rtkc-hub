@@ -35,6 +35,8 @@ static void texte(const char *t, const char *voulu)
 
 int main(void)
 {
+	texte("{\"v\":1,\"at\":1799999990,\"canaux\":[\"email\",\"email\"]}",
+	      "{\"etat\":\"active\",\"canaux\":[\"email\"],\"envoi_ok\":null,\"envoi_at\":null}");
 	texte("{\"v\":1,\"at\":1799999990,\"canaux\":[\"webhook\"],\"envoi_ok\":null,\"envoi_at\":null}",
 	      "{\"etat\":\"active\",\"canaux\":[\"webhook\"],\"envoi_ok\":null,\"envoi_at\":null}");
 	texte("{\"v\":1,\"at\":1799999990,\"canaux\":[\"telegram\",\"webhook\",\"telegram\",\"<b>\",3],\"envoi_ok\":false,\"envoi_at\":1799990000}",

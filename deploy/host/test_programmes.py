@@ -51,6 +51,38 @@ class Machine:
 
 
 class ProgrammesTest(unittest.TestCase):
+    def test_decision_pare_feu(self):
+        # Exécuter uniquement l'écriture du réglage, sur un fichier temporaire.
+        lignes = (DEPOT / "deploy/install.sh").read_text().splitlines()
+        extrait = "\n".join(l for l in lignes if l.startswith(("envset() ", "envset HUB_FIREWALL_EXPECTED ")))
+        env = self.hub / ".env"
+        shutil.copy(DEPOT / ".env.example", env)
+        for hors_hub in (0, 1, 0):
+            subprocess.run(["bash", "-eu", "-c", f"NO_FW={hors_hub}\n{extrait}"], cwd=self.hub, check=True)
+            regles = [l for l in env.read_text().splitlines() if l.startswith("HUB_FIREWALL_EXPECTED=")]
+            self.assertEqual(regles, [f"HUB_FIREWALL_EXPECTED={1 - hors_hub}"])
+
+    def test_pare_feu_a_la_mise_a_jour(self):
+        # Exécuter uniquement le passage de update.sh, racine remplacée par un dossier temporaire.
+        texte = (DEPOT / "deploy/update.sh").read_text()
+        debut, fin = texte.find("# --- Pare-feu attendu ? ---"), texte.find("# --- fin du pare-feu attendu ---")
+        self.assertTrue(0 <= debut < fin, "passage du pare-feu absent de update.sh")
+        machine = self.hub / "machine"
+        extrait = texte[debut:fin].replace("/usr/local/sbin", f"{machine}/sbin").replace("/etc/systemd/system", f"{machine}/unites")
+        shutil.copytree(DEPOT / "deploy/host", self.hub / "deploy/host", dirs_exist_ok=True)
+        env = self.hub / ".env"
+        for pose, avant, attendu in (("sbin/rtkc-pare-feu", "", ["1"]), ("unites/rtkc-pare-feu.service", "", ["1"]),
+                                     (None, "", []), ("sbin/rtkc-pare-feu", "HUB_FIREWALL_EXPECTED=0\n", ["0"])):
+            shutil.rmtree(machine, ignore_errors=True)
+            (machine / "sbin").mkdir(parents=True)
+            (machine / "unites").mkdir()
+            if pose:
+                (machine / pose).touch()
+            env.write_text("AUTRE=1\n" + avant)
+            subprocess.run(["bash", "-euo", "pipefail", "-c", extrait], cwd=self.hub, check=True)
+            lu = [l.split("=", 1)[1] for l in env.read_text().splitlines() if l.startswith("HUB_FIREWALL_EXPECTED=")]
+            self.assertEqual(lu, attendu, f"{pose} {avant!r}")
+
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.addCleanup(self.t.cleanup)
@@ -184,6 +216,7 @@ class ProgrammesTest(unittest.TestCase):
         bin_.mkdir()
         doublures = dict.fromkeys(("apt-get", "systemctl", "journalctl", "smartctl", "vcgencmd"), "exit 0")
         doublures["docker"] = "case \"$1\" in ps) exit 0;; esac; exit 1"
+        doublures["nft"] = "exit 1"
         doublures["apt-config"] = "cat <<'FIN'\n" + APT + "FIN"
         for nom, corps in doublures.items():
             (bin_ / nom).write_text("#!/bin/sh\n" + corps + "\n")
@@ -194,7 +227,24 @@ class ProgrammesTest(unittest.TestCase):
             r = subprocess.run(["bash", str(self.hub / "deploy/host/rtkc-hub-host.sh")], capture_output=True, text=True, env=env, timeout=120)
             return json.loads((self.hub / "data/host/updates.json").read_text()), r.stderr
 
+        (self.hub / ".env").write_text("HUB_FIREWALL_EXPECTED=1\n")
         maj, _ = passer()
+        self.assertEqual(maj["firewall"], "unknown")
+        (bin_ / "nft").write_text("#!/bin/sh\n[ \"$*\" = 'list tables' ] || exit 1\necho 'table inet autre'\n")
+        self.assertEqual(passer()[0]["firewall"], "absent")
+        (bin_ / "nft").write_text("#!/bin/sh\necho 'table inet rtkc'\n")
+        retour = '#!/bin/sh\nif [ "$1" = is-active ]; then echo inactive; exit 3; fi\n'
+        (bin_ / "systemctl").write_text(retour + "echo disabled\nexit 1\n")
+        self.assertEqual(passer()[0]["firewall"], "temporary")
+        (bin_ / "systemctl").write_text(retour + "echo enabled\n")
+        self.assertEqual(passer()[0]["firewall"], "enabled")
+        (bin_ / "systemctl").write_text('#!/bin/sh\nif [ "$1" = is-active ]; then echo active; else echo enabled; fi\n')
+        self.assertEqual(passer()[0]["firewall"], "temporary")
+        (self.hub / ".env").write_text("")
+        self.assertEqual(passer()[0]["firewall"], "unknown")
+        (self.hub / ".env").write_text("HUB_FIREWALL_EXPECTED=0\n")
+        (bin_ / "nft").write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(passer()[0]["firewall"], "unmanaged")
         ids = ["postgresql", "mongodb", "ginan", "open-meteo", "nginx", "certbot", "vbsd", "mrtklib"]
         self.assertEqual([(i["id"], i["state"], i["by"]) for i in maj["programs"]["items"]],
                          [(nom, "off", "image" if nom in ("postgresql", "mongodb") else "hub") for nom in ids])
