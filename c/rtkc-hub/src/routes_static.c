@@ -4,7 +4,7 @@
  *
  * Le Rust embarque ces fichiers dans le programme (include_str!, include_bytes!) ; le C les lit
  * une fois au démarrage (C23 sans #embed : docs/hub-c/regles-c.md), depuis MH_STATIC_DIR (copie
- * de crates/hub/static) et MH_CHARTE_CSS (crates/charte/charte.css). Un fichier absent ou
+ * de c/rtkc-hub/static) et MH_CHARTE_CSS (crates/charte/charte.css). Un fichier absent ou
  * illisible empêche le démarrage : le contenu servi est fixé pour toute la vie du programme,
  * comme dans le Rust.
  */
@@ -329,7 +329,7 @@ void mh_h_core_i18n(mh_ctx *c)
 /* GET /rover (core::rover_page) : DIFFÉRENCE VOULUE avec le hub Rust. Le hub C sert la page Vigie
  * des pages publiques (routes_publiques.c, publiques_rover.c) quand l'administrateur l'a allumée
  * (pages_publiques.rover), sinon 404 avec la page « fonction éteinte » ; l'ancien écran
- * (crates/hub/static/rover.html) n'est plus lu. Les fichiers de l'ancien écran (rover-app.js…)
+ * (c/rtkc-hub/static/rover.html) n'est plus lu. Les fichiers de l'ancien écran (rover-app.js…)
  * restent servis comme par le Rust. */
 void mh_h_core_rover_page(mh_ctx *c)
 {

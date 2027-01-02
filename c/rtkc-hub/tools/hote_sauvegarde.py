@@ -70,8 +70,6 @@ def docker(pg_port, pg_bin, args):
     if (args[:6] == ['compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl', 'migrate-restore']
             and len(args) == 8 and args[6] in ('prepare', 'finish') and args[7].isdigit()):
         migrations = ICI.parents[1] / 'migrations'
-        if not migrations.is_dir():
-            migrations = DEPOT / 'crates/hub/migrations'
         env = dict(os.environ, MH_MIGRATIONS_DIR=str(migrations), JWT_SECRET=secrets.token_hex(32),
                    MAPI_PASSWORD=secrets.token_hex(16),
                    DATABASE_URL=f'postgres://hub@127.0.0.1:{pg_port}/hub?gssencmode=disable')

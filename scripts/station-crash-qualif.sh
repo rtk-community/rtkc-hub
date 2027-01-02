@@ -24,8 +24,8 @@ HUBCTL="${HUB_HUBCTL:-$HC/build/mh-hubctl}"
 [ -x "$BACKOFFICE" ] && [ -x "$HUBCTL" ] || make -C "$HC" build/mh-backoffice build/mh-hubctl >/dev/null || exit 2
 # Données du hub lues au démarrage (migrations et fichiers servis : c/rtkc-hub, ou crates/hub
 # tant qu'elles y sont).
-MIG="$HC/migrations"; [ -d "$MIG" ] || MIG="$ROOT/crates/hub/migrations"
-STA="$HC/static"; [ -d "$STA" ] || STA="$ROOT/crates/hub/static"
+MIG="$HC/migrations"
+STA="$HC/static"
 export DATABASE_URL HUB_BIND=127.0.0.1:$PORT HUB_AUTH=off CASTER_HOST=127.0.0.1 CASTER_PORT=1 \
   MAPI_USER=x MAPI_PASSWORD=x CASTER_CONFIG_DIR="$W/gen" SOURCETABLE_HEADER="$ROOT/deploy/caster/sourcetable.header" \
   JWT_SECRET=qualif-0123456789abcdef0123456789abcdef MH_LOG=warn MH_MIGRATIONS_DIR="$MIG" MH_STATIC_DIR="$STA" \

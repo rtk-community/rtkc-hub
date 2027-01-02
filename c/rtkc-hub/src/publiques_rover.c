@@ -4,7 +4,7 @@
  * Page publique /rover (application web des rovers), style Vigie. Voir publiques_rover.h.
  *
  * Partie dessinée : balisage du gabarit des pages publiques (rover()), état de départ réel. Partie
- * ajoutée (après <!-- vigie:ajouts -->) : chaque fonction de l'ancien écran (crates/hub/static/
+ * ajoutée (après <!-- vigie:ajouts -->) : chaque fonction de l'ancien écran (c/rtkc-hub/static/
  * rover.html) qui n'a pas de place dans le dessin, avec les seules classes des pages publiques
  * et des couleurs en var(--…). Les identifiants « rv-… » servent au script
  * (vigie/rover.js) ; ils ne changent rien au dessin.

@@ -4,9 +4,8 @@
 # Le hub C sans le hub Rust (sortie du Rust, étape 1 : docs/hub-c/sortie-du-rust.md).
 #
 # Copie le dépôt (fichiers suivis et nouveaux, tels qu'ils sont sur le disque, sans les fichiers
-# ignorés) dans DOSSIER, SANS crates/hub : ses données (migrations SQL, fichiers servis) sont posées
-# là où l'étape 4 les mettra (c/rtkc-hub/migrations, c/rtkc-hub/static), crates/hub est
-# retiré du workspace Cargo, puis les CIBLES du hub C y sont lancées. Rien n'est lu dans le dépôt
+# ignorés) dans DOSSIER, SANS crates/hub. Les migrations et les pages font déjà partie
+# du Hub C. Le Hub Rust est retiré du workspace Cargo, puis les CIBLES du hub C y sont lancées. Rien n'est lu dans le dépôt
 # d'origine pendant les essais.
 #
 # Contrôles en plus des cibles :
@@ -33,14 +32,13 @@ DEST="$(cd "$DEST" && pwd)"
 
 echo "== Copie du dépôt sans crates/hub dans $DEST"
 # Les bibliothèques des pages (hors dépôt) partent avec les fichiers servis.
-TIERS_STATIC="$DEPOT/crates/hub/static" "$DEPOT/tiers/bibliotheques.sh" leaflet echarts maplibre
+TIERS_STATIC="$DEPOT/c/rtkc-hub/static" "$DEPOT/tiers/bibliotheques.sh" leaflet echarts maplibre
 # Fichiers suivis et nouveaux non ignorés (tout, sauf crates/hub).
 git -C "$DEPOT" ls-files -z --cached --others --exclude-standard \
   | grep -zv -e '^crates/hub/' \
   | tar -C "$DEPOT" --null --no-recursion -T - -cf - | tar -xf - -C "$DEST"
-mkdir -p "$DEST/c/rtkc-hub/migrations" "$DEST/c/rtkc-hub/static"
-(cd "$DEPOT/crates/hub/migrations" && tar -cf - .) | tar -xf - -C "$DEST/c/rtkc-hub/migrations"
-(cd "$DEPOT/crates/hub/static" && tar -cf - .) | tar -xf - -C "$DEST/c/rtkc-hub/static"
+# vendor/ est ignoré par Git. Ne reprendre que les bibliothèques vérifiées.
+cp -R "$DEPOT/c/rtkc-hub/static/vendor" "$DEST/c/rtkc-hub/static/"
 sed -i 's|"crates/horodate", "crates/hub", |"crates/horodate", |' "$DEST/Cargo.toml"
 
 # Contrôles : un échec est compté, il n'arrête pas l'essai.
@@ -51,7 +49,8 @@ controle() { # nom, condition (code de retour)
 }
 [ ! -e "$DEST/crates/hub" ]; controle "aucun crates/hub dans la copie" $?
 ! grep -q '"crates/hub"' "$DEST/Cargo.toml"; controle "crates/hub hors du workspace Cargo de la copie" $?
-diff -r -q "$DEPOT/crates/hub/migrations" "$DEST/c/rtkc-hub/migrations" >/dev/null; controle "migrations copiées octet pour octet" $?
+diff -r -q "$DEPOT/c/rtkc-hub/migrations" "$DEST/c/rtkc-hub/migrations" >/dev/null; controle "migrations copiées octet pour octet" $?
+diff -r -q "$DEPOT/c/rtkc-hub/static" "$DEST/c/rtkc-hub/static" >/dev/null; controle "pages copiées octet pour octet" $?
 
 H="$DEST/c/rtkc-hub"
 # Autant de jeux figés dans la copie que dans le dépôt (tests/reference-rust/<jeu>/) ; ceux que la

@@ -2,7 +2,7 @@
 // gabarits html`…` (hors balises), attributs title/placeholder/aria-label/alt, et chaînes
 // littérales contenant du français (valeurs interpolées : libellés, états, messages fixes).
 // Usage : (npm i acorn acorn-walk dans un dossier d'outils) node i18n-extract.mjs page.html > cles.json
-// Les clés nouvelles sont à traduire puis à ajouter à crates/hub/static/i18n/en.json
+// Les clés nouvelles sont à traduire puis à ajouter à c/rtkc-hub/static/i18n/en.json
 // (ou crates/station-core/src/ui/i18n-en.js pour la station).
 import fs from 'node:fs';
 import * as acorn from 'acorn';

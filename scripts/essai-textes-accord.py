@@ -107,17 +107,15 @@ ABSENTS_DITS = {
     ("crates/charte/polices/README.md", "c_port/station-reseau/gen_ui.py"): STATION,
     ("THIRD_PARTY.md", "deploy/rtkbase-54/antenne/AS-ANT3BCAL01_NONE.atx"): "la page dit qu'il est retiré",
     ("THIRD_PARTY.md", "tiers/sources"): PRODUIT,
-    ("THIRD_PARTY.md", "crates/hub/static/vendor/echarts/echarts.min.js"): PRODUIT,
-    ("THIRD_PARTY.md", "crates/hub/static/vendor/maplibre"): PRODUIT,
-    ("THIRD_PARTY.md", "crates/hub/static/vendor/leaflet"): PRODUIT,
+    ("THIRD_PARTY.md", "c/rtkc-hub/static/vendor/echarts/echarts.min.js"): PRODUIT,
+    ("THIRD_PARTY.md", "c/rtkc-hub/static/vendor/maplibre"): PRODUIT,
+    ("THIRD_PARTY.md", "c/rtkc-hub/static/vendor/leaflet"): PRODUIT,
     ("THIRD_PARTY.md", "LICENSE.md"): "fichier du dépôt Natural Earth",
     ("android/README.md", "android/app/src/main/jniLibs"): PRODUIT,
     ("deploy/failover/README.md", "caster/serveur"): "deux mots, pas un chemin",
     ("docs/exploitation.md", "deploy/caster/tls"): PRODUIT,
     ("docs/manuel/fr/manuel.md", "deploy/caster/tls"): PRODUIT,
     ("docs/manuel/en/manual.md", "deploy/caster/tls"): PRODUIT,
-    ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/migrations"): "la page dit qu'il n'existe pas encore",
-    ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/static"): "la page dit qu'il n'existe pas encore",
     ("docs/images-epinglees.md", "notes.md"): "nom d'exemple dans une commande",
     ("docs/rover/flotte-simulee.md", "rapport-flotte.md"): PRODUIT,
 }
@@ -180,6 +178,11 @@ def pages_citees(racine, fichiers):
                                    for d in ("", ici, "docs", "c/rtkc-hub"))]
             absents += [c for c in nom.findall(ligne) if c not in noms and c not in HORS_DEPOT]
             for c in absents:
+                # La notice géographique décrit la fabrication historique du fond.
+                # Déplacée octet pour octet, elle cite encore le chemin de cette version.
+                if (f == "c/rtkc-hub/static/geo/SOURCES.md" and c == "crates/hub/static/index.html"
+                        and "c/rtkc-hub/static/index.html" in fichiers):
+                    continue
                 if (f, c) in ABSENTS_DITS:
                     servies.add((f, c))
                 else:

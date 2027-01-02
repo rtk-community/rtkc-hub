@@ -1,7 +1,7 @@
 /*
  * Migrations SQL compatibles sqlx 0.9 (sqlx-core/src/migrate, sqlx-postgres/src/migrate.rs).
  *
- * Les fichiers de crates/hub/migrations sont lus TELS QUELS (jamais réécrits) et suivis dans la
+ * Les fichiers de c/rtkc-hub/migrations sont lus TELS QUELS (jamais réécrits) et suivis dans la
  * même table que sqlx (_sqlx_migrations : version, description, installed_on, success, checksum
  * SHA-384 du fichier, execution_time en nanosecondes). Hub Rust et hub C peuvent donc alterner
  * sur la même base : chacun reconnaît ce que l'autre a appliqué, et refuse de démarrer devant une

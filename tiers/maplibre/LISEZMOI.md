@@ -12,7 +12,7 @@ l'archive officielle épinglée, vérifie l'empreinte de l'archive puis de chaqu
 tiers/bibliotheques.sh maplibre
 ```
 
-Posée dans `crates/hub/static/vendor/maplibre/` (ignoré par git) et servie par le hub C à
+Posée dans `c/rtkc-hub/static/vendor/maplibre/` (ignoré par git) et servie par le hub C à
 `/vendor/maplibre/` (liste fermée de `c/rtkc-hub/src/statics_carte.c`). Les deux fichiers `.mjs` gardent
 leur commentaire final `sourceMappingURL` : les cartes de sources ne sont pas livrées.
 

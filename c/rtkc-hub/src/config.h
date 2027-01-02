@@ -119,7 +119,7 @@ typedef struct {
 			    * docker-compose.yml, contrôlé par « make budget-base-check » */
 	char *migrations_dir; /* MH_MIGRATIONS_DIR, défaut /usr/share/rtkc-hub/migrations */
 	/* Fichiers que le Rust embarque (include_str!, include_bytes!), lus au démarrage :
-	 * MH_STATIC_DIR (crates/hub/static), défaut /usr/share/rtkc-hub/static ;
+	 * MH_STATIC_DIR (c/rtkc-hub/static), défaut /usr/share/rtkc-hub/static ;
 	 * MH_CHARTE_CSS (crates/charte/charte.css), défaut /usr/share/rtkc-hub/charte.css. */
 	char *static_dir;
 	char *charte_css;

@@ -556,7 +556,7 @@ else
 fi
 
 # C8 : sauvegarde d'une version plus ancienne (schéma arrêté 10 migrations avant la dernière).
-mapfile -t MIG < <(find "$B/crates/hub/migrations" -name '[0-9]*.sql' | sort)
+mapfile -t MIG < <(find "$B/c/rtkc-hub/migrations" -name '[0-9]*.sql' | sort)
 DERNIERE=$((10#$(basename "${MIG[-1]}" | cut -d_ -f1)))
 ANCIENNE=$((10#$(basename "${MIG[$(( ${#MIG[@]} - 11 ))]}" | cut -d_ -f1)))
 sql -d postgres -c "CREATE DATABASE exo_ancien OWNER hub"

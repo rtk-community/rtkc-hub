@@ -451,10 +451,9 @@ static bool cumul_vaut(mh_db *db, const char *mois, int64_t debut, int64_t fin, 
 static void base(const char *url)
 {
 	char err[256] = "";
-	/* HUB_MIGRATIONS : posé par publiques.mk (crates/hub/migrations, puis ./migrations après la
-	 * sortie du Rust) ; à la main, l'ancien emplacement. */
+	/* HUB_MIGRATIONS est fixé par publiques.mk. */
 	const char *mig = getenv("HUB_MIGRATIONS");
-	int m = mh_migrate(url, mig && *mig ? mig : "../../crates/hub/migrations", true, err, sizeof err);
+	int m = mh_migrate(url, mig && *mig ? mig : "migrations", true, err, sizeof err);
 	if (m != 0)
 		fprintf(stderr, "  migrations : %s\n", err);
 	CHECK(m == 0);

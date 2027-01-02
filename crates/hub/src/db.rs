@@ -4,7 +4,7 @@ use crate::config::Config;
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
 
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../c/rtkc-hub/migrations");
 
 /// Connexion avec reprise (la base peut démarrer après le service).
 pub async fn connect(url: &str, max_conn: u32) -> anyhow::Result<PgPool> {

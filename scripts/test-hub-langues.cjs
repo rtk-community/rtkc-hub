@@ -5,7 +5,7 @@
 // - es, de, it : choisis sur l'écran de connexion ; l'anglais sert de base, /i18n/<langue>.json
 //   remplace les textes de l'écran de connexion ; sans ce fichier (hub Rust : 404) l'anglais reste.
 // - Chaque dictionnaire es, de, it couvre tout l'écran de connexion, et rien d'autre.
-// Le code de crates/hub/static/index.html est exécuté dans un faux navigateur (vm).
+// Le code de c/rtkc-hub/static/index.html est exécuté dans un faux navigateur (vm).
 const fs = require('fs'), assert = require('assert'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(require('./hub-statique.cjs')('index.html'), 'utf8');

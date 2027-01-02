@@ -11,4 +11,4 @@ memoire=aucune à la construction qui compte
 machines=toutes (fichiers, rien à compiler ici)
 archive=leaflet 84c65a256e50657896f54c33bd857b6849ebe94c817803be818bf32a3dde0b77 https://registry.npmjs.org/leaflet/-/leaflet-{etiquette}.tgz
 pose=static/vendor/leaflet
-aussi=crates/hub/static/index.html
+aussi=c/rtkc-hub/static/index.html

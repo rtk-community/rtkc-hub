@@ -802,8 +802,8 @@ class CorpsDepot(unittest.TestCase):
 
     def test_requetes_nommees(self):
         self.assertEqual([(e['scenarios'], e['requetes'], e['corps_depot']) for e in self.entrees],
-                         [(['pages_statiques'], ['script des rovers'], 'crates/hub/static/rover-app.js'),
-                          (['pages_statiques'], ['liaisons des rovers'], 'crates/hub/static/rover-links.js'),
+                         [(['pages_statiques'], ['script des rovers'], 'c/rtkc-hub/static/rover-app.js'),
+                          (['pages_statiques'], ['liaisons des rovers'], 'c/rtkc-hub/static/rover-links.js'),
                           (['pages_statiques'], ['charte', 'Origin étrangère (page publique)'],
                            'crates/charte/charte.css')])
 
@@ -1832,7 +1832,7 @@ class MigrationsDeclarees(unittest.TestCase):
     def test_chaque_migration_apres_le_gel_est_declaree(self):
         racine = Path(__file__).resolve().parents[3]
         fichiers = {}
-        for f in sorted((racine / 'crates' / 'hub' / 'migrations').glob('*.sql')):
+        for f in sorted((racine / 'c' / 'rtkc-hub' / 'migrations').glob('*.sql')):
             numero, nom = f.stem.split('_', 1)
             fichiers[int(numero)] = (nom.replace('_', ' '), f)
         with gzip.open(Path(__file__).resolve().parents[1] / 'tests' / 'reference-rust' / 'banc'

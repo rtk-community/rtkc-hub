@@ -454,7 +454,7 @@ void mh_publiques_vie_privee(mh_ctx *c)
 }
 
 /* GET /rover : application web des rovers (page Vigie) si elle est allumée, sinon 404 avec la page
- * « fonction éteinte » propre à /rover. L'ancien écran (crates/hub/static/rover.html)
+ * « fonction éteinte » propre à /rover. L'ancien écran (c/rtkc-hub/static/rover.html)
  * n'est plus servi. */
 void mh_publiques_rover(mh_ctx *c)
 {

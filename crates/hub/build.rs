@@ -4,10 +4,10 @@
 use std::process::Command;
 
 fn main() {
-    println!("cargo:rerun-if-changed=static/vendor/leaflet");
+    println!("cargo:rerun-if-changed=../../c/rtkc-hub/static/vendor/leaflet");
     println!("cargo:rerun-if-changed=../../tiers/leaflet/MANIFESTE.sha256");
     println!("cargo:rerun-if-changed=../../tiers/bibliotheques.sh");
-    let statique = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
+    let statique = concat!(env!("CARGO_MANIFEST_DIR"), "/../../c/rtkc-hub/static");
     let outil = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tiers/bibliotheques.sh");
     let fait = Command::new("bash")
         .arg(outil)

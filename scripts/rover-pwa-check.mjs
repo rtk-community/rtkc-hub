@@ -3,13 +3,13 @@
 // (USB : CDC-ACM, CP210x, CH34x, FTDI ; Bluetooth LE ; Web Serial).
 // Usage : node scripts/rover-pwa-check.mjs [--vigie]
 //   --vigie : les copies de la page /rover du hub C (c/rtkc-hub/vigie/rover-liaisons.js et
-//   rover.js), au lieu de crates/hub/static/rover-links.js et rover-app.js. Mêmes essais.
+//   rover.js), au lieu de c/rtkc-hub/static/rover-links.js et rover-app.js. Mêmes essais.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 
-// Fichiers servis par le hub : crates/hub/static, puis c/rtkc-hub/static (scripts/hub-statique.cjs).
+// Fichiers servis par le hub : c/rtkc-hub/static (scripts/hub-statique.cjs).
 const statique = createRequire(import.meta.url)("./hub-statique.cjs");
 const VIGIE = process.argv.includes("--vigie");
 const load = (f) => readFileSync(VIGIE ? new URL("../c/rtkc-hub/vigie/" + f, import.meta.url) : statique(f), "utf8");

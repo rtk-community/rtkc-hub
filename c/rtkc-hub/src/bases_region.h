@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Pays, région et département d'une base, PROPRES AU HUB C, déduits de sa position (lat, lon) et des fonds de carte déjà livrés avec le hub
- * (crates/hub/static/geo/, chargés et contrôlés par statics_carte.c ; Natural Earth, domaine
+ * (c/rtkc-hub/static/geo/, chargés et contrôlés par statics_carte.c ; Natural Earth, domaine
  * public, et IGN ADMIN EXPRESS, Licence Ouverte 2.0 : voir THIRD_PARTY.md et geo/SOURCES.md).
  * Les contours sont simplifiés (12 km pour les pays, 3 km pour les régions) : près d'une frontière
  * ou du trait de côte, le résultat peut manquer (null) ou désigner le voisin.

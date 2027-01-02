@@ -32,7 +32,6 @@ DEPOT = ICI.parent.parent.parent
 sys.path.insert(0, str(ICI.parent / 'banc'))
 sys.path.insert(1, str(ICI))
 import banc  # noqa: E402
-import donnees_hub  # noqa: E402
 
 PREFIXE = '/usr/share/rtkc-hub/'
 DEFAUTS = {'MH_MIGRATIONS_DIR': 'migrations', 'MH_STATIC_DIR': 'static', 'MH_CHARTE_CSS': 'charte.css',
@@ -67,11 +66,7 @@ def arborescence(racine, sans=()):
         if cible in sans:
             continue
         s, d = DEPOT / src, racine / cible
-        # Migrations et interface : dans crates/hub tant que le hub Rust existe, puis dans
-        # c/rtkc-hub (docs/hub-c/sortie-du-rust.md) ; même contenu aux deux endroits.
-        nom = src.rstrip('/').split('/')[-1]
-        if not s.exists() and nom in ('migrations', 'static'):
-            s = donnees_hub.dossier(nom)
+        # Chaque source COPY doit exister au chemin exact du Dockerfile.
         d.parent.mkdir(parents=True, exist_ok=True)
         if s.is_dir():
             shutil.copytree(s, d)

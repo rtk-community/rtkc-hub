@@ -11,10 +11,10 @@ l'archive officielle épinglée, vérifie l'empreinte de l'archive puis de chaqu
 tiers/bibliotheques.sh leaflet
 ```
 
-Posée dans `crates/hub/static/vendor/leaflet/` (ignoré par git).
+Posée dans `c/rtkc-hub/static/vendor/leaflet/` (ignoré par git).
 
 **Changer de version** : écrire la version et l'empreinte de la nouvelle archive dans `ORIGINE`, refaire
 `MANIFESTE.sha256`, puis reporter la version et les empreintes SRI dans `const LEAFLET = …` de
-`crates/hub/static/index.html` (l'essai `scripts/test-hub-no-cdn.cjs` vérifie l'accord).
+`c/rtkc-hub/static/index.html` (l'essai `scripts/test-hub-no-cdn.cjs` vérifie l'accord).
 
 **L'enlever.** Retirer la carte des pages, puis ce dossier.

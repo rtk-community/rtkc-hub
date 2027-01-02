@@ -12,7 +12,7 @@
 //   GET /api/v1/bases?limit=2000 (opérateur ou administrateur) : points de montage proposés ;
 //   PATCH /api/v1/bases/{mp} : retirer du banc une base que le hub ne lit plus ;
 //   POST /api/v1/benches : créer un banc ou mettre à jour sa description, rattacher des bases.
-// Fonctions ajoutées (crates/hub/static/index.html, viewBenches, benchCard,
+// Fonctions ajoutées (c/rtkc-hub/static/index.html, viewBenches, benchCard,
 // benchCompare, bench-new) : après <!-- vigie:ajouts -->, avec les
 // éléments de base (panneau, tableau, champ, message, bouton).
 // Honnêteté de la mesure (AGENTS.md § 4 ter) : la comparaison du banc est une observation en direct

@@ -21,7 +21,7 @@ on:
       - "tiers/**"
       - "c/rtkc-hub/src/moteurs.c"
       - "docker-compose.yml"
-      - "crates/hub/static/index.html"
+      - "c/rtkc-hub/static/index.html"
       - "c/rtkc-hub/vigie/fond-carte.js"
   push:
     branches: [main]
@@ -37,7 +37,7 @@ on:
       - "tiers/**"
       - "c/rtkc-hub/src/moteurs.c"
       - "docker-compose.yml"
-      - "crates/hub/static/index.html"
+      - "c/rtkc-hub/static/index.html"
       - "c/rtkc-hub/vigie/fond-carte.js"
   workflow_dispatch:
 

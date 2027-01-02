@@ -42,7 +42,7 @@ depuis une minute affichait « horloge 1 s » : les satellites périmés étaien
 ### Fichiers
 
 `c/rtkc-hub/src/ssr_ages.c` (calcul pur, sans base), `src/ssr_service.c` (écriture par mh-ssr),
-`src/routes_ssr_obs.c` (routes), `vigie/ssr.js`, `crates/hub/migrations/0183_ssr_ages.sql`.
+`src/routes_ssr_obs.c` (routes), `vigie/ssr.js`, `c/rtkc-hub/migrations/0183_ssr_ages.sql`.
 Écart voulu déclaré au banc : `c/rtkc-hub/banc/ecarts_c.json` (table `ssr_source_ages`, ligne 183
 de `_sqlx_migrations`).
 
@@ -102,7 +102,7 @@ corrections périmées, ou un flux vide, passait pour « en marche ».
 
 `c/rtkc-hub/src/ginan_observe.c` (lecture et écriture, mh-poller), `src/ginan_observe_pur.c`
 (état, divergence, causes ; sans base ni réseau), `src/poller_main.c` (fil), `src/routes_ssr_obs.c`
-(routes), `vigie/ginan.js`, `crates/hub/migrations/0184_ginan_observation.sql`. Écart voulu
+(routes), `vigie/ginan.js`, `c/rtkc-hub/migrations/0184_ginan_observation.sql`. Écart voulu
 déclaré au banc : `c/rtkc-hub/banc/ecarts_c.json` (table `ginan_observation`, ligne 184 de
 `_sqlx_migrations`).
 
