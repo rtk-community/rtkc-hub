@@ -1,0 +1,14 @@
+# Pile d'un fil détaché déjà fini, gardée par la glibc pour le fil suivant (src/fond.c attend la fin de
+# tous ces travaux à l'arrêt). Ce seul chemin est écarté ; toute autre fuite possible reste un échec.
+{
+   pile_fil_detache_gardee_par_la_glibc
+   Memcheck:Leak
+   match-leak-kinds: possible
+   fun:calloc
+   ...
+   fun:_dl_allocate_tls
+   ...
+   fun:pthread_create@@GLIBC_2.34
+   fun:mh_fond_lancer
+   ...
+}

@@ -75,6 +75,7 @@ def lanceur(binaire, racine, valgrind):
         return binaire
     s = racine / 'hub-valgrind.sh'
     s.write_text('#!/bin/sh\nexec valgrind --leak-check=full --errors-for-leak-kinds=definite '
+                 f'--suppressions={Path(__file__).resolve().parent}/fil_detache.supp '
                  f'--error-exitcode=99 -q --log-file={racine}/valgrind.log {binaire}\n')
     s.chmod(0o755)
     return s
