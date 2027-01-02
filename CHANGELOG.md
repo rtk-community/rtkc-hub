@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Ginan est installé avec le hub, éteint. Il est téléchargé sur un serveur x86-64 d'au moins 16 Go de mémoire et 30 Go
+  libres, et reste au repos, base de données comprise, tant qu'un administrateur ne l'allume pas. `HUB_GINAN=off` le refuse.
 - Positions. Une base à moins de 50 m ne sert plus de voisine pour le contrôle, sauf si l’administrateur l’impose ; sans autre voisine, la page le dit.
 - Appairage. Le nom d’une base est toujours le point de montage donné par la Station : le Hub n’ajoute plus « -2 ». Si le nom est déjà pris, l’administrateur remplace la Station de la base existante, ou le point de montage se change dans la Station.
 - Vigie, fiche d’une base. « Modifier le nom » change le nom affiché ; le point de montage reste le même. Le champ « Nom du lieu » des réglages s’appelle maintenant « Nom affiché ».

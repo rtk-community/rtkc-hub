@@ -179,6 +179,7 @@ if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'r
       echo "Rien n'a été changé. Pour le dernier code, pas encore publié : sudo ./deploy/update.sh main"
       . deploy/serveur-meteo.sh; meteo_installer timeout
       . tiers/vbsd/installer.sh; vbs_installer timeout
+      . deploy/serveur-ginan.sh; ginan_installer timeout
       systeme_en_attente
       exit 0
     fi
@@ -242,6 +243,7 @@ if [ -n "$VERSION" ]; then
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
     . tiers/vbsd/installer.sh; vbs_installer borne
+    . deploy/serveur-ginan.sh; ginan_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -259,6 +261,7 @@ else
     rm -f "$AVANT" # copie faite pour rien
     . deploy/serveur-meteo.sh; meteo_installer borne
     . tiers/vbsd/installer.sh; vbs_installer borne
+    . deploy/serveur-ginan.sh; ginan_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -430,6 +433,7 @@ attendre_hub
 maj_finie
 . deploy/serveur-meteo.sh; meteo_installer borne || true # un arrêt demandé ici ne défait pas la mise à jour
 . tiers/vbsd/installer.sh; vbs_installer borne || true
+. deploy/serveur-ginan.sh; ginan_installer borne || true
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
 docker image prune -f >/dev/null || true
 docker compose ps || true

@@ -10,4 +10,4 @@ fichiers=1
 place=non mesurée
 memoire=conteneur borné à 8 Go (GINAN_MEMORY)
 machines=x86_64 (image officielle) et ARM 64 bits (image construite ici, non essayée par un agent)
-nos_fichiers=produits.sh reseau.yaml verifier-config.py
+nos_fichiers=moteur.sh produits.sh reseau.yaml verifier-config.py

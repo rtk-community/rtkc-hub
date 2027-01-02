@@ -156,6 +156,8 @@ jobs:
       - run: deploy/test-installation-meteo.sh
       # Moteur du VBS : installé à part, éteint, refusable, gardé par une installation qui s'en sert déjà.
       - run: shellcheck -x deploy/vbsd/installer.sh tiers/vbsd/installer.sh tiers/vbsd/essais/essai-installer.sh && tiers/vbsd/essais/essai-installer.sh
+      # Ginan : installé à part, au repos tant qu'il est éteint, refusable.
+      - run: shellcheck -x deploy/serveur-ginan.sh tiers/ginan/*.sh tiers/ginan/essais/*.sh && tiers/ginan/essais/essai-lanceur.sh && tiers/ginan/essais/essai-installer.sh
       # Installation sur une Debian 13 neuve : refus, reprises et signatures avec des doublures, puis un
       # vrai passage dans un conteneur Debian 13, jusqu'à l'appel de install.sh.
       - run: |

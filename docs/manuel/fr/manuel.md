@@ -581,16 +581,16 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 
 ### Ginan : SSR régional
 
-**Éteint par défaut.** Pour l'allumer : l’installer d’abord sur le serveur, dans le dossier du
-hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
-présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
-(Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
-`tiers/ginan/LISEZMOI.md`. Sur un serveur loué,
-`sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
-fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
-Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Allumer l’interrupteur n’installe pas le programme : sans lui,
-la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
-(`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.
+**Installé avec le hub, éteint par défaut.** Le programme est téléchargé à l’installation et aux mises à jour
+sur un serveur x86-64 d’au moins 16 Go de mémoire, avec 30 Go libres sur le disque ; ailleurs, le hub marche
+sans lui. Tant qu’il est éteint, il reste au repos : ni calcul, ni base de données. Pour l’allumer :
+l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
+Dans `.env`, `HUB_GINAN=off` ne l’installe pas et `HUB_GINAN=on` l’installe aussi avec moins de mémoire, à la
+prochaine mise à jour. Sur Windows, l’installer à la main : `docker compose --profile ginan up -d`.
+Sur ARM64 (Raspberry Pi), il faut d’abord construire l’image et donner son nom dans
+`GINAN_IMAGE` ; le pas à pas est dans `tiers/ginan/LISEZMOI.md`.
+Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Limites d’origine : 8 Go de
+mémoire et 4 cœurs pour le calcul (`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données.
 Tant que rien n’est choisi pour les orbites de départ, le réglage vaut « sortie combinée » ; si la
 combinaison SSR est éteinte, Ginan part des éphémérides seules (la page dit la valeur utilisée). Ginan, en mode réseau sur le serveur du hub
 (profil compose `ginan`), estime horloges et biais de code et de phase à partir de nos bases et

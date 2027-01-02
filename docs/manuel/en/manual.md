@@ -579,16 +579,17 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 ### Ginan: regional SSR
 
-**Off by default.** To turn it on: first install it on the server, in the hub folder: add
-`ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
-example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
-first build the image and give its name in `GINAN_IMAGE`; the step by step is in
-`tiers/ginan/LISEZMOI.md`. On a rented server,
-`sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
-does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
-Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
-page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
-(`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until
+**Installed with the hub, off by default.** The program is downloaded during installation and updates on an
+x86-64 server with at least 16 GB of memory and 30 GB free on the disk; elsewhere the hub works without it.
+While off, it stays at rest: no computation, no database. To turn it on: the **Ginan** switch in
+**Network › SSR and PPP › Ginan**.
+In `.env`, `HUB_GINAN=off` does not install it and `HUB_GINAN=on` also installs it with less memory, at the next
+update. On Windows, install it by hand: `docker compose --profile ginan up -d`.
+On ARM64 (Raspberry Pi), first build the image and give its name in `GINAN_IMAGE`; the step by step is in
+`tiers/ginan/LISEZMOI.md`.
+Open **Memory and cores for Ginan** to see its resource budget. Default limits: 8 GB of memory and 4 cores for the
+computation (`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database.
+Until
 starting orbits are chosen, the setting is “combined output”; if the SSR combination is off, Ginan
 starts from ephemerides only (the page states the value really used). Ginan, in network mode on the hub server
 (compose profile `ginan`), estimates satellite clocks and code and phase biases from our bases and

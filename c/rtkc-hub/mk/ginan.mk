@@ -43,7 +43,10 @@ valgrind: valgrind-ginan-sync
 valgrind-ginan-sync: $(B)/mh-service-vg $(B)/heure_figee.so $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -I tools/compare_ginan_sync.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-vg \
 	  --scenarios 40 --valgrind --gel $@ --heure $(B)/heure_figee.so --hubctl $(B)/mh-hubctl-san
-check: check-ginan
+.PHONY: essai-ginan-eteint
+check: check-ginan essai-ginan-eteint
+essai-ginan-eteint: $(B)/mh-service-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ginan_eteint.py --c $(B)/mh-service-san --hubctl $(B)/mh-hubctl-san
 check-ginan: $(B)/test-ginan-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ginan-san
 valgrind: valgrind-ginan
