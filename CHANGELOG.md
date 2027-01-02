@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Version 1.0.0-rc.1 annoncée dans `deploy/versions-publiees.json` : `deploy/installer-debian.sh` peut l'installer.
 - Ginan est installé avec le hub, éteint. Il est téléchargé sur un serveur x86-64 d'au moins 16 Go de mémoire et 30 Go
   libres, et reste au repos, base de données comprise, tant qu'un administrateur ne l'allume pas. `HUB_GINAN=off` le refuse.
 - Positions. Une base à moins de 50 m ne sert plus de voisine pour le contrôle, sauf si l’administrateur l’impose ; sans autre voisine, la page le dit.
