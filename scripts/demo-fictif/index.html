@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caster fictif · RTKC Hub</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/hub.css">
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/demo.js"></script>
+</head>
+<body class="app">
+<header><nav><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 27 16 11l9 16M11 21h10M10 6q-5 5 0 10M22 6q5 5 0 10M6 3q-8 8 0 16M26 3q8 8 0 16"/><circle cx="16" cy="11" r="2" fill="currentColor"/></svg><strong>RTKC Hub</strong><span class="tag">Fictif</span><small class="push">Réseau isolé</small></nav></header>
+<main><div class="notice"><b>Démonstration · réseau fictif.</b> Bases, récepteurs, rovers et pannes sont simulés. Aucune diffusion extérieure.</div>
+
+<h1 id="titre">Caster de démonstration</h1>
+<p id="intro">Suivi des flux fictifs reçus et redistribués en local.</p>
+<div class="tabs">
+  <a id="accueil" href="#caster" aria-current="page">Vue d’ensemble</a>
+  <a id="comparaison" href="#banc">Banc fictif</a>
+</div>
+<p role="status" id="alerte">Démarrage du réseau fictif…</p>
+<div id="caster">
+  <div class="cards">
+    <div class="card"><small>Bases fictives</small><strong><b id="nombre">—</b> <span>sur 6</span></strong></div>
+    <div class="card"><small>Rovers fictifs</small><strong><b id="rovers">—</b> <span>sur 3</span></strong></div>
+    <div class="card"><small>FICTIF-A</small><strong class="statut" id="panne">En attente</strong></div>
+  </div>
+  <div class="grid">
+    <section>
+      <h2>Flux du caster fictif</h2>
+      <table>
+        <thead><tr><th>Point de montage</th><th>Réception</th><th>État</th></tr></thead>
+        <tbody id="sources"></tbody>
+      </table>
+      <p>Un flux est reçu si le compteur de paquets a progressé au cours des 6 dernières secondes.
+         Un rover compte s’il a reçu des octets lors d’une lecture récente.</p>
+    </section>
+    <section>
+      <h2>Pannes simulées</h2>
+      <div class="fault" id="coupure"><b>Coupure · FICTIF-A</b><p>Après 45 s d’émission, la base se tait pendant 25 s puis reprend.</p></div>
+      <div class="fault"><b>Dérive · FICTIF-B</b><p>La position annoncée progresse vers le nord par pas de 11 cm toutes les 15 s, puis revient au départ.</p></div>
+      <div class="fault"><b>Saut · FICTIF-C</b><p>Après 40 s, la position change de 11 m pendant 25 s, puis revient à la référence.</p></div>
+    </section>
+  </div>
+</div>
+<div id="banc" hidden>
+  <div class="grid bench">
+    <section>
+      <h2>Récepteurs du banc fictif</h2>
+      <p>Positions de référence annoncées dans les messages 1005.</p>
+      <table>
+        <thead><tr><th>Récepteur</th><th>Écart Est</th><th>Écart Nord</th></tr></thead>
+        <tbody id="recepteurs"></tbody>
+      </table>
+      <div class="extra"><b>Écart maximal entre récepteurs</b><strong id="maximum">—</strong>
+        <p id="paire"></p></div>
+    </section>
+    <section>
+      <h2>Positions sur la même antenne</h2>
+      <p id="echelle">Comparaison en attente.</p>
+      <svg id="cible" class="map" viewBox="-16 0 302 260" role="img" aria-label="Écarts horizontaux des trois récepteurs fictifs, détaillés dans le tableau"></svg>
+    </section>
+  </div>
+  <section><h2>Lecture du banc fictif</h2>
+    <p>Les trois flux ont la même origine simulée. La cible prend pour origine la moyenne des trois positions.
+       Les écarts sont introduits volontairement pour observer leur effet. Le banc ne mesure aucune antenne réelle.</p>
+  </section>
+</div>
+<footer>Fictif · Les données de démonstration disparaissent à l’arrêt.</footer>
+</main>
+</body>
+</html>
