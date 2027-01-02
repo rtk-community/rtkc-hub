@@ -33,6 +33,8 @@
 #include "comptes.h"
 #include "demo.h"
 #include "json.h"
+#include "near.h"
+#include "rovers_comptes_db.h"
 #include "query.h"
 #include "routes.h"
 
@@ -561,7 +563,94 @@ static bool emprise(const rg *v, const int *idx, size_t n, double b[4])
 }
 
 /* Paramètres de GET /api/v1/rovers/browse. */
-enum { Q_VUE, Q_ZONE, Q_MILIEU, Q_TYPE, Q_ALT, Q_VIT, Q_TRI, Q_LIMIT, Q_OFFSET, Q_CMIL, Q_CTYPES, Q_FIN, Q_SEUIL, Q_N };
+enum { Q_VUE, Q_ZONE, Q_MILIEU, Q_TYPE, Q_ALT, Q_VIT, Q_TRI, Q_LIMIT, Q_OFFSET, Q_CMIL, Q_CTYPES, Q_FIN, Q_SEUIL, Q_CONNEXION, Q_N };
+
+/* Paramètres de connexion d'un rover, uniquement pour une liste vide et après le
+ * contrôle des droits de /rovers. Ne jamais proposer le nom DNS interne du conteneur,
+ * l'adresse d'administration d'un tunnel ou un compte lu dans le répertoire. */
+static bool frontal_public(void)
+{
+	const char *p = getenv("COMPOSE_PROFILES");
+	while (p && *p) {
+		p += strspn(p, ", \t");
+		size_t n = strcspn(p, ", \t");
+		if (n == 6 && !memcmp(p, "public", 6))
+			return true;
+		p += n;
+	}
+	return false;
+}
+
+static json_t *connexion_rover(mh_ctx *c)
+{
+	const mh_config *cfg = &c->app->cfg;
+	const char *nom = getenv("PUBLIC_NTRIP_NAME"), *hote = cfg->public_caster_host;
+	const char *port = getenv("CASTER_PORT_PUBLIC"), *liaison = getenv("CASTER_BIND");
+	bool frontal = nom && *nom && frontal_public();
+	bool publie = (hote && *hote) || frontal;
+	/* Caster publié sur la boucle locale, sans accès public : aucun rover d'une autre machine ne l'atteint. */
+	bool local_seul = !publie && liaison &&
+			  (!strncmp(liaison, "127.", 4) || !strcmp(liaison, "::1") || !strcmp(liaison, "[::1]") ||
+			   !strcmp(liaison, "localhost"));
+	if (!hote || !*hote) {
+		if (frontal)
+			hote = nom;
+		else if (liaison && *liaison && strcmp(liaison, "0.0.0.0") && strcmp(liaison, "::"))
+			hote = liaison;
+		else
+			hote = getenv("HUB_LAN_ADDR");
+	}
+	if (hote && (local_seul || !*hote || !strncmp(hote, "127.", 4) || !strcmp(hote, "::1") || !strcmp(hote, "localhost") ||
+		     !strcmp(hote, "0.0.0.0") || !strcmp(hote, "::") || strpbrk(hote, " \t\r\n/@?#")))
+		hote = nullptr;
+	unsigned long numero = cfg->caster_port;
+	if (cfg->has_public_caster_port)
+		numero = cfg->public_caster_port;
+	else if (frontal)
+		numero = 443;
+	else if (port && *port)
+		numero = port[strspn(port, "0123456789")] ? 0 : strtoul(port, nullptr, 10);
+	if (!numero || numero > 65535)
+		return nullptr;
+	const char *mode = getenv("SERVICE_PROBE_TLS");
+	bool tls = publie && numero == 443;
+	if (publie && mode && (!strcmp(mode, "on") || !strcmp(mode, "off")))
+		tls = !strcmp(mode, "on");
+
+	mh_db *db = mh_db_acquire(c->app->db, 1000);
+	if (!db)
+		return nullptr;
+	json_t *doc = nullptr;
+	mh_near_reglage reglage;
+	if (mh_near_lire(db, cfg->rover_max_distance_km, &reglage) != 0)
+		goto fin;
+	/* NEAR est réservable séparément. Si NEAR est éteint, préférer un point
+	 * ouvert parmi les bases locales actives. Une base active peut être muette. */
+	const char *v[] = {reglage.actif ? "true" : "false"};
+	PGresult *r = mh_q(db,
+			   "WITH choix AS (SELECT CASE WHEN $1::bool THEN 'NEAR' ELSE ("
+			   " SELECT b.mountpoint FROM bases b LEFT JOIN rover_reserved_mounts r USING(mountpoint)"
+			   " WHERE b.origin='local' AND b.state='active' ORDER BY r.mountpoint IS NOT NULL, b.mountpoint LIMIT 1"
+			   ") END AS point)"
+			   " SELECT point, EXISTS(SELECT 1 FROM settings WHERE key='" MH_RC_REGLAGE "'"
+			   " AND value->'reserve_all'='true'::jsonb) OR"
+			   " EXISTS(SELECT 1 FROM rover_reserved_mounts WHERE mountpoint=point) FROM choix",
+			   1, v, nullptr);
+	if (mh_db_ok(r) && PQntuples(r) == 1) {
+		bool vide = PQgetisnull(r, 0, 0);
+		doc = json_pack("{s:s?,s:i,s:b,s:s?,s:o}", "host", hote, "port", (int)numero, "tls", tls,
+				"mount", vide ? nullptr : PQgetvalue(r, 0, 0), "account",
+				vide ? json_null() : json_boolean(mh_db_bool(r, 0, 1)));
+		if (doc && local_seul && json_object_set_new(doc, "local_only", json_true()) != 0) {
+			json_decref(doc);
+			doc = nullptr;
+		}
+	}
+	PQclear(r);
+fin:
+	mh_db_release(c->app->db, db);
+	return doc;
+}
 
 static void rovers_vue(mh_ctx *c)
 {
@@ -572,7 +661,7 @@ static void rovers_vue(mh_ctx *c)
 		[Q_TRI] = {.name = "tri", .type = MH_Q_I64},	    [Q_LIMIT] = {.name = "limit", .type = MH_Q_I64},
 		[Q_OFFSET] = {.name = "offset", .type = MH_Q_I64},	    [Q_CMIL] = {.name = "cache_milieux", .type = MH_Q_STR},
 		[Q_CTYPES] = {.name = "cache_types", .type = MH_Q_STR}, [Q_FIN] = {.name = "fin", .type = MH_Q_STR},
-		[Q_SEUIL] = {.name = "seuil", .type = MH_Q_I64}};
+		[Q_SEUIL] = {.name = "seuil", .type = MH_Q_I64},	    [Q_CONNEXION] = {.name = "connexion", .type = MH_Q_BOOL}};
 	if (mh_query_deny(c, q, Q_N) != 0)
 		return;
 	bool carte = q[Q_VUE].present && !strcmp(q[Q_VUE].s, "carte");
@@ -604,6 +693,11 @@ static void rovers_vue(mh_ctx *c)
 		goto panne;
 	if ((int64_t)n <= seuil) {
 		doc = json_pack("{s:b, s:I, s:I}", "grand", 0, "total", (json_int_t)n, "seuil", (json_int_t)seuil);
+		if (doc && !n && !carte && q[Q_CONNEXION].present && q[Q_CONNEXION].b) {
+			json_t *guide = connexion_rover(c);
+			if (guide)
+				json_object_set_new(doc, "connection", guide);
+		}
 		goto fin;
 	}
 	/* Mouvement d'un vrai rover : celui de /rovers/motion si le réglage est allumé (reunir de Vigie). */
@@ -917,7 +1011,7 @@ sortie:
 }
 
 /* GET /api/v1/rovers/browse (vue, zone, milieu, type, alt, vit, tri, limit, offset, cache_milieux,
- * cache_types, fin, seuil ; tous facultatifs) */
+ * cache_types, fin, seuil, connexion ; tous facultatifs) */
 void mh_h_c_seul_rovers_parcourir(mh_ctx *c)
 {
 	rovers_vue(c);

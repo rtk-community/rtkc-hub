@@ -48,6 +48,7 @@ import banc  # noqa: E402
 import essai_premier_mdp as socle  # noqa: E402
 import essai_rover_ws_limites as rl  # noqa: E402
 from essai_arret_base_muette import descendants, vivant  # noqa: E402
+from essai_bases_vigie import FauxCaster  # noqa: E402
 from essai_journaux_d4 import login, requete  # noqa: E402
 
 verifier, attendre = rl.verifier, rl.attendre
@@ -163,6 +164,11 @@ def marche(args, grappe, racine):
     reglages = {'ADMIN_PASSWORD': MDP, 'MH_POLLER': str(Path(args.poller).resolve()),
                 'ALERT_WEBHOOK_URL': f'http://127.0.0.1:{crochet.server_address[1]}/crochet',
                 'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>', **ESSAI}
+    # Une panne du caster déclenche son propre courriel. Fournir un caster en service
+    # pour isoler ici la seule panne du collecteur, sans filtrer les messages reçus.
+    caster = FauxCaster()
+    caster.docs.update(net={}, mem={'heap': 1}, livesources={}, reload={'result': 1})
+    reglages['CASTER_ADM_PORT'] = str(caster.port)
     hubs, pid, autre = [], 0, None
     d = racine / 'marche'
     vie = d / 'archive' / '_jobs' / '.prive' / 'mh-poller.vie'
@@ -205,6 +211,9 @@ def marche(args, grappe, racine):
         verifier('l\'alerte se referme seule', attendre(
             lambda: q(f"SELECT count(*) FROM alerts WHERE key = '{CLE}' AND resolved_at IS NULL") == '0', STABLE + 40))
         verifier('fin de l\'alerte reçue par webhook', attendre(lambda: crochet.dit(True), 40))
+        verifier('le collecteur a interrogé le caster simulé sans signaler de panne',
+                 'net' in caster.vus and q("SELECT count(*) FROM alerts WHERE key = 'caster:down'") == '0',
+                 str(caster.vus))
         verifier('fin de l\'alerte : pas de courriel, comme le disent les manuels', len(smtp.messages) == 1,
                  f'{len(smtp.messages)} message(s)')
 
@@ -296,6 +305,8 @@ def marche(args, grappe, racine):
                 tuer(p)
         for i, x in enumerate(hubs):
             socle_journal(x, f'marche {i + 1}')
+        caster.arreter()
+        caster.srv.server_close()
         crochet.shutdown()
 
 

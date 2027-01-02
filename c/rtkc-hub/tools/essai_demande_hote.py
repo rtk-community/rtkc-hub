@@ -78,8 +78,8 @@ def appel(port, methode, chemin, jeton=None, corps=None):
         return statut, None
 
 
-def releve(port, nouveau=True):
-    corps = {'cpu_pct': 1.0, 'data': {}}
+def releve(port, nouveau=True, **mesures):
+    corps = {'cpu_pct': 1.0, 'data': {}, **mesures}
     if nouveau:
         corps['demande_v'] = 1
     req = urllib.request.Request(f'http://127.0.0.1:{port}/api/v1/host/report', method='POST',
@@ -118,6 +118,31 @@ def essais(args, st, racine):
         s, v = appel(port, 'POST', '/api/v1/auth/login', corps={'username': 'admin', 'password': st['admin_password']})
         admin = v['token']
         id_admin = psql(st['pg_port'], "SELECT id FROM users WHERE username = 'admin'")
+
+        print('Alertes des relevés de la machine')
+
+        def mesurer(cle, attendu, nom, **mesures):
+            statut, _ = releve(port, **mesures)
+            nb = psql(st['pg_port'], "SELECT count(*) FROM alerts WHERE key = 'host:" + cle
+                      + "' AND resolved_at IS NULL")
+            verifier(nom, statut == 200 and nb == str(attendu), f'HTTP {statut}, alertes {nb}')
+
+        for synchrone, duree, attendu in [(None, 900, 0), (False, 899, 0), (False, 900, 1),
+                                          (False, 930, 1), (None, 0, 1), (True, 0, 0)]:
+            mesurer('clock', attendu, f'horloge {synchrone}, {duree} s, {attendu} alerte',
+                    data={'clock': {'synchronized': synchrone, 'unsynced_s': duree}})
+        def inventaire(etat, age=0):
+            return {'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - age)), 'firewall': etat}
+
+        mesurer('firewall', 0, 'état sans date', updates={'firewall': 'absent'})
+        mesurer('firewall', 0, 'ancien relevé ignoré', updates=inventaire('absent', 7200))
+        mesurer('firewall', 0, 'date future ignorée', updates=inventaire('absent', -7200))
+        for etat, attendu in [('unmanaged', 0), ('unknown', 0), ('absent', 1), ('absent', 1),
+                              ('temporary', 1), ('unknown', 1), ('enabled', 0), ('temporary', 0),
+                              ('absent', 1), ('unmanaged', 0)]:
+            mesurer('firewall', attendu, f'pare-feu {etat}, {attendu} alerte', updates=inventaire(etat))
+            if etat == 'absent':
+                mesurer('firewall', 1, 'pas de résolution sur un ancien relevé', updates=inventaire('enabled', 7200))
 
         print('Ancien agent : réponse inchangée')
         s, v = releve(port, nouveau=False)

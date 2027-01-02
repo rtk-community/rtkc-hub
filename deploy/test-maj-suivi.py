@@ -159,8 +159,22 @@ def attendre(condition, delai=30):
     return False
 
 
-def a_l_etape(nom):
-    return lambda: suivi().get("etape") == nom and suivi()["etat"] == "en_cours"
+def a_l_etape(nom, lire=suivi):
+    def en_cours():
+        # Entre deux lectures, le relevé terminé peut céder la place au début du suivant.
+        s = lire()
+        return s.get("etape") == nom and s["etat"] == "en_cours"
+    return en_cours
+
+
+def lecture_coherente():
+    # Deux publications successives, aucune n’est à l’étape attendue en cours.
+    publications = iter(({"id": "avant", "etape": "verification", "etat": "reussie"},
+                         {"id": "apres", "etape": None, "etat": "en_cours"}))
+    verifier(not a_l_etape("verification", lambda: next(publications))(),
+             "étape et état appartiennent au même relevé")
+    courant = {"id": "apres", "etape": "verification", "etat": "en_cours"}
+    verifier(a_l_etape("verification", lambda: courant)(), "la vraie étape en cours est reconnue")
 
 
 def lancer(*args, **env):
@@ -569,6 +583,7 @@ def depot_detache():
 
 
 try:
+    lecture_coherente()
     preparer()
     for groupe in (parcours_normal, refus_pendant, coupures, coupures_fichiers, arret_au_lancement, terminal_et_durees, pieges, depot_detache):
         groupe()

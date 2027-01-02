@@ -14,6 +14,7 @@
 #include "comptes.h"
 #include "json.h"
 #include "log.h"
+#include "notify.h"
 #include "query.h"
 #include "routes.h"
 #include "routes_meteo_commun.h"
@@ -461,12 +462,20 @@ static void channels(mh_ctx *c, mh_db *db, const mh_user *u, bool veille)
 	}
 	const mh_config *cfg = &c->app->cfg;
 	const char *d = getenv("HUB_HOST_DIR");
+	json_t *reseau = nullptr;
+	if (veille && u->role == MH_ROLE_ADMIN) {
+		PGresult *dest = mh_q(db, "SELECT 1 FROM users WHERE " MH_DEST_ADMIN " LIMIT 1", 0, nullptr, nullptr);
+		if (mh_db_ok(dest))
+			reseau = json_pack("{s:b,s:b}", "email", cfg->smtp_url && cfg->smtp_from && PQntuples(dest),
+					   "other", cfg->webhook_url || (cfg->telegram_token && cfg->telegram_chat_id));
+		PQclear(dest);
+	}
 	json_t *releve = veille ? mh_veille_lire(d && *d ? d : "/var/lib/hub/host", (int64_t)time(nullptr)) : nullptr;
 	mh_resp_json(c, 200,
-		     json_pack("{s:o, s:o, s:o, s:b, s:b, s:o*}", "email", opt_text(r, 0), "telegram_chat_id",
+		     json_pack("{s:o, s:o, s:o, s:b, s:b, s:o*, s:o*}", "email", opt_text(r, 0), "telegram_chat_id",
 			       opt_text(r, 1), "webhook_url", opt_text(r, 2), "telegram_available",
 			       cfg->telegram_token != nullptr, "email_available",
-			       cfg->smtp_url && cfg->smtp_from, "watch", releve));
+			       cfg->smtp_url && cfg->smtp_from, "watch", releve, "network", reseau));
 	PQclear(r);
 }
 

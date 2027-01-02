@@ -251,6 +251,10 @@ services:
       HUB_FRONTAL_CHECK: ${HUB_FRONTAL_CHECK:-}
       PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
       PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      # Réglages du premier rover. Ne pas confondre le port publié avec le port interne.
+      CASTER_PORT_PUBLIC: "${CASTER_PORT_PUBLIC:-2101}"
+      CASTER_BIND: "${CASTER_BIND:-0.0.0.0}"
+      HUB_LAN_ADDR: "${HUB_LAN_ADDR:-}"
       # Adresses où Docker publie l'administration (contrôle au démarrage, alerte si l'une est
       # hors du réseau local) : mêmes valeurs que les deux premières lignes de « ports ».
       HUB_PUBLISHED_ADMIN: "${HUB_HTTP_BIND:-127.0.0.1:${HUB_HTTP_PORT:-80}},${HUB_LAN_ADDR:-127.0.0.2}:${HUB_HTTP_PORT:-80}"

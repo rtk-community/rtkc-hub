@@ -95,7 +95,7 @@ mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host" "$t/a/tiers/vbsd"
 cp "$racine"/tiers/vbsd/{Dockerfile,lanceur.sh,journal.sh,supervision.sh,installer.sh} "$t/a/tiers/vbsd/"
 mkdir -p "$t/a/c/rtkc-hub/src"; cp "$racine/deploy/reserve-disque.sh" "$t/a/deploy/"; cp "$racine/c/rtkc-hub/src/disque_reserve.h" "$t/a/c/rtkc-hub/src/"
 cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine/deploy/serveur-meteo.sh" "$racine/deploy/serveur-ginan.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
-cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"
+cp "$racine/deploy/host/write-host-report.py" "$racine/deploy/host/unites.sh" "$t/a/deploy/host/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A

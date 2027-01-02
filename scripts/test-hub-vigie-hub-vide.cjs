@@ -115,6 +115,15 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
         ok(fini, qui + 'rien ne reste en chargement');
         eq(incidents, [], qui + 'ni erreur, ni violation, ni refus imprévu');
         ok(t.length > 60 && !/\bundefined\b|\bNaN\b|\bnull\b|\[object /.test(t), qui + 'un texte lisible');
+        if (nom === 'rovers.html') {
+          const ancien = await lire('/api/v1/rovers/browse');
+          ok(!('connection' in ancien), qui + 'réponse historique inchangée sans le paramètre');
+          const param = await lire('/api/v1/rovers/browse?vue=liste&connexion=true');
+          ok(param.connection && param.connection.mount === 'NEAR' && param.connection.account === false &&
+             param.connection.port > 0, qui + 'NEAR ouvert sur une installation neuve');
+          eq(await main().locator('#rv-premier').count(), 1, qui + 'réglages du premier rover');
+          ok(/GGA/.test(t) && /Aucun identifiant|No credentials/.test(t), qui + 'position et accès du premier rover');
+        }
         const faux = t.match(RASSURE[lg]);
         eq(faux && faux[0], null, qui + 'ne dit pas que tout va bien');
         // Panneau vide : un titre et rien dessous.

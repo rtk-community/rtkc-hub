@@ -165,7 +165,7 @@ courriel), Diagnostics de la Station.
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
 | `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
 | `PPP_SSR_SAT_PCV` | `1` : le PPP en direct des bases applique aussi la variation du centre de phase des antennes de satellite (à l'essai, défaut `0`) ; les levés l'appliquent toujours quand la table d'antennes la donne |
-| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
+| `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM`, `ALERT_WATCH_EMAIL`, `HUB_PUBLIC_URL` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
 | `HUB_SOURCE_URL` | adresse du code source de la version servie, à changer si vous modifiez le hub (voir [§ 24](#remerciements)) ; `https` seulement, défaut : le dépôt public du projet |
@@ -692,7 +692,7 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
   `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
   `frontal:…`…). Quand la base de données ou le hub s'arrêtent, c'est la machine qui prévient, par le canal
-  réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram) ; la page Alertes dit si cette veille est active. Pour
+  réglé dans `.env` (`ALERT_WEBHOOK_URL`, Telegram ou `ALERT_WATCH_EMAIL` avec le courriel configuré) ; la page Alertes dit si cette veille est active. Pour
   la machine elle-même, et sous Windows, régler un veilleur extérieur (`docs/exploitation/veille.md`).
   Beaucoup de bases muettes en même temps (caster arrêté, réseau coupé) : un seul message
   les résume et un seul dit « résolu » ; le détail reste dans la page Alertes. Une base qui se tait ensuite,
@@ -723,13 +723,17 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
     Elle liste aussi ce qu'elle n'a pas pu voir. « J'ai vu » fait la même chose qu'« Acquitter », pour les
     alertes que le bouton annonce. Un dossier déjà vu reste affiché tant que la panne dure, et redevient « à
     voir » si une alerte s'aggrave ou s'ouvre.
-  - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
-    `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
-    (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
-    sa base, et vers les administrateurs, pour les alertes de sécurité et l'arrêt des tâches de fond
-    du hub (`hub:poller`, qu'il relance seul). La fin d'une alerte est envoyée aussi, sauf le
-    courriel aux administrateurs : elle se lit alors dans l'onglet. Sans aucun de ces réglages, rien
-    ne part : les alertes restent dans l'onglet.
+  - **Envois**. Pour les alertes du réseau au-dessus du niveau « information », le hub utilise
+    le webhook (`ALERT_WEBHOOK_URL`), Telegram (`TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`)
+    et le courriel (`SMTP_URL` et `SMTP_FROM`) selon les canaux configurés. Chaque administrateur
+    actif ayant une adresse reçoit le courriel, y compris au retour à la normale. Les propriétaires
+    gardent les notifications des bases qui leur appartiennent. Sans canal, consultez les alertes dans Vigie.
+    Un administrateur peut choisir **Envoyer un courriel d’essai** dans **Alertes**.
+    Vérifiez la réception, y compris dans les indésirables. Pour la panne du hub ou de sa base,
+    indiquez aussi une adresse dans `ALERT_WATCH_EMAIL` et faites l’essai de la veille du serveur.
+    Pour les liens « Mot de passe oublié », indiquez dans `HUB_PUBLIC_URL` l’adresse HTTPS qui
+    ouvre Vigie. Le nom de l’API publique peut conduire à une autre page. Sans ce réglage,
+    le hub tente de retrouver l’adresse depuis la demande reçue.
     Le webhook personnel d'un compte ne peut viser qu'une adresse publique ; pour un service
     du réseau local, poser `ALERT_WEBHOOK_PRIVE=1` dans `.env`.
     `SMTP_URL` s'écrit `smtp://compte:motdepasse@serveur:587?tls=required`, ou
