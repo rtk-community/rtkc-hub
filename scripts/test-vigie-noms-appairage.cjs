@@ -18,7 +18,8 @@ essai(async ({page, bloc, api, ouvrir}) => {
   const boutons = bloc.getByRole('button',{name:'Accepter',exact:true});
   await boutons.first().waitFor();
   assert.equal(await boutons.count(),3);
-  assert.deepEqual(await boutons.evaluateAll(l => l.map(b => b.disabled)),[true,true,false]);
+  assert.deepEqual(await boutons.evaluateAll(l => l.map(b => b.disabled)),[true,true,true]);
+  assert.match(await bloc.locator('[data-pa-pris]').innerText(),/Nom déjà pris dans le Hub : BASE2/);
   assert.match(await bloc.locator('main').innerText(),/archivée/);
   assert.match(await bloc.locator('main').innerText(),/quarantaine/);
   // Décisions : dans leur onglet.
@@ -104,12 +105,14 @@ essai(async ({page, bloc, api, ouvrir}) => {
   };
   await page.route('**/api/v1/pairing/s2/accept', recevoir({mountpoints:['BASE2']}));
   await page.route('**/api/v1/bases/MES/state', recevoir({}));
+  assert.equal(await bloc.locator('[data-pa-accepter]:enabled').count(),0);
+  await bloc.locator('[data-pa-remplacer]').check();
   await bloc.locator('[data-pa-accepter]:enabled').click();
   await bloc.getByText('Appairage accepté.').waitFor();
   await service.nth(1).click();
   await bloc.getByText('MES · État enregistré.').waitFor();
   assert.deepEqual(envois,[
-    ['POST','/api/v1/pairing/s2/accept',{mountpoints:['BASE2'],create:true,exact_mountpoints:true}],
+    ['POST','/api/v1/pairing/s2/accept',{mountpoints:['BASE2'],create:false,exact_mountpoints:true,replace_existing:true}],
     ['POST','/api/v1/bases/MES/state',{state:'active'}]
   ]);
   assert.equal(await page.locator('[role="dialog"]:visible, dialog[open]').count(),0);
@@ -117,7 +120,7 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.equal(await bloc.locator('[data-pa-code]').count(),0);
   await bloc.locator('[data-pa-remplacer]').check();
   assert.equal(await bloc.locator('[data-pa-code]').count(),0);
-  assert.equal(await bloc.locator('[data-pa-mp][readonly]').count(),1);
+  assert.equal(await bloc.locator('[data-pa-mp][readonly]').count(),3);
   if (process.env.VIGIE_CAPTURES) {
     const taille = page.viewportSize();
     for (const width of [1440,390]) {

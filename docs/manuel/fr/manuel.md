@@ -247,8 +247,10 @@ Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché 
 cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
 affiche qu'aucun Hub ne répond.
 
-- Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
-  utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
+- Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. C’est le point de
+  montage donné par la Station : le Hub ne le change pas. Si ce nom est déjà pris, cochez le
+  remplacement quand c’est la même base. Sinon, changez le point de montage dans la Station,
+  puis refaites la demande. Pour une base de cette Station
   qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
   d’accepter. Si la Station demande un autre nom, l’accord crée une nouvelle base.
   Le remplacement d’une ancienne Station peut demander le code affiché par celle-ci.
@@ -261,8 +263,8 @@ affiche qu'aucun Hub ne répond.
 Dans **Stations reliées** ou dans la fiche de la base, les opérateurs et administrateurs
 peuvent choisir **Délier**. Vérifiez la liste des bases avant de confirmer. Le Hub retire
 les accès et coupe les sources. Les noms et l’historique restent disponibles. La même
-Station peut retrouver ses bases après votre accord. Vous pouvez aussi lui donner un autre
-nom : le Hub crée alors une nouvelle base. Si le récepteur a changé de nom,
+Station peut retrouver ses bases après votre accord. Avec un autre point
+de montage, réglé dans la Station, l’accord crée une nouvelle base. Si le récepteur a changé de nom,
 proposez le nom de base conservé. Le Hub reconnaît la Station par sa clé.
 
 Pour une ancienne liaison sans clé enregistrée, le retrait concerne la seule base

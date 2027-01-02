@@ -105,7 +105,7 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
   // Après déliaison, une demande simple ou multiple reprend les noms sur accord manuel.
   const gardes = nord.mountpoints.map(mountpoint => ({mountpoint,state:'active',available:true,linked:true,unlinked:true}));
   api[P].requests = [1,2].map(n => ({
-    id:'retour'+n, name:'Retour '+n, state:'pending', proposed:n===2?[]:['NORD'],
+    id:'retour'+n, name:'Retour '+n, state:'pending', proposed:n===2?[]:['NORD1'],
     pipelines:['r1','r2'].slice(0,n), existing_base:n === 1 ? 'archived' : 'active', existing_bases:gardes.slice(0,n), wait:true
   }));
   const accords = [];
@@ -125,16 +125,16 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     assert.match(await carte.innerText(), /nom conservé/);
     assert.doesNotMatch(await carte.innerText(), /déjà reliée/);
     const mountpoints = nord.mountpoints.slice(0,n);
-    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),0);
+    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),n);
     assert.deepEqual(await carte.locator('[data-pa-mp]').evaluateAll(els => els.map(el => el.value)),mountpoints);
     await carte.getByRole('button',{name:'Accepter',exact:true}).click();
     await carte.waitFor({state:'detached'});
     assert.deepEqual(accords[n-1],[P+'/retour'+n+'/accept',{mountpoints,create:true,exact_mountpoints:true}]);
   }
   assert.equal(accords.length,2);
-  // Le nom conservé est proposé, mais l'opérateur peut en donner un autre.
-  api[P].requests = [{id:'ailleurs', name:'Ailleurs', state:'pending', proposed:['NORD1'], pipelines:['r1'],
-    existing_base:'active', existing_bases:gardes.slice(0,1), wait:true}];
+  // Une Station qui ne donne aucun nom : l'opérateur le saisit.
+  api[P].requests = [{id:'ailleurs', name:'Ailleurs', state:'pending', proposed:[], pipelines:['r1'],
+    existing_base:null, existing_bases:[], wait:true}];
   await ouvrir('appairages.html');
   const ailleurs = bloc.locator('.demande-station').filter({hasText:'Ailleurs'});
   await ailleurs.locator('[data-pa-mp]').fill('MAST');
@@ -158,10 +158,9 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       {id:'plusieurs', name:'Multiple', proposed:['NORD1','NORD2'], pipelines:['r1','r2'], wait:true, state:'pending',
         existing_bases:[gardes[0],{...archive,unlinked:true}]},
       {id:'melange', name:'Mixte', proposed:['SUD','LIBRE'], pipelines:['r1','r2'], wait:true, state:'pending',
-        existing_base:'active',existing_bases:[{mountpoint:'SUD',state:'active',linked:false,available:true},null],
-        suggested_mountpoints:['SUD-2','LIBRE']},
+        existing_base:'active',existing_bases:[{mountpoint:'SUD',state:'active',linked:false,available:true},null]},
       {id:'autre', name:'Homonyme', proposed:['NORD2'], pipelines:['r1'], wait:true, state:'pending',
-        existing_base:'archived',existing_bases:[{...archive,linked:false}], suggested_mountpoints:['NORD2-3']}
+        existing_base:'archived',existing_bases:[{...archive,linked:false}]}
     ];
     await ouvrirListe();
     await liste.locator('li').first().waitFor();
@@ -179,45 +178,15 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),nom+' accord bloqué');
       exiger(await carte.locator('a[href="base.html#NORD2/acces"]').count() === 1,nom+' lien vers la base archivée');
     }
-    // Un autre nom valide débloque l'accord ; le nom de la base arrêtée le bloque de nouveau.
-    const archivee = bloc.locator('.demande-station').filter({hasText:'Ancienne'});
-    const nom = archivee.locator('[data-pa-mp]'), accord = archivee.getByRole('button',{name:nouvelle,exact:true});
-    exiger(await nom.isEditable(),lang+' nom modifiable pour une base archivée');
-    if (await nom.isEditable()) {
-      for (const [saisie,permis] of [['NEUF',true],['nord2',false],['NEUF 1',false],['',false],['NORD2-3',true],[' NORD2 ',false],['NEUF',true]]) {
-        await nom.fill(saisie);
-        exiger(await accord.isEnabled() === permis,`${lang} accord ${permis ? 'permis' : 'bloqué'} pour « ${saisie} »`);
-      }
+    // Le nom vient de la Station : il ne se change pas ici, et le hub n'en propose aucun autre.
+    for (const nom of ['Ancienne','Multiple','Mixte','Homonyme']) {
+      const carte = bloc.locator('.demande-station').filter({hasText:nom}), champs = carte.locator('[data-pa-mp]');
+      exiger(await champs.count() === await carte.locator('[data-pa-mp][readonly]').count(),lang+' noms fixes : '+nom);
+      exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),lang+' accord bloqué : '+nom);
+      exiger(!/SUD-2|NORD2-3/.test(await carte.innerText()),lang+' aucun nom inventé : '+nom);
     }
-    // Deux récepteurs : la base arrêtée du second bloque son nom sur les deux champs.
-    const multiple = bloc.locator('.demande-station').filter({hasText:'Multiple'});
-    const accordMultiple = multiple.getByRole('button',{name:nouvelle,exact:true});
-    await multiple.locator('[data-pa-mp]').nth(1).fill('AUTRE');
-    exiger(await accordMultiple.isEnabled(),lang+' accord permis pour deux récepteurs');
-    await multiple.locator('[data-pa-mp]').first().fill('NORD2');
-    exiger(await accordMultiple.isDisabled(),lang+' nom archivé refusé sur l’autre récepteur');
-    if (await accord.isEnabled()) {
-      await accord.click();
-      await archivee.waitFor({state:'detached'});
-      assert.deepEqual(accords.at(-1),[P+'/archive/accept',{mountpoints:['NEUF'],create:true,exact_mountpoints:true}]);
-      // La saisie de l'autre carte survit au nouveau dessin, avec le même état du bouton.
-      exiger(await accordMultiple.isDisabled(),lang+' accord bloqué après un nouveau dessin');
-      await multiple.locator('[data-pa-mp]').first().fill('NORD1');
-      exiger(await accordMultiple.isEnabled(),lang+' accord permis après correction');
-    }
-    const mixte = bloc.locator('.demande-station').filter({hasText:'Mixte'});
-    exiger((await mixte.innerText()).includes('SUD-2') && await mixte.locator('[data-pa-mp]').first().inputValue() === 'SUD',
-      lang+' le nom libre est suggéré sans être choisi à la place de l’opérateur dans un lot mixte');
-    const autre = bloc.locator('.demande-station').filter({hasText:'Homonyme'});
-    exiger((await autre.innerText()).includes('NORD2-3') && await autre.locator('[data-pa-mp]').inputValue() === 'NORD2-3',
-      lang+' le nom final est annoncé avant accord');
-    const accepter = autre.getByRole('button',{name:nouvelle,exact:true});
-    if (await accepter.isEnabled()) {
-      await accepter.click();
-      await autre.waitFor({state:'detached'});
-      const corps = accords.at(-1)[1];
-      exiger(corps.exact_mountpoints && corps.mountpoints[0] === 'NORD2-3',lang+' accord sur ce nom précis');
-    } else erreurs.push(lang+' autre Station bloquée');
+    exiger(await bloc.locator('.demande-station').filter({hasText:'Mixte'}).locator('[data-pa-mp]').first().inputValue() === 'SUD',
+      lang+' nom de la Station gardé dans un lot mixte');
     await ouvrir('base.html#NORD2/acces');
     await actionFiche.waitFor();
     exiger((await actionFiche.locator('..').innerText()).includes(ancienTexte),lang+' ancien parcours sur la fiche');

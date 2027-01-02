@@ -246,8 +246,10 @@ Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443,
 with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
 that no Hub is responding.
 
-- Check each base name before selecting **Accept**. If another Station uses the name,
-  the Hub shows the available name it proposes. If this Station’s base is archived
+- Check each base name before selecting **Accept**. It is the mountpoint
+  given by the Station: the Hub does not change it. If the name is already taken, tick the
+  replacement when it is the same base. Otherwise, change the mountpoint in the Station, then
+  send the request again. If this Station’s base is archived
   or quarantined, follow the link to its details and reactivate it before accepting.
   If the Station asks for another name, accepting creates a new base.
   Replacing an older Station may require the code it displays.
@@ -260,8 +262,8 @@ that no Hub is responding.
 Operators and administrators can select **Unlink** under **Linked Stations** or on the
 base details page. Check the list of bases before confirming. The Hub revokes access
 and disconnects the sources. The names and history are kept. The same Station can
-recover its bases with your approval. You can also give it another name: the Hub then
-creates a new base. If a receiver was renamed, propose the original
+recover its bases with your approval. With another mountpoint, set in the
+Station, accepting creates a new base. If a receiver was renamed, propose the original
 base name. The Hub recognises the Station by its key.
 
 For an older link with no recorded key, only the listed base is affected. For a base
