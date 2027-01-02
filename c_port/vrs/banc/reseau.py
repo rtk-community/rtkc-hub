@@ -21,8 +21,15 @@ import subprocess
 import sys
 import time
 
-REF, CBIN = sys.argv[1], sys.argv[2]
-PREFIXE = sys.argv[3:]
+OPTIONS_REFUSEES = [
+    ["--etat-cadence-s", "5"],
+    ["--etat-service", "x.json", "--etat-cadence-s", "1"],
+    ["--etat-service", "x.json", "--etat-cadence-s", "61"],
+    ["--etat-service", "x.json", "--etat-cadence-s", "+7x"],
+    ["--etat-service"],
+    ["--inconnue", "v"],
+    ["--etat-service", "", "--etat-cadence-s", "3"],
+]
 
 
 def port_libre():
@@ -194,16 +201,7 @@ def banc_etat():
                 ecarts += 1
                 print(f"ÉCART état/{mode} : fichier absent, droits {res['C'][2]} ou provisoires {res['C'][3]}")
         # Options refusées, et dossier absent (l'erreur n'est dite qu'une fois).
-        cas = [
-            ["--etat-cadence-s", "5"],
-            ["--etat-service", "x.json", "--etat-cadence-s", "1"],
-            ["--etat-service", "x.json", "--etat-cadence-s", "61"],
-            ["--etat-service", "x.json", "--etat-cadence-s", "+7x"],
-            ["--etat-service"],
-            ["--inconnue", "v"],
-            ["--etat-service", "", "--etat-cadence-s", "3"],
-        ]
-        for opts in cas:
+        for opts in OPTIONS_REFUSEES:
             r = [subprocess.run(cmd + ["simule", "127.0.0.1:1", *opts], capture_output=True, timeout=60) for cmd in ([REF], PREFIXE + [CBIN])]
             n += 1
             if (r[0].returncode, r[0].stdout, r[0].stderr) != (r[1].returncode, r[1].stdout, r[1].stderr):
@@ -281,4 +279,6 @@ def main():
 
 
 if __name__ == "__main__":
+    REF, CBIN = sys.argv[1:3]
+    PREFIXE = sys.argv[3:]
     main()

@@ -139,23 +139,27 @@ oracle:
 	cd oracle-engine && cargo build --release --offline --locked
 	cd oracle-vrs && cargo build --release --offline --locked
 
-# Le Rust ne suit pas la norme IGS SSR pour un bit de l'en-tête des orbites (4076) ; le filtre le remet en place,
-# sans toucher au reste, et compte les lignes changées.
-IGS_NORME := python3 -I tools/corpus_igs_norme.py
-$(CORPUS): SHELL := /bin/bash
+# Les oracles directs doivent aussi retrouver les empreintes publiées avant
+# d'appliquer les règles du C (IGS SSR, ordre de l'historique PGM en RINEX 4).
+IGS_NORME := python3 -I tools/corpus_igs_norme.py --livraison
 $(CORPUS): oracle
 	@mkdir -p $(BUILD)
-	set -o pipefail; $(ORACLE) | $(IGS_NORME) > $(CORPUS).tmp && mv $(CORPUS).tmp $(CORPUS)
+	$(ORACLE) > $@.brut
+	python3 -I tools/preuves.py corpus $@.brut
+	$(IGS_NORME) corpus < $@.brut > $@.tmp && mv $@.tmp $@
 
 $(ECORPUS): oracle
 	@mkdir -p $(BUILD)
 	$(EORACLE) > $(ECORPUS_RUST).brut
-	$(IGS_NORME) --entete < $(ECORPUS_RUST).brut > $(ECORPUS_RUST)
-	$(IGS_NORME) < $(ECORPUS_RUST).brut > $(ECORPUS).tmp && mv $(ECORPUS).tmp $(ECORPUS)
+	python3 -I tools/preuves.py corpus-engine $(ECORPUS_RUST).brut
+	$(IGS_NORME) corpus-engine --entete < $(ECORPUS_RUST).brut > $(ECORPUS_RUST).tmp && mv $(ECORPUS_RUST).tmp $(ECORPUS_RUST)
+	$(IGS_NORME) corpus-engine < $(ECORPUS_RUST).brut > $@.tmp && mv $@.tmp $@
 
 $(VCORPUS): oracle
 	@mkdir -p $(BUILD)
-	$(VORACLE) > $(VCORPUS).tmp && mv $(VCORPUS).tmp $(VCORPUS)
+	$(VORACLE) > $@.tmp
+	python3 -I tools/preuves.py corpus-vrs $@.tmp
+	mv $@.tmp $@
 
 corpus: $(CORPUS) $(ECORPUS) $(VCORPUS)
 
@@ -177,6 +181,10 @@ banc-commandes: $(VBIN) $(VJEUX)
 # Lot 3b : banc réseau du service (contrat du caster), Rust et C sur 127.0.0.1.
 banc-reseau: $(VBIN) oracle
 	python3 -I vrs/banc/reseau.py $(CARGO_TARGET_DIR)/release/gnss-vrs-ref $(VBIN) $(VBANC_PREFIXE)
+
+.PHONY: banc-reseau-c
+banc-reseau-c: $(VBIN)
+	python3 -I vrs/banc/reseau_c.py $(VBIN)
 
 # Lot 3b : banc temps réel de la répétition (rejeu, reseau, mobile autour d'un faux caster sur
 # 127.0.0.1), Rust puis C, horloge accélérée ; environ 6 minutes.
@@ -403,9 +411,18 @@ preparer-preuves: oracle
 preuves-conventions:
 	bash tools/preuves_conventions.sh "$(CONV)" "$(SSR_RUST_PATCH)"
 
-preuves-moteur: preuves-conventions
+# Le premier passage doit retrouver les sommes publiées avant de fournir la moindre
+# réponse au deuxième. test_engine-rust est un exécutable C (conventions SSR historiques).
+.PHONY: controles-c
+preuves-moteur: preuves-conventions $(TEST) $(ETEST) $(ETEST)-rust $(VTEST)
 	+$(CONV_MAKE) build/test_parity build/test_engine build/test_vrs
-	python3 -I tools/preuves.py verifier "$(CONV)/c_port/build" "$(GEL_ENTREES)"
+	python3 -I tools/preuves.py verifier "$(CONV)/c_port/build" "$(GEL_ENTREES)" --livraison "$(BUILD)"
+
+controles-c: $(TEST) $(ETEST) $(VTEST)
+	python3 -I tools/essai_contrats_c.py
+	$(TEST) --c-seul
+	$(ETEST) --c-seul
+	$(VTEST) --c-seul
 
 preuves-codec: preuves-conventions
 	+$(CONV_MAKE) build/test_parity

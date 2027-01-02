@@ -20,7 +20,8 @@ RSRCS   := $(wildcard rover/src/*.c)
 ROBJS   := $(patsubst rover/src/%.c,$(BUILD)/robj/%.o,$(RSRCS)) $(BUILD)/robj/rl_grilles.o \
            $(BUILD)/robj/sqlite3.o
 RTSRCS  := $(wildcard rover/tests/*.c)
-RTOBJS  := $(patsubst rover/tests/%.c,$(BUILD)/rtobj/%.o,$(RTSRCS)) $(BUILD)/tobj/harness.o
+RTESTS  := $(patsubst rover/tests/%.c,$(BUILD)/rtobj/%.o,$(RTSRCS))
+RTOBJS  := $(RTESTS) $(BUILD)/tobj/harness.o
 RLIB    := $(BUILD)/librover.a
 RTEST   := $(BUILD)/test_rover
 RBIN    := $(BUILD)/rtkc-rover
@@ -45,8 +46,8 @@ RVRUN     := ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_e
 sqlite-pret:
 	@TIERS_SOURCES= ../tiers/bibliotheques.sh sqlite
 $(SQLITE_DIR)/sqlite3.c $(SQLITE_DIR)/sqlite3.h: | sqlite-pret ;
-# Ceux qui lisent sqlite3.h attendent qu'il soit là.
-$(patsubst rover/src/%.c,$(BUILD)/robj/%.o,$(RSRCS)) $(RTOBJS) $(BUILD)/robj/sqlite3.o: | sqlite-pret
+# Le pilote commun tests/harness.c n'inclut pas sqlite3.h. Seuls les objets du rover l'attendent.
+$(patsubst rover/src/%.c,$(BUILD)/robj/%.o,$(RSRCS)) $(RTESTS) $(BUILD)/robj/sqlite3.o: | sqlite-pret
 
 .PHONY: rover clean-rover oracle-rover corpus-rover test-rover banc-rover normes-rover asan-rover \
         valgrind-rover fuzz-rover

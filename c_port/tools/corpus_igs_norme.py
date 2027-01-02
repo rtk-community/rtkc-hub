@@ -261,19 +261,36 @@ def transposer(nom, entree, sortie, entete):
 
 def main():
     change, ecartes, total = collections.Counter(), collections.Counter(), 0
+    contrats = collections.Counter()
+    livraison = '--livraison' in sys.argv[1:]
+    entete = '--entete' in sys.argv[1:]
+    if livraison:
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from contrats_c import attendu, couverture
+        corpus = sys.argv[sys.argv.index('--livraison') + 1]
     for ligne in sys.stdin:
         nom, sep, reste = ligne.rstrip('\n').partition('\t')
         entree, sep2, sortie = reste.partition('\t')
         if sep2:
             try:
-                e, s = transposer(nom, entree, sortie, '--entete' in sys.argv[1:])
+                e, s = transposer(nom, entree, sortie, entete)
             except NonTransposable:
                 ecartes[nom] += 1
                 continue
             change[nom] += (e, s) != (entree, sortie)
+            if livraison:
+                resultat = attendu(nom, e, s)
+                if resultat != s:
+                    contrats[nom] += 1
+                s = resultat
             ligne = nom + sep + e + sep2 + s + '\n'
         total += 1
         sys.stdout.write(ligne)
+    if livraison:
+        couverture(corpus, entete, total, ecartes, contrats)
+        print(f'Contrats du C : {sum(contrats.values())} cas vérifiés avec les règles actuelles, '
+              f'{dict(contrats)}', file=sys.stderr)
     for quoi, n in (('lignes mises à la norme IGS SSR', change), ('cas non transposables écartés', ecartes)):
         print(f'corpus : {sum(n.values())} {quoi} (' + ', '.join(f'{k} {v}' for k, v in sorted(n.items()) if v)
               + f') sur {total}', file=sys.stderr)

@@ -25,15 +25,52 @@ commandes de rejeu et l’absence des anciennes commandes de génération.
 | Relevés du banc, des pages et de la pile | `banc`, `verif-csp`, `verif-hub-complet` |
 | Effets des programmes et échanges enregistrés | `rust-fige-check`, `oracle-fige-check` et les cibles Valgrind correspondantes |
 
-Trois dépendances empêchent encore de retirer les programmes de référence.
+## Comment vérifier les trois remplacements
 
-- Les [essais de liaison de la Station](liaisons-station-c.md) et
-  `crates/hub/tests/flotte_empreinte.rs` utilisent la bibliothèque du Hub.
-  Le contrôle de flotte en C doit être validé avant le retrait de son prédécesseur.
-- `crates/station-core` utilise `gnss-engine` notamment pour les données du
-  récepteur et les observations RINEX. Le banc de parité du moteur en dépend aussi.
-- `c_port/oracle-vrs` compile le service `gnss-vrs-ref` pour les comparaisons de
-  réseau et de répétition. Le contrôle numérique de VRS seul ne couvre pas ces échanges.
+Le Hub utilise déjà les bibliothèques C. Une construction réussie ne suffit
+pas pour effacer les anciens programmes qui servent encore aux essais.
+
+| Bibliothèque | Preuve disponible en C | Condition à remplir avant retrait |
+| --- | --- | --- |
+| `crates/hub` | `c/rtkc-hub`, les 31 scénarios de `verif-integration-c` et les rejeux ci-dessus | Valider `essai-flotte-empreinte` et les [assertions du client Station](liaisons-station-c.md). Conserver les comparaisons directes d’authentification, de contrôle qualité et de services tant que leurs exigences ne sont pas toutes reprises. |
+| `gnss-engine` | `c_port/engine`, archive `libgnss_engine.a`, 298 611 cas vérifiés par `preuves-moteur` | Remplacer les usages de `station-core`, notamment RINEX et les données du récepteur. Couvrir aussi les deux comparaisons de `c/rtkc-net` (`parite`, `parite-gnss-net`) et les producteurs d’entrées. |
+| `gnss-vrs` | `c_port/vrs`, archive `libgnss_vrs.a`, 36 446 cas et contrôle réseau `banc-reseau-c` | Conserver `gv-jeux`, `gnss-vrs-ref`, les 265 cas de commandes, la comparaison exacte des réponses et journaux réseau et `banc-repetition` jusqu’à couverture équivalente. |
+
+Depuis `c_port`, `make controles-c` exécute les contrôles du codec, du moteur et
+de la station virtuelle sans archive. `make banc-reseau-c` démarre uniquement le
+programme C sur la boucle locale. Il vérifie les échanges NTRIP, les changements
+de tuile, les trames 1005, 1077 et 1097, la position calculée indépendamment à
+partir du centre de la tuile et les fichiers d’état du contrat 22. Quatre
+contre-épreuves altèrent le flux, dont une coordonnée avec CRC recalculé.
+La comparaison octet par octet avec le service Rust reste dans `banc-reseau`.
+
+### Comparer les calculs sans compilateur Rust
+
+Préparer les deux [archives d’entrées du moteur et de VRS](../../c_port/gel/LISEZ-MOI.md)
+une fois avec `make preparer-preuves`. Les conserver hors du dossier de construction.
+Elles ne contiennent aucune réponse. Le codec produit déjà ses entrées en C.
+Une fois les archives disponibles, exécuter dans `c_port`
+
+```sh
+make GEL_ENTREES=/chemin/des/entrees preuves-moteur
+```
+
+1. La copie de calcul dans `build/conventions` applique les conventions SSR du
+   témoin et l’ordre des lignes RINEX antérieur à `068580a6`. Le pilote exige
+   les empreintes publiées des entrées, des sorties, des blocs et du fichier
+   entier pour chaque corpus. Une différence arrête le rejeu de ce corpus.
+2. Les exécutables construits avec les sources courantes sont testés à leur tour.
+   Le banc exige les refus de version 7 et d’époque hors semaine des messages
+   IGS 4076 (`b7e8fa59`) et les erreurs d’ordre des lignes PGM en RINEX 4.
+   Les règles se déduisent des entrées. Elles ne lisent pas les réponses du
+   programme testé. Le banc direct avec Rust vérifie les mêmes empreintes
+   brutes avant d’appliquer ces règles.
+3. Le premier passage couvre les 631 937 cas. Le second contrôle 296 880 cas de
+   codec et 36 446 cas VRS. Le moteur passe deux fois, avec 296 569 cas dans les
+   conventions actuelles et 298 609 dans la variante C `test_engine-rust`.
+   Les 2 042 puis 2 cas non transposables du filtre SSR restent vérifiés lors
+   du premier passage. La répartition par fonction est exigée. Les deux
+   lectures ne s’additionnent pas.
 
 ## Mesures et état initial
 
