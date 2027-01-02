@@ -142,9 +142,16 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("releve_cadastre", false)
         set(v) = p.edit().putBoolean("releve_cadastre", v).apply()
 
+    var projetActif: String
+        get() = str("projet_actif", Projets.INITIAL)
+        set(v) = put("projet_actif", v)
+
+    private val cleCouche: String
+        get() = if (projetActif == Projets.INITIAL) "releve_couche" else "releve_couche_$projetActif"
+
     var releveCouche: String
-        get() = str("releve_couche", "")
-        set(v) = put("releve_couche", v)
+        get() = str(cleCouche, "")
+        set(v) = put(cleCouche, v)
 
     var selectedCaster: String
         get() = str("caster", "")

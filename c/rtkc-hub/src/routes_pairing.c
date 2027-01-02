@@ -624,8 +624,11 @@ static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t
 		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, nom, false, false, true);
 		if (pris == MH_NOM_ERREUR)
 			return 500;
-		if (pris == MH_NOM_LIBRE)
+		if (pris == MH_NOM_LIBRE) {
+			if (reserve_dans_lot(noms, i, nom))
+				return 409;
 			continue;
+		}
 		if (pris != MH_NOM_BASE)
 			return 409;
 		if (remplacer) {
@@ -640,34 +643,9 @@ static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t
 				return 409;
 			continue;
 		}
-		if (!creer)
-			return 409;
-		/* Une seule lecture, y compris pour un réseau possédant plusieurs homonymes. */
-		const char *base[] = {nom};
-		r = mh_q(db, "WITH occupes AS (SELECT lower(mountpoint) nom FROM bases UNION"
-			 " SELECT lower(target_mount) FROM transform_rules), candidats AS ("
-			 " SELECT n,left($1::text,99-length(n::text))||'-'||n::text nom"
-			 " FROM generate_series(2, (SELECT count(*)::int+24 FROM occupes)) n)"
-			 " SELECT c.nom FROM candidats c LEFT JOIN occupes o ON lower(c.nom)=o.nom"
-			 " WHERE o.nom IS NULL ORDER BY c.n LIMIT 21", 1, base, nullptr);
-		if (!mh_db_ok(r)) {
-			PQclear(r);
-			return 500;
-		}
-		bool trouve = false;
-		for (int k = 0; k < PQntuples(r) && !trouve; ++k) {
-			const char *proposition = PQgetvalue(r, k, 0);
-			if (reserve_dans_lot(noms, i, proposition))
-				continue;
-			pris = mh_nom_montage(db, &c->app->cfg, proposition, false, false, true);
-			if (pris == MH_NOM_ERREUR)
-				break;
-			if (pris == MH_NOM_LIBRE)
-				trouve = json_array_set_new(noms, i, json_string(proposition)) == 0;
-		}
-		PQclear(r);
-		if (!trouve)
-			return 409;
+		/* Le nom vient de la Station. Le Hub n'en invente pas un autre :
+		 * l'opérateur remplace la base existante ou refuse la demande. */
+		return 409;
 	}
 	return 0;
 }
@@ -1905,38 +1883,6 @@ fin:
 	mh_db_release(c->app->db, db);
 }
 
-/* Un nom pris par un tiers peut recevoir un suffixe. Montrer le résultat
- * du même calcul que lors de l'accord, sans réserver ni créer de base. */
-static void annoncer_noms(mh_ctx *c, mh_db *db, const char *id, json_t *demande)
-{
-	json_t *existantes = json_object_get(demande, "existing_bases");
-	json_t *propositions = json_object_get(demande, "proposed");
-	json_t *pipes = json_object_get(demande, "pipelines");
-	size_t n = json_array_size(pipes);
-	if (!n)
-		n = 1;
-	bool conflit = false;
-	json_t *noms = json_array();
-	for (size_t i = 0; i < n; ++i) {
-		json_t *base = json_array_get(existantes, i);
-		json_t *nom = json_array_get(propositions, i);
-		if (json_is_object(base)) {
-			if (json_is_true(json_object_get(base, "linked")))
-				nom = json_object_get(base, "mountpoint");
-			else
-				conflit = true;
-		}
-		if (!json_is_string(nom) || json_array_append(noms, nom)) {
-			json_decref(noms);
-			return;
-		}
-	}
-	size_t connues;
-	if (conflit && !attribuer(c, db, id, pipes, noms, true, false, false, &connues))
-		json_object_set(demande, "suggested_mountpoints", noms);
-	json_decref(noms);
-}
-
 /* GET /api/v1/pairing (opérateur) */
 void mh_h_pairing_list(mh_ctx *c)
 {
@@ -1988,7 +1934,6 @@ void mh_h_pairing_list(mh_ctx *c)
 				continue;
 			json_object_set_new(demande, "wait", json_boolean(mh_db_bool(demandes, k, 1)));
 			json_object_set_new(demande, "existing_bases", json_loads(PQgetvalue(demandes, k, 4), 0, nullptr));
-			annoncer_noms(c, db, identifiant, demande);
 			if (!PQgetisnull(demandes, k, 2)) {
 				json_object_set_new(demande, "existing_mountpoint", jstr(demandes, k, 2));
 				json_object_set_new(demande, "existing_base", jstr(demandes, k, 3));
@@ -2193,7 +2138,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 	if (attribution) {
 		mh_api_error(c, attribution == 400 ? MH_E_BAD_REQUEST : attribution == 409 ? MH_E_CONFLICT : MH_E_INTERNAL,
 			     nullptr, attribution == 400 ? "nom de base invalide (lettres, chiffres, _ - . ; 100 car. max)"
-						 : "nom indisponible pour la liaison", 0);
+						 : "nom déjà pris ou réservé, ou base arrêtée : remplacer sa Station, réactiver la base, ou changer le point de montage dans la Station", 0);
 		goto out;
 	}
 	pairs = json_array();

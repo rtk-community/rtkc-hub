@@ -19,13 +19,13 @@ for dataset in "${datasets[@]}"; do
     lock "$dataset"
 done
 exec {gate}<&-
-case "${1:-} ${2:-}" in
-    "/bin/bash /opt/rtkc/lanceur.sh")
+case "${1:-} ${2:-} ${3:-}" in
+    "/bin/bash /opt/rtkc/lanceur.sh /bin/bash")
         for volume in /ginan/products /ginan/outputs; do
             [[ -d $volume && -w $volume && -x $volume ]] ||
                 { echo "Ginan write volume unavailable: $volume" >&2; exit 1; }
         done ;;
-    "/usr/local/bin/docker-entrypoint.sh mongod")
+    "/bin/bash /opt/rtkc/lanceur.sh /usr/local/bin/docker-entrypoint.sh")
         [[ -d /data/db && -w /data/db && -x /data/db ]] ||
             { echo "MongoDB data directory is not writable" >&2; exit 1; } ;;
 esac

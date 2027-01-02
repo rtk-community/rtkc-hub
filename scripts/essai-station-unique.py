@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Essais du programme Station C. Lancer sous unshare -rn, sans périphérique."""
+"""Essais du programme Station C. Réseau isolé, sans périphérique."""
 
 import argparse
 from contextlib import contextmanager
@@ -8,8 +8,10 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -218,13 +220,31 @@ def flux(binaire, cfg):
             exiger(proc.returncode == 0, f'Arrêt anormal de la Station ({proc.returncode})')
 
 
+def isoler(binaire):
+    commande = [sys.executable, '-I', str(Path(__file__).resolve()), '--isole', str(binaire)]
+    if os.geteuid() == 0:
+        lanceur = ['unshare', '-n']
+    elif shutil.which('sudo') and subprocess.run(['sudo', '-n', 'true'], stderr=subprocess.DEVNULL).returncode == 0:
+        # Seules la création du réseau et l'activation de lo nécessitent ces droits.
+        lanceur = ['sudo', '-n', 'unshare', '-n']
+        commande = ['setpriv', '--reuid', str(os.getuid()), '--regid', str(os.getgid()),
+                    '--init-groups', '--', *commande]
+    else:
+        # Poste sans sudo non interactif, si le noyau autorise les espaces utilisateur.
+        lanceur = ['unshare', '-rn']
+    print('Isolation réseau via ' + ' '.join(lanceur), flush=True)
+    os.execvp(lanceur[0], [*lanceur, 'sh', '-ec', 'ip link set lo up; exec "$@"', 'sh', *commande])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('programme', type=Path)
+    parser.add_argument('--isole', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     binaire = args.programme.resolve(strict=True)
+    if not args.isole:
+        isoler(binaire)
     exiger([nom for _, nom in socket.if_nameindex()] == ['lo'], 'Espace réseau isolé requis')
-    subprocess.run(['ip', 'link', 'set', 'lo', 'up'], check=True)
     with tempfile.TemporaryDirectory(prefix='station-unique-') as tmp:
         os.chdir(tmp)
         os.environ['HOME'] = os.environ['STATION_BASE_DIR'] = tmp

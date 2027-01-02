@@ -1765,7 +1765,7 @@ station-c23:
 # Le programme unique, deux sources TCP simulées, aucune commande au matériel.
 .PHONY: essai-station-unique
 essai-station-unique: station-c23
-	unshare -rn $(PYTHON) -I ../../scripts/essai-station-unique.py "$(abspath $(STATION_C))"
+	$(PYTHON) -I ../../scripts/essai-station-unique.py "$(abspath $(STATION_C))"
 
 # Appairage et première diffusion d'une vraie Station C avec le hub C et le vrai caster : rejoués
 # chaque semaine par c23-preuves.yml, et à la main (git prend les sources de la Station).

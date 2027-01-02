@@ -34,10 +34,10 @@
       parties: "Parties des appairages", demandes: "Demandes", auto: "Validation automatique", decisions: "Décisions des dernières 24 h",
       enAttente: "en attente", sansNom: "Station sans nom",
       baseProposee: "Base proposée", basesProposees: "Bases proposées", existante: "base existante", nouvelle: "nouvelle base", aucune: "aucune", dejaReliee: "déjà reliée",
-      remplacerToutes: "Remplacer les bases existantes", sansRemplacer: "Sans remplacement, le Hub crée de nouvelles bases avec des noms libres. Les anciennes restent sans Station.",
-      melange: function (n) { return "Déjà dans le Hub : " + n + ". Pour créer de nouvelles bases, donnez un autre nom ici. Pour garder les bases existantes, refusez la demande, puis reliez d’abord leurs récepteurs seuls depuis la Station."; },
+      remplacerToutes: "Remplacer les bases existantes", nomPrisX: function (n) { return "Nom déjà pris dans le Hub : " + n + ". Cochez le remplacement si c’est la même base. Sinon, changez le point de montage dans la Station, puis refaites la demande."; },
+      nomStationX: "Nom donné par la Station. Il se change dans la Station.",
+      melange: function (n) { return "Déjà dans le Hub : " + n + ". Pour garder ces bases, refusez la demande, puis reliez d’abord leurs récepteurs seuls depuis la Station. Pour de nouvelles bases, changez leur point de montage dans la Station."; },
       melangeEtat: "Une base archivée ou en quarantaine se réactive d’abord dans sa fiche.",
-      nomPris: function (n) { return "Rien n’a été accepté : le nom " + n + " est celui d’une base existante."; },
       nRecepteurs: function (n) { return n + " récepteurs"; },
       recepteur: "Récepteur", recepteurs: "Récepteurs", nonIndique: "non indiqué", nonIndiquee: "non indiquée",
       position: "Position approchée", environ: "≈ 1 km", adresse: "Adresse", logiciel: "Logiciel",
@@ -68,7 +68,6 @@
       couperPublication: "Couper la publication", publicationCoupee: "Publication coupée. Le nom et l’historique sont conservés.",
       couperT: function (mp) { return "Couper la publication de " + mp + " ?"; },
       couperX: "Le mot de passe sera retiré et la source déconnectée. La base gardera son nom et son historique.",
-      nomFinal: "Nom après accord", nomsFinaux: "Noms après accord",
       nomModifie: "Le nom a changé. Vérifiez le nom proposé avant d’accepter.",
       delier: "Délier", delierT: function (nom) { return "Délier la Station « " + nom + " » ?"; },
       delierX: function (noms) { return "Le hub coupera les accès de cette Station et la publication de " + noms + ". Chaque base gardera son nom et son historique. La Station pourra demander un nouvel appairage."; },
@@ -121,10 +120,10 @@
       parties: "Pairing sections", demandes: "Requests", auto: "Automatic approval", decisions: "Decisions of the last 24 h",
       enAttente: "pending", sansNom: "Unnamed Station",
       baseProposee: "Proposed base", basesProposees: "Proposed bases", existante: "existing base", nouvelle: "new base", aucune: "none", dejaReliee: "already linked",
-      remplacerToutes: "Replace the existing bases", sansRemplacer: "Without replacement, the Hub creates new bases with available names. The old ones are left without a Station.",
-      melange: function (n) { return "Already in the Hub: " + n + ". To create new bases, enter another name here. To keep the existing bases, refuse the request, then link their receivers alone first from the Station."; },
+      remplacerToutes: "Replace the existing bases", nomPrisX: function (n) { return "Name already taken in the Hub: " + n + ". Tick the replacement if it is the same base. Otherwise, change the mountpoint in the Station, then send the request again."; },
+      nomStationX: "Name given by the Station. Change it in the Station.",
+      melange: function (n) { return "Already in the Hub: " + n + ". To keep these bases, refuse the request, then link their receivers alone first from the Station. For new bases, change their mountpoint in the Station."; },
       melangeEtat: "An archived or quarantined base must first be reactivated from its details page.",
-      nomPris: function (n) { return "Nothing was accepted: the name " + n + " belongs to an existing base."; },
       nRecepteurs: function (n) { return n + " receivers"; },
       recepteur: "Receiver", recepteurs: "Receivers", nonIndique: "not given", nonIndiquee: "not given",
       position: "Approximate position", environ: "≈ 1 km", adresse: "Address", logiciel: "Software",
@@ -155,7 +154,6 @@
       couperPublication: "Stop publishing", publicationCoupee: "Publishing stopped. The name and history were kept.",
       couperT: function (mp) { return "Stop publishing " + mp + "?"; },
       couperX: "The password will be removed and the source disconnected. The base will keep its name and history.",
-      nomFinal: "Name after approval", nomsFinaux: "Names after approval",
       nomModifie: "The name has changed. Check the proposed name before accepting.",
       delier: "Unlink", delierT: function (nom) { return "Unlink Station “" + nom + "”?"; },
       delierX: function (noms) { return "The hub will revoke this Station’s access and stop publishing " + noms + ". Each base will keep its name and history. The Station can request pairing again."; },
@@ -256,17 +254,6 @@
     var toutes = prises.length > 0 && noms.length === r.pipelines.length && bases.every(function (b) { return b && b.available && !b.unlinked; });
     return { bases: bases, prises: prises, toutes: toutes, melange: prises.length > 0 && !toutes };
   }
-  // Une base arrêtée bloque l'accord tant que son nom est demandé : même règle que le hub, y compris
-  // le nom d'origine avant le suffixe pour le récepteur relié. Un autre nom crée une nouvelle base.
-  function accordPossible(bloquees, noms) {
-    return noms.every(function (nom, i) {
-      var n = nom.trim().toLowerCase();
-      return /^[a-z0-9_.-]{1,100}$/.test(n) && bloquees.every(function (b) {
-        var mp = b.mountpoint.toLowerCase();
-        return n !== mp && !(b.linked && b.rang === i && n === mp.replace(/-[0-9]+$/, ""));
-      });
-    });
-  }
   function arretee(b) { return !!b && (b.state === "archived" || b.state === "quarantine"); }
   // Largeur de la carte i sur n : trois par ligne, et la dernière ligne toujours pleine.
   function largeurCarte(i, n) {
@@ -276,10 +263,10 @@
   function carte(r, lg, x, largeur) {
     var pipes = r.pipelines || [], noms = proposees(r), exists = !!r.existing_base, k = cleId(r.id), ex = existantes(r);
     // Un nom gardé après déliaison sera repris sur accord, sans remplacer une autre Station.
-    var premiere = (r.existing_bases || [])[0], suggestions = r.suggested_mountpoints || [];
+    var premiere = (r.existing_bases || [])[0];
     var bloquees = [];
     (r.existing_bases || []).forEach(function (b, i) {
-      if (arretee(b) && b.linked) { bloquees.push({ mountpoint: b.mountpoint, linked: true, rang: i }); }
+      if (arretee(b) && b.linked) { bloquees.push({ mountpoint: b.mountpoint, linked: true }); }
     });
     var garde = pipes.length <= 1 && premiere && premiere.unlinked && premiere.linked;
     if (pipes.length <= 1 && premiere && premiere.linked) { noms[0] = premiere.mountpoint; }
@@ -290,10 +277,10 @@
       : noms[0] ? esc(noms[0]) + " · " + (garde ? x.nomConserve : exists ? x.existante : x.nouvelle) : x.aucune;
     var etat = premiere && premiere.linked ? premiere.state : r.existing_base;
     var blocage = pipes.length > 1 ? "" : etat === "archived" ? x.archivee : etat === "quarantine" ? x.quarantaine : "";
-    if (blocage && !suggestions.length && !bloquees.length && (r.existing_mountpoint || noms[0])) {
-      bloquees.push({ mountpoint: r.existing_mountpoint || noms[0], linked: false, rang: 0 });
+    if (blocage && !bloquees.length && (r.existing_mountpoint || noms[0])) {
+      bloquees.push({ mountpoint: r.existing_mountpoint || noms[0], linked: false });
     }
-    var interdit = bloquees.length > 0 || (blocage && !suggestions.length);
+    var interdit = bloquees.length > 0 || !!blocage;
     if (blocage) { base += " · " + blocage; }
     var rec = (r.receivers || []).length ? esc(r.receivers.join(", ")) : x.nonIndique;
     var pos = typeof r.lat === "number" && typeof r.lon === "number" ? S.nb(r.lat, lg, 2) + "°, " + S.nb(r.lon, lg, 2) + "° · " + x.environ : x.nonIndiquee;
@@ -301,48 +288,38 @@
     var fr = lg === "fr", remplacement = pipes.length > 1 ? ex.toutes : exists && !(premiere && premiere.linked) && !blocage && noms.length === 1;
     var c = remplacement && st.remplacer[r.id];
     var choix = remplacement ? '<label><input type="checkbox" data-pa-remplacer="' + esc(r.id) + '"' +
-      (c ? " checked" : "") + '> ' + (pipes.length > 1 ? x.remplacerToutes + "</label>" + texte(x.sansRemplacer) :
-        (fr ? "Remplacer la Station de " : "Replace the Station for ") +
-      esc(r.existing_mountpoint || noms[0]) + "</label>" + texte(fr ?
-        "Sans remplacement, le Hub donne un nom libre à la nouvelle base." :
-        "Without replacement, the Hub assigns an available name to the new base.")) :
+      (c ? " checked" : "") + '> ' + (pipes.length > 1 ? x.remplacerToutes :
+        (fr ? "Remplacer la Station de " : "Replace the Station for ") + esc(r.existing_mountpoint || noms[0])) + "</label>" +
+      (c ? "" : '<div data-pa-pris>' + S.message("warn", esc(x.nomPrisX(pipes.length > 1 ?
+        ex.prises.map(function (b) { return b.mountpoint; }).join(", ") : r.existing_mountpoint || noms[0]))) + "</div>") :
       ex.melange ? '<div data-pa-melange>' + S.message("warn", esc(x.melange(ex.prises.map(function (b) { return b.mountpoint; }).join(", "))) +
         (ex.prises.some(function (b) { return !b.available; }) ? " " + x.melangeEtat : "")) + "</div>" : "";
     if (c && !r.wait) {
       choix += S.champ("pa-code-" + k, x.codeLu, S.brouillon("pa-code-" + k, ""), { aide: x.codeAide, attrs: ' autocomplete="off" maxlength="12" data-pa-code' });
     }
-    // Dans un lot mêlant des bases existantes et nouvelles, l'opérateur
-    // doit choisir lui-même les noms libres. Un suffixe n'est qu'une aide.
-    var aSaisir = ex.melange ? suggestions.filter(function (_, i) {
-      return ex.bases[i] && !ex.bases[i].linked;
-    }) : [];
-    var finaux = [];
     var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
       var b = (r.existing_bases || [])[i], id = "pa-mp-" + k + "-" + i;
-      var initial = b && (b.linked || c) ? b.mountpoint : (!ex.melange && suggestions[i]) || noms[i] || "";
-      var conserve = b && b.linked && !b.unlinked && !arretee(b);
-      var valeur = conserve ? initial : c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial);
-      finaux.push(valeur);
+      var initial = b && (b.linked || c) ? b.mountpoint : noms[i] || "";
+      // Le point de montage vient de la Station ; il se saisit seulement si elle n'en donne aucun.
+      var fixe = !!initial;
+      var valeur = !fixe ? S.brouillon(id, "") : c && p === null && r.existing_mountpoint || initial;
       return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,
-        { etat: c || conserve ? "" : S.modifie(id, initial), attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
+        { etat: fixe ? "" : S.modifie(id, initial), aide: fixe ? x.nomStationX : "", attrs: ' maxlength="100" data-pa-mp' + (fixe ? " readonly" : " required") });
     }).join("");
-    return '<section class="p ' + largeur + ' demande-station"' + (interdit ? ' data-pa-bloquees="' + esc(JSON.stringify(bloquees)) + '"' : "") + '><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
+    return '<section class="p ' + largeur + ' demande-station"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + '</div><div class="demande-corps"><div>' +
       S.cle(pipes.length > 1 ? x.basesProposees : x.baseProposee, base) + S.cle((r.receivers || []).length > 1 ? x.recepteurs : x.recepteur, rec) +
       S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) +
       '<details class="base-pli"><summary>' + (lg === "en" ? "Request details" : "Détails de la demande") + "</summary>" +
       S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details></div><div>" +
-      champs + choix + (aSaisir.length && !interdit ?
-        S.cle(fr ? "Suggestions de noms libres" : "Suggested available names", esc(aSaisir.join(", "))) : "") +
-      (suggestions.length && !interdit && !ex.melange ?
-        S.cle(finaux.length > 1 ? x.nomsFinaux : x.nomFinal, '<span data-pa-finaux>' + esc(finaux.join(", ")) + "</span>") : "") +
+      champs + choix +
       (interdit ? texte((fr ?
-        "Réactivez la base archivée ou en quarantaine depuis sa fiche, donnez un autre nom pour créer une nouvelle base, ou refusez la demande." :
-        "Reactivate the archived or quarantined base from its details page, enter another name to create a new base, or refuse the request.") + " " +
+        "Réactivez la base archivée ou en quarantaine depuis sa fiche, ou refusez la demande. Pour une nouvelle base, changez le point de montage dans la Station." :
+        "Reactivate the archived or quarantined base from its details page, or refuse the request. For a new base, change the mountpoint in the Station.") + " " +
         bloquees.map(function (b) {
           return '<a href="base.html#' + encodeURIComponent(b.mountpoint) + '/acces">' + esc(b.mountpoint) + "</a>";
         }).join(" · ")) : "") +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (st.envois[r.id] || (interdit && !accordPossible(bloquees, finaux)) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</div></div></section>";
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (st.envois[r.id] || interdit || ex.melange || (remplacement && !c) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</div></div></section>";
   }
   function stationsReliees(d, lg, x) {
     var r = d.liees;
@@ -621,23 +598,6 @@
     main.querySelectorAll("[data-pa-remplacer]").forEach(function (c) {
       c.addEventListener("change", function () { st.remplacer[c.getAttribute("data-pa-remplacer")] = c.checked; outils.rendre(); });
     });
-    main.querySelectorAll("[data-pa-finaux]").forEach(function (ligne) {
-      var champs = Array.from(ligne.closest("section").querySelectorAll("[data-pa-mp]"));
-      champs.forEach(function (el) {
-        el.addEventListener("input", function () {
-          ligne.textContent = champs.map(function (champ) { return champ.value.trim(); }).join(", ");
-        });
-      });
-    });
-    main.querySelectorAll("[data-pa-bloquees]").forEach(function (section) {
-      var bloquees = JSON.parse(section.getAttribute("data-pa-bloquees"));
-      var champs = Array.from(section.querySelectorAll("[data-pa-mp]")), bouton = section.querySelector("[data-pa-accepter]");
-      champs.forEach(function (el) {
-        el.addEventListener("input", function () {
-          bouton.disabled = !accordPossible(bloquees, champs.map(function (champ) { return champ.value; }));
-        });
-      });
-    });
     function etat(b, mp, cible) {
       var envoyer = function () {
         return api("/api/v1/bases/" + encodeURIComponent(mp) + "/state", { methode: "POST", corps: { state: cible } }).then(function () {
@@ -679,10 +639,6 @@
         var mps = champs.map(function (el) { return el.value.trim(); });
         var vide = champs.find(function (el) { return !el.value.trim(); });
         if (vide) { vide.focus(); vide.reportValidity(); return; }
-        var ex = existantes(r), pris = ex.melange && mps.find(function (m) {
-          return ex.prises.some(function (b) { return b.mountpoint.toLowerCase() === m.toLowerCase(); });
-        });
-        if (pris) { fini("demandes", "err", x.nomPris(pris)); return; }
         var corps = { mountpoints: mps, create: true, exact_mountpoints: true };
         if (ch && ch.checked) {
           if (r.wait) { corps.replace_existing = true; corps.create = false; }

@@ -124,12 +124,10 @@
 	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))) DESC," \
 	" (x.pipeline=" PIPE ") DESC,x.last_at DESC,x.pipeline LIMIT 1"
 
-/* Une base déliée, archivée ou en quarantaine n'est retenue que pour le même nom, le nom
- * d'avant le suffixe du Hub ou un nom vide. La clé reste reconnue comme retirée : un autre
+/* Une base déliée, archivée ou en quarantaine n'est retenue que pour le même nom ou un nom vide. La clé reste reconnue comme retirée : un autre
  * nom crée une base, toujours sur accord humain. */
 #define SQL_LIAISON_MEME_NOM(BASE, NOM) \
-	"(coalesce(" NOM ",'')='' OR lower(" BASE ")=lower(" NOM ")" \
-	" OR lower(regexp_replace(" BASE ",'-[0-9]+$',''))=lower(" NOM "))"
+	"(coalesce(" NOM ",'')='' OR lower(" BASE ")=lower(" NOM "))"
 
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \

@@ -256,9 +256,10 @@ static void essai_json(void)
 	json_decref(o);
 
 	/* Vue d'ensemble : compteurs ajoutés aux vrais. */
-	doc = json_pack("{s:{}, s:{}, s:{}, s:n}", "bases", "bases_by_state", "sessions_open", "qc_score_avg");
+	doc = json_pack("{s:{}, s:{}, s:{}, s:n, s:i}", "bases", "bases_by_state", "sessions_open", "qc_score_avg", "bases_comptees", 0);
 	CHECK(doc && mh_demo_overview(doc, T0) == 0);
 	CHECK(json_integer_value(json_object_get(json_object_get(doc, "bases"), "local")) == MH_DEMO_NB_BASES);
+	CHECK(json_integer_value(json_object_get(doc, "bases_comptees")) == MH_DEMO_NB_BASES);
 	CHECK(json_integer_value(json_object_get(json_object_get(doc, "sessions_open"), "client")) == MH_DEMO_NB_ROVERS);
 	CHECK(json_integer_value(json_object_get(json_object_get(doc, "bases_by_state"), "degraded")) == 1);
 	CHECK(json_is_true(json_object_get(doc, "demo")));

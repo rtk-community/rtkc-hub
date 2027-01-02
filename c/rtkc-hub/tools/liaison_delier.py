@@ -56,8 +56,8 @@ def delier(d, port, admin, sql, gestion, ouvrir, station):
         verifier(rep['state'] == 'pending', f'{nom} attend un accord humain')
         return ident
 
-    def accepter(nom, ident, bases, creation, proposition=None):
-        rep = gestion(f'pairing{ident}/accept', {'mountpoints': proposition or bases, 'create': True})
+    def accepter(nom, ident, bases, creation):
+        rep = gestion(f'pairing{ident}/accept', {'mountpoints': bases, 'create': True})
         verifier(rep['mountpoints'] == bases and rep['created_base'] is creation,
                  f'{nom} : noms attribués, création attendue = {creation}')
         blocs = station(nom, ident)['hub']['bases']
@@ -170,7 +170,10 @@ def delier(d, port, admin, sql, gestion, ouvrir, station):
     verifier(publication(voisins) == autres, 'publication voisine inchangée')
 
     # Un homonyme n’hérite ni du nom ni de son historique.
-    tiers = accepter('Autre', demander('Autre', ['DUNE1']), ['DUNE1-2'], True, proposition=['DUNE1'])
+    homonyme = demander('Autre', ['DUNE1'])
+    gestion(f'pairing{homonyme}/accept', {'mountpoints': ['DUNE1'], 'create': True}, 409)
+    station('Autre', homonyme + '/withdraw', {})
+    tiers = accepter('Autre', demander('Autre', ['DUNE1-2']), ['DUNE1-2'], True)
     acces(tiers, True)
     sans_liaison()
     regles = gestion('pairing/auto')['policy']

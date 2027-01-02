@@ -31,7 +31,7 @@ static json_t *version(const json_t *v)
 	return json_stringn(s, n);
 }
 
-static bool ancien(const json_t *at, int64_t now_ns)
+bool mh_inventaire_ancien(const json_t *at, int64_t now_ns)
 {
 	int64_t s;
 	int32_t ns;
@@ -68,7 +68,7 @@ void mh_programmes_vue(json_t *state, int64_t now_ns)
 	}
 	const json_t *deb = json_object_get(brut, "debian_auto");
 	json_t *vue = json_pack("{s:o, s:b, s:o}", "debian_auto", json_is_boolean(deb) ? json_boolean(json_is_true(deb)) : json_null(),
-				"stale", ancien(json_object_get(up, "at"), now_ns), "items", items);
+				"stale", mh_inventaire_ancien(json_object_get(up, "at"), now_ns), "items", items);
 	/* Mémoire épuisée : rien plutôt que la valeur non contrôlée. */
 	if (!vue || json_object_set_new(up, "programs", vue) != 0)
 		json_object_del(up, "programs");

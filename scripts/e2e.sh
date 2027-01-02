@@ -1977,7 +1977,7 @@ if [ -z "${STATION_C:-}" ]; then
     STATION_C="$("$ROOT/scripts/station-c23.sh")" || fail "construction de la Station C"
   fi
 fi
-unshare -rn python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || fail "contrats de la Station C"
+python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || fail "contrats de la Station C"
 # Récepteur A : GPS seul (Galileo retiré, sa 1077 clôt l'époque) ; récepteur B : le flux complet.
 python3 - "$W/post/sim.rtcm" "$W/multi/a.rtcm" <<'PY' || fail "préparation du récepteur A"
 import sys
@@ -2043,9 +2043,7 @@ id = "b"
 kind = "tcp_server"
 listen = "127.0.0.1:18143"
 EOF
-# Le contrôle HTTP 401 plus bas porte aussi sur le fichier entier. Garder son
-# programme d'origine tant que cette réponse n'est pas prouvée côté C.
-STATION_BASE_DIR="$W/multi" "$B/rtkc-station-master" --config "$W/multi/station.toml" > "$W/multi/station.log" 2>&1 & MU_PID=$!; PIDS+=($MU_PID)
+STATION_BASE_DIR="$W/multi" "$STATION_C" --config "$W/multi/station.toml" > "$W/multi/station.log" 2>&1 & MU_PID=$!; PIDS+=($MU_PID)
 sleep 14
 python3 - <<'PY' > "$W/multi/flux.json" || fail "flux des récepteurs : $(cat "$W/multi/flux.json")"
 import socket, time, json
@@ -2096,12 +2094,21 @@ PY
 # essai-station-unique.py. Les données des trois chaînes restent vérifiées ici.
 curl -fsS "127.0.0.1:18141/api/flux/history?minutes=10&points=50" | json "len(d['chains'])" | has -x 3 || fail "historique des flux"
 curl -fsS 127.0.0.1:18141/api/settings | json "[p['complete'] for p in d['pipelines']] + [d['pipelines'][2]['secours']]" | has -F "[['b'], [], [], ['b']]" || fail "réglages : complément et secours"
-curl -fsS 127.0.0.1:18141/api/update | json "d['edition'], d['pending']" | has -x "master None" || fail "état de mise à jour"
-# La station refuse (401) avant d'avoir lu tout le fichier et ferme : curl peut alors finir en
-# « échec d'envoi » (code 55) après avoir reçu la réponse. Sous « set -e », l'affectation arrêtait
-# tout le script sans message (CI du 25/11). Le code HTTP reçu reste vérifié juste après.
-code=$(curl -s -o "$W/multi/up.json" -w '%{http_code}' -X POST -H 'content-type: application/octet-stream' "${ST_BAD[@]}" --data-binary @"$W/multi/a.rtcm" 127.0.0.1:18141/api/update/upload) || true
-[ "$code" = 401 ] || fail "mise à jour sans connexion : HTTP $code"
+curl -fsS 127.0.0.1:18141/api/update | json "d['edition'], d['pending']" | has -x "station None" || fail "état de mise à jour"
+# Un petit corps atteint le contrôle de connexion. Pour le fichier entier, la
+# Station C refuse la taille avant de lire les données et peut fermer pendant l'envoi.
+head -c 1024 "$W/multi/a.rtcm" > "$W/multi/1k.rtcm" || fail "extrait RTCM"
+[ "$(wc -c < "$W/multi/1k.rtcm")" -eq 1024 ] || fail "extrait RTCM incomplet"
+verifier_refus_station() {
+  local fichier=$1 attendu=$2 code retour=0
+  code=$(curl -s -o "$W/multi/up.json" -w '%{http_code}' -X POST -H 'content-type: application/octet-stream' \
+    "${ST_BAD[@]}" --data-binary @"$fichier" 127.0.0.1:18141/api/update/upload) || retour=$?
+  [ "$retour" = 0 ] || [ "$retour" = 55 ] || fail "envoi du fichier interrompu (curl $retour)"
+  [ "$code" = "$attendu" ] || fail "mise à jour sans connexion ($fichier) : HTTP $code, attendu $attendu"
+  ok "mise à jour sans connexion, $(wc -c < "$fichier") octets, HTTP $code"
+}
+verifier_refus_station "$W/multi/1k.rtcm" 401
+verifier_refus_station "$W/multi/a.rtcm" 413
 kill "$MU_PID" 2>/dev/null; wait "$MU_PID" 2>/dev/null || true
 # Le troisième récepteur complète la chaîne A au même titre que B.
 sed -i 's/^from = \["b"\]$/from = ["b", "s"]/' "$W/multi/station.toml"

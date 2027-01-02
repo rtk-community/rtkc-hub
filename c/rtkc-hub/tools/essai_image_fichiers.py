@@ -115,6 +115,13 @@ def essais(args, st, racine):
              re.search(r'(?m)^COPY LICENSE THIRD_PARTY\.md /usr/share/doc/rtkc-hub/$', texte) is not None
              and all((DEPOT / f).is_file() for f in ('LICENSE', 'THIRD_PARTY.md')))
 
+    # COPY garde les droits des sources : un dépôt récupéré avec un umask strict (077) donnerait au compte
+    # rtkc des pages et des migrations illisibles. Les droits sont donc rendus avant le changement de compte.
+    fin = texte[texte.rindex('\nFROM '):]
+    droits = fin.find('\nRUN chmod -R a+rX /usr/share/rtkc-hub /usr/share/doc/rtkc-hub\n')
+    verifier('fichiers lisibles par le compte rtkc, quels que soient les droits des sources',
+             fin.rfind('\nCOPY ') < droits < fin.find('\nUSER rtkc\n'))
+
     print('Le hub démarre avec cette arborescence')
     image = racine / 'image'
     arborescence(image)

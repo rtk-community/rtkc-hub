@@ -57,4 +57,11 @@ NODISCARD int mh_smtp_clair(const char *url);
  * (journalisé ; jamais l'URL ni le mot de passe). */
 int mh_mail_send(const mh_config *cfg, const char *to, const char *subject, const char *body);
 
+/* Pourquoi un envoi a échoué, sans transmettre le dialogue : identifiants refusés (535), destinataire refusé
+ * pour de bon (réponse 5xx à « RCPT »), ou autre chose (à réessayer). */
+typedef enum { MH_MAIL_AUTRE, MH_MAIL_REFUS_IDENTIFICATION, MH_MAIL_REFUS_DESTINATAIRE } mh_mail_refus;
+/* Notification du réseau en UTF-8. */
+int mh_mail_alerte(const mh_config *cfg, const char *to_addr, const char *subject, const char *body,
+		   mh_mail_refus *refus);
+
 #endif

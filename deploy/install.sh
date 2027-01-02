@@ -246,6 +246,9 @@ if [[ ! "$fuseau" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || ! -f "/usr/share/zo
   die "HUB_TIMEZONE invalide dans .env (exemple : Europe/Paris)"
 fi
 envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
+# Le relevé de la machine distingue un refus explicite d'une activation encore à faire.
+# Cette indication ne charge ni ne désactive de règle.
+envset HUB_FIREWALL_EXPECTED "$((1 - NO_FW))"
 # Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
 . deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
 # De même pour le moteur du VBS (HUB_VBS=off ou on).
@@ -604,7 +607,7 @@ if [ "${PARE_FEU_A_CONFIRMER:-0}" = 1 ]; then
   echo "  Vérifiez l’accès dans une deuxième session, puis lancez sudo rtkc-pare-feu confirmer dans les deux minutes."
 fi
 echo "  Mise à jour : sudo ./deploy/update.sh — Journaux : docker compose logs -f"
-echo "  Tout arrêter : docker compose --profile meteo-inclus --profile vbs-moteur down"
+echo "  Tout arrêter : docker compose --profile meteo-inclus --profile ginan --profile vbs-moteur down"
 
 # --- 7. Serveur météo inclus et moteur du VBS -------------------------------------------------
 # Facultatifs et longs à télécharger : en dernier, quand tout le reste est en place et affiché. Un arrêt ici
@@ -615,4 +618,6 @@ if [ "$HUB_UP" = 1 ]; then
   . deploy/serveur-meteo.sh; meteo_installer timeout --foreground || echo "$METEO_ABSENTE"
   say "Moteur du VBS (facultatif ; l'installation est déjà finie)"
   . tiers/vbsd/installer.sh; vbs_installer timeout --foreground || echo "$VBS_ABSENT"
+  say "Ginan (facultatif ; l'installation est déjà finie)"
+  . deploy/serveur-ginan.sh; ginan_installer timeout --foreground || echo "$GINAN_ABSENT"
 fi
