@@ -2258,8 +2258,6 @@ typedef struct {
 	atomic_uint_least64_t connexions, refus, actives, gga, octets;
 } factice_stats;
 
-static int64_t factice_periode_ms = 1000;
-
 static void factice_gga(const char *p, size_t n, bool *has_pos, double *lat, double *lon, bool compte,
 			factice_stats *st)
 {
@@ -2283,7 +2281,7 @@ static void factice_gga(const char *p, size_t n, bool *has_pos, double *lat, dou
 }
 
 /* servir(sock) : une connexion jusqu'à sa fin (ou l'arrêt). */
-static void factice_servir(int fd, factice_stats *st)
+static void factice_servir(int fd, factice_stats *st, int64_t periode_ms)
 {
 	mh_buf acc, ent, o;
 	mh_buf_init(&acc, 1 << 20);
@@ -2445,7 +2443,7 @@ static void factice_servir(int fd, factice_stats *st)
 	if (write_all(fd, v2 ? OK2 : OK1, v2 ? sizeof OK2 - 1 : sizeof OK1 - 1, err, sizeof err) < 0)
 		goto fin_entete;
 	atomic_fetch_add(&st->actives, 1);
-	int64_t periode = factice_periode_ms < 10 ? 10 : factice_periode_ms;
+	int64_t periode = periode_ms < 10 ? 10 : periode_ms;
 	int64_t prochain = mono_ms(); /* interval : premier tour immédiat */
 	for (;;) {
 		/* lignes GGA reçues (la dernière position lisible) */
@@ -2519,8 +2517,7 @@ out:
 int mh_sim_factice_session(int fd, int64_t periode_ms)
 {
 	factice_stats st = {0};
-	factice_periode_ms = periode_ms;
-	factice_servir(fd, &st);
+	factice_servir(fd, &st, periode_ms);
 	return (int)st.refus;
 }
 
@@ -2535,7 +2532,7 @@ typedef struct factice_cnx_s {
 static void *factice_fil(void *arg)
 {
 	factice_cnx *c = arg;
-	factice_servir(c->fd, c->st);
+	factice_servir(c->fd, c->st, 1000);
 	shutdown(c->fd, SHUT_RDWR);
 	c->fini = true;
 	return nullptr;

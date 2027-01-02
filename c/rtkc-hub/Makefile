@@ -1762,6 +1762,11 @@ STATION_C ?= $(STATION_C23)
 .PHONY: station-c23
 station-c23:
 	$(if $(filter $(STATION_C23),$(abspath $(STATION_C))),../../scripts/station-c23.sh >/dev/null)
+# Le programme unique, deux sources TCP simulées, aucune commande au matériel.
+.PHONY: essai-station-unique
+essai-station-unique: station-c23
+	$(PYTHON) -I ../../scripts/essai-station-unique.py "$(abspath $(STATION_C))"
+
 # Appairage et première diffusion d'une vraie Station C avec le hub C et le vrai caster : rejoués
 # chaque semaine par c23-preuves.yml, et à la main (git prend les sources de la Station).
 .PHONY: essai-appairage-station

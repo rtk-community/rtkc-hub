@@ -3,7 +3,7 @@
 #   simulateur → caster (fork) → station (relais NTRIP) → caster → lecture du point de montage.
 # Vérifie : position et identifiant déclarés réécrits, règles de reconnexion du document 7
 # (409 point occupé, mot de passe refusé, point inconnu, coupure du caster), entrée de secours et
-# serveur TCP de l'édition Master, refus des fonctions Master par l'édition conviviale.
+# serveur TCP et bascule entre deux sources sur la Station C.
 # Aucun accès réseau extérieur, aucun récepteur, aucune coordonnée réelle (positions fictives).
 #
 #   ./scripts/station-essai.sh
@@ -22,7 +22,9 @@ ko() { echo "  ÉCHEC $*"; N_KO=$((N_KO + 1)); }
 
 echo "== construction"
 CASTER_BIN="$("$ROOT/scripts/caster-c23.sh")"  # caster C23 de la copie épinglée caster/
-(cd "$ROOT" && cargo build -q -p rtkc-station --bin rtkc-station --bin rtkc-station-master)
+(cd "$ROOT" && cargo build -q -p rtkc-station --bin rtkc-station)
+if [ -z "${STATION_C:-}" ]; then STATION_C="$("$ROOT/scripts/station-c23.sh")"; fi
+python3 -I "$ROOT/scripts/essai-station-unique.py" "$STATION_C" || exit 1
 # Bases simulées (world, source) : simulateur du hub C, mh-gnss-sim (sortie du Rust du hub, étape 6) ;
 # STATION_ESSAI_SIM : un autre gnss-sim.
 SIM="${STATION_ESSAI_SIM:-$ROOT/c/rtkc-hub/build/mh-gnss-sim}"
@@ -292,10 +294,11 @@ start_sims
 wait_for 18091 "p['outputs'][0]['state'] == 'connected' and p['outputs'][0]['sessions'] >= 2" 90 \
   && ok "reprise après le retour du caster (nouvelle session)" || ko "pas de reprise : $(status 18091 | head -c 500)"
 
-echo "== édition Master : entrée de secours et serveur TCP"
-cat > "$W/master.toml" <<EOF
+echo "== Station C : entrée de secours et serveur TCP"
+cat > "$W/secours.toml" <<EOF
 [station]
-name = "Essai Master"
+name = "Essai secours"
+auto_receivers = false
 [api]
 listen = "127.0.0.1:18095"
 [[pipeline]]
@@ -315,14 +318,15 @@ mountpoint = "SIM"
 kind = "tcp_server"
 listen = "127.0.0.1:15096"
 EOF
-if "$B/rtkc-station" --check --config "$W/master.toml" > "$W/check.log" 2>&1; then
-  ko "l'édition conviviale accepte une configuration Master"
+if "$STATION_C" --check --config "$W/secours.toml" > "$W/check.log" 2>&1; then
+  ok "deux entrées directes acceptées par la Station"
 else
-  grep -q "Station Master" "$W/check.log" && ok "édition conviviale : configuration Master refusée avec explication" || ko "refus sans explication"
+  ko "configuration de secours refusée : $(head -c 400 "$W/check.log")"
+  exit 1
 fi
-station master 18095 rtkc-station-master
+"$STATION_C" --config "$W/secours.toml" > "$W/secours.log" 2>&1 & PIDS+=($!)
 wait_for 18095 "p['active_input'] == 0 and p['outputs'][0]['state'] == 'listening'" 30 \
-  && ok "entrée principale SIM2 active, serveur TCP à l'écoute" || ko "Master : $(status 18095 | head -c 400)"
+  && ok "entrée principale SIM2 active, serveur TCP à l'écoute" || ko "secours : $(status 18095 | head -c 400)"
 N_TCP=$(python3 - <<'PY'
 import socket, time
 s = socket.create_connection(("127.0.0.1", 15096), timeout=2)
@@ -344,10 +348,11 @@ set -- $N_TCP
 kill "$SIM2_PID"
 wait_for 18095 "p['active_input'] == 1 and p['switches'] >= 1" 60 \
   && ok "SIM2 coupée : bascule sur l'entrée de secours SIM" || ko "pas de bascule : $(status 18095 | head -c 400)"
-curl -fsS 127.0.0.1:18095/ | grep -q "Station Master" && ok "console Master servie" || ko "console Master"
+curl -fsS 127.0.0.1:18095/vigie/accueil.html | grep -F '<title>RTKC Station — État</title>' >/dev/null \
+  && ok "accueil de la Station C" || ko "accueil de la Station C"
 
 echo "== assistant de mise en route (pas de station.toml)"
-# Le récepteur est simulé par le serveur TCP du Master (flux SIM : 1005 et observations).
+# Le récepteur est simulé par le serveur TCP de la Station C (flux SIM : 1005 et observations).
 mkdir -p "$W/neuf"
 STATION_LISTEN=127.0.0.1:18098 "$B/rtkc-station" --config "$W/neuf/station.toml" > "$W/neuf.log" 2>&1 & NEUF_PID=$!
 sleep 2
