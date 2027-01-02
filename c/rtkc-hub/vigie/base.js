@@ -134,7 +134,8 @@
       nearNom: function (mp) { return mp + " continue d’émettre : on peut encore la demander par son nom."; }, nearRetour: "Des rovers proches peuvent passer sur cette base.",
       nearFaitNon: function (mp) { return mp + " retirée de NEAR."; }, nearFaitOui: function (mp) { return mp + " servie par NEAR."; }, nearReste: "Elle resterait écartée pour l’instant : antenne jugée déplacée, ou base réservée.",
       pasApplique: "Pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
-      active: "activé", desactive: "désactivé", nomLieu: "Nom du lieu", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
+      active: "activé", desactive: "désactivé", nomAffiche: "Nom affiché", nomAfficheAide: function (mp) { return "Titre de la fiche, listes et carte. Visible aussi dans la table des sources. Vide : " + mp + "."; },
+      nomModifier: "Modifier le nom", nomX: function (mp) { return "Les rovers se connectent toujours avec « " + mp + " » : rien n’est coupé."; }, nomLong: "100 caractères au plus.", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
       repere: "Repère", repereDate: "Changer le repère efface la date et la vitesse de la position.", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "État", changerEtat: "Changer l’état", identifiants: "Régénérer les identifiants", archiver: "Archiver",
       etatConfirmeX: function (mp, e) { return "Passer " + mp + " en « " + e + " » ? La base est retirée de la sourcetable et sa source connectée est coupée."; },
@@ -357,7 +358,8 @@
       nearNom: function (mp) { return mp + " keeps broadcasting: it can still be requested by name."; }, nearRetour: "Nearby rovers may move to this base.",
       nearFaitNon: function (mp) { return mp + " removed from NEAR."; }, nearFaitOui: function (mp) { return mp + " served by NEAR."; }, nearReste: "It would stay out for now: antenna considered moved, or base reserved.",
       pasApplique: "Not applied yet: the caster has not taken its table. The hub retries every minute.",
-      active: "on", desactive: "off", nomLieu: "Place name", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
+      active: "on", desactive: "off", nomAffiche: "Display name", nomAfficheAide: function (mp) { return "Page title, lists and map. Also visible in the sourcetable. Empty: " + mp + "."; },
+      nomModifier: "Edit name", nomX: function (mp) { return "Rovers still connect with “" + mp + "”: nothing is cut."; }, nomLong: "100 characters at most.", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
       repere: "Frame", repereDate: "Changing the frame erases the date and the velocity of the position.", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "Status", changerEtat: "Change the status", identifiants: "Regenerate the credentials", archiver: "Archive",
       etatConfirmeX: function (mp, e) { return "Put " + mp + " in “" + e + "”? The base leaves the sourcetable and its connected source is cut."; },
@@ -1251,7 +1253,7 @@
       VNear.ligne({ id: "rg-vbs", on: !b.vbs_excluded, gris: !peut, icone: VNear.IC.vbs, cl: "vbs", nom: t.vbs, aide: t.vbsX }, lg()) + reglage("ginan_enabled") +
       '<h3 class="nr-grp">' + t.grpSuivi + "</h3>" + ["qc_enabled", "ppp_enabled", "rtk_enabled", "vpn_required"].map(reglage).join("");
     var decl = b.receiver && b.receiver.antenna ? b.receiver.antenna : "—";
-    var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomLieu, { valeur: b.identifier || "", auto: "off" }) +
+    var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomAffiche, { valeur: b.identifier || "", auto: "off", aide: esc(t.nomAfficheAide(d.mp)) }) +
       VB.champ("rg-ant", t.antenne, { valeur: b.antenna_real || "", auto: "off", aide: esc(t.antenneAide(decl)) }) +
       VB.champ("rg-arp", t.hauteur, { valeur: num(b.arp_height_m) === null ? "" : String(b.arp_height_m), mode: "decimal", auto: "off" }) +
       VB.champ("rg-rep", t.repere, { options: t.reperes, valeur: b.ref_frame || "", aide: num(b.ref_epoch) === null ? "" : t.repereDate }) + "</div>" +
@@ -1800,6 +1802,19 @@
     }, function (e) { VB.annonce("err", VB.refus(e, lg())); throw e; });
   }
   function valeur(id) { var el = CTX.main.querySelector("#" + id); return el ? el.value.trim() : ""; }
+  function modifierNom() {
+    var t = T[lg()], mp = CTX.d.mp;
+    var dlg = VB.dialogue(CTX.main, esc(t.nomModifier), "<p>" + esc(t.nomX(mp)) + '</p><div id="nm-msg"></div><div class="fg" style="margin-top:14px">' +
+      VB.champ("nm-nom", t.nomAffiche, { valeur: CTX.d.b.identifier || "", auto: "off", aide: esc(t.nomAfficheAide(mp)) }) + "</div>",
+      VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.enregistrer, "check", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var nom = dlg.querySelector("#nm-nom").value.trim(), b = ev.currentTarget;
+      if (Array.from(nom).length > 100) { dlg.querySelector("#nm-msg").innerHTML = VB.msg("err", t.nomLong); return; }
+      b.disabled = true;
+      patch({ identifier: nom }).then(VB.fermerDialogue, function (e) { b.disabled = false; dlg.querySelector("#nm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
   function enregistrerAntenne() {
     var t = T[lg()], h = valeur("rg-arp").replace(",", ".");
     if (h !== "" && !(isFinite(Number(h)) && Number(h) >= 0 && Number(h) <= 100)) { VB.annonce("err", t.hauteurFausse); return; }
@@ -1962,7 +1977,7 @@
     // Nom du propriétaire, nombre de récepteurs : tus tant qu'ils ne sont pas lus (jamais « 1 récepteur » d'office).
     var proprio = b.owner_id === null || b.owner_id === undefined ? null : d.noms[b.owner_id] || "";
     var e = etatBase(d);
-    var actions = '<div class="bilan-page" data-etat="' + (e[0] === "err" ? "warn" : e[0]) + '">' + VB.chipc(e[0], esc(e[1])) + "</div>" + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
+    var actions = '<div class="bilan-page" data-etat="' + (e[0] === "err" ? "warn" : e[0]) + '">' + VB.chipc(e[0], esc(e[1])) + "</div>" + (staff ? (b.origin !== "proxy" && !b.demo ? VB.on(modifierNom) + VB.btn(t.nomModifier) : "") + VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
       // Base en pause : le bouton dépend de l'état d'avant la pause (évènements), il attend leur lecture.
       (b.state !== "archived" && !(b.state === "quarantine" && manque(d, "ev")) ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +

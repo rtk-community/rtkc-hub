@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Vigie, fiche d’une base. « Modifier le nom » change le nom affiché ; le point de montage reste le même. Le champ « Nom du lieu » des réglages s’appelle maintenant « Nom affiché ».
 - Vigie. Le nombre de bases en haut de page est le même que sur l’accueil : il ne compte plus les entrées absentes de la table des sources.
 - Frontal. L’image Docker rend exécutable et démarre le fichier effectivement copié pendant la construction. Ses essais construisent maintenant l’image et la démarrent.
 - Commentaires du code et documents : il ne reste que ce qui explique le code ou sert au développeur. Les notes de suivi et les comparaisons avec d'autres produits sont retirées. Aucun changement de fonctionnement.
