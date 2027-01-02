@@ -2,7 +2,7 @@
 # Copyright (C) 2024-2026 RTK Community
 #
 # Position calculée par la Station (contrat docs/contrat-api/24-position-calculee.md), PROPRE AU
-# HUB C : la Station envoie, le hub compare aux bases voisines. Migration 0215.
+# HUB C : la Station envoie, le hub compare aux bases voisines. Migration 0206.
 PC_PUR = src/position_calculee.c
 PC_TOUR = src/position_calculee.c src/position_calculee_db.c
 PC_HUB = $(PC_TOUR) src/routes_position_calculee.c

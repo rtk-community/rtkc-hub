@@ -14,7 +14,6 @@
 - Serveur. Le Hub signale une horloge non synchronisée depuis quinze minutes et un pare-feu attendu mais absent. La page Serveur distingue les règles à confirmer, celles qui sont conservées et la gestion extérieure au Hub.
 - Alertes. Le Hub peut envoyer les alertes du réseau et leur résolution par courriel aux administrateurs. La page Alertes propose un envoi d’essai. La veille de la machine dispose d’une adresse distincte en cas de panne du Hub ou de la base.
 - Rovers. Quand la liste est vide, Vigie regroupe les réglages de la première connexion et indique si un compte NTRIP est nécessaire. Le guide explique comment utiliser NEAR.
-
 - Version 1.0.0-rc.1 annoncée dans `deploy/versions-publiees.json` : `deploy/installer-debian.sh` peut l'installer.
 - Ginan est installé avec le hub, éteint. Il est téléchargé sur un serveur x86-64 d'au moins 16 Go de mémoire et 30 Go
   libres, et reste au repos, base de données comprise, tant qu'un administrateur ne l'allume pas. `HUB_GINAN=off` le refuse.
