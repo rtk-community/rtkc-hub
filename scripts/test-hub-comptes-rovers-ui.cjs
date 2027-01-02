@@ -4,8 +4,9 @@
 // (comme Centipède), écritures réservées à l'administrateur, corps envoyés, mot de passe tiré
 // montré une seule fois, aucun mot de passe ni empreinte affiché, repli « Disponible avec le hub C »
 // sur le hub Rust (404), et aucune notion de paiement (service gratuit).
-const fs = require('fs'), assert = require('assert'), path = require('path');
-const source = fs.readFileSync(require('./hub-statique.cjs')('index.html'), 'utf8');
+const fs = require('fs'), assert = require('assert');
+const statique = require('./hub-statique.cjs');
+const source = fs.readFileSync(statique('index.html'), 'utf8');
 
 assert(source.includes("['rovers/appareils', 'Appareils et applications'], ['rovers/comptes', 'Comptes NTRIP']]]"), 'entrée « Comptes NTRIP » du menu Rovers');
 assert.match(source, /const ROVERS_SUB = new Set\(\['moderation', 'appareils', 'comptes'\]\);/, 'sous-pages de rovers connues');
@@ -79,8 +80,8 @@ assert.match(bloc, /Garder ces totaux est un choix de l’administrateur : indiq
 assert.match(bloc, /api\('\/rover-access\/self-service', \{ quiet: true \}\)/, 'réglage du libre-service lu');
 assert.match(bloc, /api\('\/rover-access\/self-service', \{ method: 'PUT', body: \{ enabled \} \}\)/, 'réglage du libre-service écrit');
 assert(bloc.includes("SUBMIT['rc-libre']") && /rcLibre\(g, admin\);/.test(bloc), 'formulaire du libre-service branché');
-const rover = fs.readFileSync(path.join(__dirname, '..', 'c', 'rtkc-hub', 'static', 'rover-app.js'), 'utf8');
-const roverHtml = fs.readFileSync(path.join(__dirname, '..', 'c', 'rtkc-hub', 'static', 'rover.html'), 'utf8');
+const rover = fs.readFileSync(statique('rover-app.js'), 'utf8');
+const roverHtml = fs.readFileSync(statique('rover.html'), 'utf8');
 for (const id of ['moi-nom', 'moi-mdp', 'moi-neuf', 'moi-voir', 'moi-changer', 'moi-etat', 'moi-cx']) assert(roverHtml.includes(`id="${id}"`), `rover : champ ${id}`);
 assert.match(rover, /fetch\("\/api\/v1" \+ path, \{\s*method: "POST"/, 'rover : identifiants dans le corps (POST)');
 assert.match(rover, /moiAppel\("\/rover-self\/account", moiIdents\(\)\)/, 'rover : voir son compte');
